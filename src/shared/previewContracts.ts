@@ -1,4 +1,8 @@
 import type {
+  ProjectExportSettings,
+  ProjectSessionSummary,
+} from "./projectContracts.js";
+import type {
   FpsFraction,
   PINNED_RUNTIME,
   PreflightResult,
@@ -39,6 +43,10 @@ export const IPC_CHANNELS = {
   exportRenderJobLog: "studio:exportRenderJobLog",
   getRuntimeTelemetry: "studio:getRuntimeTelemetry",
   openOutputLocation: "studio:openOutputLocation",
+  saveProject: "studio:saveProject",
+  openProjectDialog: "studio:openProjectDialog",
+  confirmReplaceSession: "studio:confirmReplaceSession",
+  syncProjectUiState: "studio:syncProjectUiState",
   eventPreviewStatus: "studio:eventPreviewStatus",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
@@ -276,4 +284,45 @@ export interface PreviewSeekPayload {
 
 export interface SessionIdPayload {
   sessionId: string;
+}
+
+export interface SaveProjectPayload {
+  sessionId: string;
+  saveAs?: boolean;
+  projectTitle?: string;
+  exportSettings: ProjectExportSettings;
+}
+
+export interface SaveProjectResult {
+  ok: boolean;
+  canceled?: boolean;
+  error?: string;
+  project?: ProjectSessionSummary;
+  savedFileCount?: number;
+  totalContentBytes?: number;
+  zipSizeBytes?: number;
+  warnings?: string[];
+}
+
+export interface OpenProjectPromptResult {
+  canceled: boolean;
+  ok?: boolean;
+  error?: string;
+  errorCode?: string;
+  session?: PreviewSessionInfo;
+  preflight?: PreflightResult;
+  assetTree?: AssetTreeNode[];
+  analysis?: CompositionAnalysisReport;
+  project?: ProjectSessionSummary;
+  restoredExportSettings?: ProjectExportSettings;
+}
+
+export interface ConfirmReplaceSessionPayload {
+  actionLabel: string;
+  isDirty: boolean;
+  activeOrQueuedCount: number;
+}
+
+export interface ConfirmReplaceSessionResult {
+  action: "proceed" | "save_and_proceed" | "cancel";
 }

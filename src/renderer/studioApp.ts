@@ -25,15 +25,19 @@ import type {
   ChooseExportPathResult,
   CompositionAnalysisReport,
   CompositionDiagnostic,
+  ConfirmReplaceSessionResult,
   DiagnosticCategory,
   DiagnosticCodeDiffPreview,
   ImportProjectPromptResult,
   InspectElementResult,
+  OpenProjectPromptResult,
   PreviewSessionInfo,
   PreviewViewportState,
   RuntimeInfoSnapshot,
+  SaveProjectResult,
   ViewportScaleMode,
 } from "../shared/previewContracts.js";
+import type { ProjectExportSettings, ProjectSessionSummary } from "../shared/projectContracts.js";
 
 interface StudioBridge {
   getRuntimeInfo(): Promise<RuntimeInfoSnapshot>;
@@ -95,6 +99,22 @@ interface StudioBridge {
   exportRenderJobLog(jobId: string): Promise<ExportRenderLogResult>;
   getRuntimeTelemetry(): Promise<RuntimeTelemetrySnapshot>;
   openOutputLocation(jobId: string): Promise<{ opened: boolean; reason?: string }>;
+  saveProject(payload: {
+    sessionId: string;
+    saveAs?: boolean;
+    projectTitle?: string;
+    exportSettings: ProjectExportSettings;
+  }): Promise<SaveProjectResult>;
+  openProjectDialog(): Promise<OpenProjectPromptResult>;
+  confirmReplaceSession(payload: {
+    actionLabel: string;
+    isDirty: boolean;
+    activeOrQueuedCount: number;
+  }): Promise<ConfirmReplaceSessionResult>;
+  syncProjectUiState(payload: {
+    isDirty: boolean;
+    exportSettings: ProjectExportSettings | null;
+  }): Promise<{ ok: boolean }>;
   onSecurityViolation(cb: (ev: any) => void): () => void;
   onRenderProgress(cb: (ev: RenderProgressEvent) => void): () => void;
   onRenderComplete(cb: (ev: RenderJobResult) => void): () => void;
@@ -112,8 +132,12 @@ declare global {
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 // TopBar
+const chipProjectStatus = el("chipProjectStatus");
 const chipCompositionState = el("chipCompositionState");
 const chipSourceMode = el("chipSourceMode");
+const btnOpenProject = el<HTMLButtonElement>("btnOpenProject");
+const btnSaveProject = el<HTMLButtonElement>("btnSaveProject");
+const btnSaveProjectAs = el<HTMLButtonElement>("btnSaveProjectAs");
 const btnOpenHtml = el<HTMLButtonElement>("btnOpenHtml");
 const btnImportFolder = el<HTMLButtonElement>("btnImportFolder");
 const btnImportZip = el<HTMLButtonElement>("btnImportZip");
@@ -252,6 +276,8 @@ interface WorkbenchState {
   selectedLogJobId: string | null;
   selectedJobLog: RenderJobLogSummary | null;
   activeProgressByJobId: Record<string, { stage: string; framesRendered: number | null; totalFrames: number | null; progress: number }>;
+  project: ProjectSessionSummary | null;
+  isDirty: boolean;
   isDisposed: boolean;
 }
 
@@ -282,6 +308,8 @@ const state: WorkbenchState = {
   selectedLogJobId: null,
   selectedJobLog: null,
   activeProgressByJobId: {},
+  project: null,
+  isDirty: false,
   isDisposed: false,
 };
 
@@ -494,6 +522,148 @@ function populateExportFpsSelector(sourceFps: FpsFraction | null): void {
     selExportFps.appendChild(opt);
   }
   selExportFps.disabled = false;
+}
+
+function updateProjectChipAndButtons(): void {
+  if (!state.session) {
+    chipProjectStatus.textContent = "Project: None";
+    chipProjectStatus.className = "chip";
+    chipProjectStatus.title = "No project session active";
+    btnSaveProject.disabled = true;
+    btnSaveProjectAs.disabled = true;
+    void window.mfStudio.syncProjectUiState({ isDirty: false, exportSettings: null });
+    return;
+  }
+
+  btnSaveProject.disabled = false;
+  btnSaveProjectAs.disabled = false;
+  const label = state.project?.projectFileName || state.project?.projectTitle || state.session.title || "Untitled";
+  const suffix = state.isDirty ? " · Unsaved*" : state.project?.hasSavedTarget ? " · Saved" : " · Unsaved";
+  chipProjectStatus.textContent = `Project: ${label}${suffix}`;
+  chipProjectStatus.className = state.isDirty || !state.project?.hasSavedTarget ? "chip warn" : "chip ok";
+  const warningsText =
+    state.project?.saveWarnings && state.project.saveWarnings.length > 0
+      ? `\n${state.project.saveWarnings.join("\n")}`
+      : "";
+  chipProjectStatus.title = `${label}${warningsText}`;
+  void window.mfStudio.syncProjectUiState({
+    isDirty: state.isDirty,
+    exportSettings: collectCurrentExportSettings(),
+  });
+}
+
+function collectCurrentExportSettings(): ProjectExportSettings {
+  const format = selFormat.value === "mov" ? "mov" : "mp4";
+  const quality = (selQuality.value === "draft" || selQuality.value === "high" ? selQuality.value : "standard") as ProjectExportSettings["quality"];
+
+  let fpsMode: ProjectExportSettings["fpsMode"] = "unset";
+  let fps: FpsFraction | null = null;
+  if (selExportFps.value === "source") {
+    if (state.session?.fps) {
+      fpsMode = "source";
+      fps = state.session.fps;
+    } else {
+      fpsMode = "unset";
+      fps = null;
+    }
+  } else if (selExportFps.value) {
+    const parsed = parseFpsValue(selExportFps.value);
+    if (parsed) {
+      fpsMode = "explicit";
+      fps = parsed;
+    }
+  }
+
+  let crf: number | null = null;
+  if (format === "mp4" && inpCrf.value.trim() !== "") {
+    const parsedCrf = Number(inpCrf.value.trim());
+    if (Number.isInteger(parsedCrf) && parsedCrf >= 0 && parsedCrf <= 51) {
+      crf = parsedCrf;
+    }
+  }
+
+  return { format, quality, fpsMode, fps, crf };
+}
+
+function restoreExportSettingsToUi(settings: ProjectExportSettings): void {
+  selFormat.value = settings.format;
+  selQuality.value = settings.quality;
+  updateExportInspectorVisibility();
+  inpCrf.value = settings.format === "mp4" && settings.crf !== null ? String(settings.crf) : "";
+
+  if (settings.fpsMode === "source" && selExportFps.querySelector('option[value="source"]')) {
+    selExportFps.value = "source";
+  } else if (settings.fpsMode === "explicit" && settings.fps) {
+    const fractionStr = `${settings.fps.num}/${settings.fps.den}`;
+    if (!Array.from(selExportFps.options).some((o) => o.value === fractionStr)) {
+      const customOpt = document.createElement("option");
+      customOpt.value = fractionStr;
+      customOpt.textContent = formatFpsLabel(settings.fps);
+      selExportFps.appendChild(customOpt);
+    }
+    selExportFps.value = fractionStr;
+  } else {
+    selExportFps.value = "";
+  }
+  syncExportReadyState();
+}
+
+function markProjectDirty(): void {
+  if (!state.session) return;
+  state.isDirty = true;
+  if (state.project) {
+    state.project = { ...state.project, isDirty: true };
+  }
+  updateProjectChipAndButtons();
+}
+
+async function triggerSaveProject(saveAs: boolean): Promise<boolean> {
+  if (!state.session) return false;
+  const res = await window.mfStudio.saveProject({
+    sessionId: state.session.sessionId,
+    saveAs,
+    projectTitle: state.project?.projectTitle,
+    exportSettings: collectCurrentExportSettings(),
+  });
+  if (res.canceled) {
+    return false;
+  }
+  if (!res.ok || !res.project) {
+    lblExportValidation.textContent = res.error || "Failed to save project archive.";
+    return false;
+  }
+  state.project = res.project;
+  state.isDirty = false;
+  updateProjectChipAndButtons();
+  if (res.warnings && res.warnings.length > 0) {
+    lblExportValidation.textContent = `Project saved (${res.warnings[0]})`;
+  } else if (!lblExportValidation.textContent.includes("Select Export FPS")) {
+    lblExportValidation.textContent = "";
+  }
+  return true;
+}
+
+async function confirmReplaceCurrentSession(actionLabel: string): Promise<boolean> {
+  const activeOrQueuedCount =
+    (state.queueSnapshot?.activeCount ?? 0) + (state.queueSnapshot?.queuedCount ?? 0);
+  if (!state.session && activeOrQueuedCount === 0) {
+    return true;
+  }
+  if (!state.isDirty && activeOrQueuedCount === 0) {
+    return true;
+  }
+  const decision = await window.mfStudio.confirmReplaceSession({
+    actionLabel,
+    isDirty: state.isDirty,
+    activeOrQueuedCount,
+  });
+  if (decision.action === "cancel") {
+    return false;
+  }
+  if (decision.action === "save_and_proceed") {
+    return await triggerSaveProject(false);
+  }
+  return true;
 }
 
 function resolveSelectedExportFps(): FpsFraction | null {
@@ -810,13 +980,21 @@ function applySessionToUi(
   session: PreviewSessionInfo | null,
   preflightOverride?: any,
   failedAssetTree?: AssetTreeNode[],
-  failedAnalysis?: CompositionAnalysisReport
+  failedAnalysis?: CompositionAnalysisReport,
+  projectOptions?: {
+    project?: ProjectSessionSummary | null;
+    isDirty?: boolean;
+    restoredExportSettings?: ProjectExportSettings;
+  }
 ): void {
   stopPlayback();
   state.session = session;
   state.exportTicketId = undefined;
+  state.project = session ? (projectOptions?.project ?? null) : null;
+  state.isDirty = session ? Boolean(projectOptions?.isDirty) : false;
   lblExportDest.textContent = "Default temp folder";
   lblExportValidation.textContent = "";
+  updateProjectChipAndButtons();
 
   if (!session) {
     viewportEmptyNote.classList.remove("hidden");
@@ -993,7 +1171,11 @@ function applySessionToUi(
 
   btnChooseOutput.disabled = false;
   populateExportFpsSelector(session.fps);
-  syncExportReadyState();
+  if (projectOptions?.restoredExportSettings) {
+    restoreExportSettingsToUi(projectOptions.restoredExportSettings);
+  } else {
+    syncExportReadyState();
+  }
   renderTimeReadout();
   syncViewportToMain();
 
@@ -1005,11 +1187,45 @@ function applySessionToUi(
 }
 
 // Event Wiring
+btnOpenProject.addEventListener("click", async () => {
+  if (!(await confirmReplaceCurrentSession("Open Project"))) return;
+  const res = await window.mfStudio.openProjectDialog();
+  if (res.canceled) return;
+  if (!res.ok || !res.session) {
+    if (state.session) {
+      // Keep active session intact when untrusted/corrupted .mfproj open is rejected
+      lblExportValidation.textContent = res.error ?? "Failed to open project archive.";
+    } else {
+      applySessionToUi(
+        null,
+        res.preflight ?? (res.error ? { blockers: [{ code: res.errorCode ?? "PROJECT_OPEN_FAILED", message: res.error }] } : undefined),
+        res.assetTree,
+        res.analysis
+      );
+    }
+    return;
+  }
+  applySessionToUi(res.session, null, undefined, undefined, {
+    project: res.project ?? null,
+    isDirty: false,
+    restoredExportSettings: res.restoredExportSettings,
+  });
+});
+
+btnSaveProject.addEventListener("click", () => {
+  void triggerSaveProject(false);
+});
+
+btnSaveProjectAs.addEventListener("click", () => {
+  void triggerSaveProject(true);
+});
+
 btnTogglePaste.addEventListener("click", () => {
   pasteDrawer.classList.toggle("hidden");
 });
 
 btnOpenHtml.addEventListener("click", async () => {
+  if (!(await confirmReplaceCurrentSession("Open HTML"))) return;
   const res = await window.mfStudio.openCompositionDialog();
   if (!res.canceled) {
     applySessionToUi(
@@ -1022,11 +1238,13 @@ btnOpenHtml.addEventListener("click", async () => {
 });
 
 btnImportFolder.addEventListener("click", async () => {
+  if (!(await confirmReplaceCurrentSession("Import Folder"))) return;
   const res = await window.mfStudio.openFolderDialog();
   handleImportPromptResponse(res);
 });
 
 btnImportZip.addEventListener("click", async () => {
+  if (!(await confirmReplaceCurrentSession("Import ZIP"))) return;
   const res = await window.mfStudio.openZipDialog();
   handleImportPromptResponse(res);
 });
@@ -1136,7 +1354,11 @@ btnConfirmApplyDiff.addEventListener("click", async () => {
   );
   if (res.ok && res.session) {
     closeCodeDiffDrawer();
-    applySessionToUi(res.session);
+    applySessionToUi(res.session, null, undefined, undefined, {
+      project: state.project ? { ...state.project, isDirty: true } : null,
+      isDirty: true,
+      restoredExportSettings: collectCurrentExportSettings(),
+    });
   } else {
     lblDiffApplyStatus.textContent = res.error ?? "Failed to apply working copy fix";
     lblDiffApplyStatus.className = "mono text-err";
@@ -1147,6 +1369,7 @@ btnConfirmApplyDiff.addEventListener("click", async () => {
 btnLoadPaste.addEventListener("click", async () => {
   const html = txtPasteHtml.value;
   if (!html.trim()) return;
+  if (!(await confirmReplaceCurrentSession("Load Pasted HTML"))) return;
   const res = await window.mfStudio.loadPastedHtml(html, "Pasted Composition");
   if (res.ok && res.session) {
     pasteDrawer.classList.add("hidden");
@@ -1161,6 +1384,7 @@ btnLoadPaste.addEventListener("click", async () => {
 
 btnCloseSession.addEventListener("click", async () => {
   if (!state.session) return;
+  if (!(await confirmReplaceCurrentSession("Close Session"))) return;
   await window.mfStudio.closeSession(state.session.sessionId);
   applySessionToUi(null);
 });
@@ -1211,6 +1435,13 @@ rngFrameScrubber.addEventListener("input", () => {
 });
 
 window.addEventListener("keydown", (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
+    if (state.session) {
+      ev.preventDefault();
+      void triggerSaveProject(ev.shiftKey);
+    }
+    return;
+  }
   const activeTag = (document.activeElement?.tagName ?? "").toLowerCase();
   if (activeTag === "textarea" || activeTag === "input" || activeTag === "select") {
     return;
@@ -1239,8 +1470,16 @@ window.addEventListener("keydown", (ev) => {
   }
 });
 
-selFormat.addEventListener("change", updateExportInspectorVisibility);
-selExportFps.addEventListener("change", syncExportReadyState);
+selFormat.addEventListener("change", () => {
+  updateExportInspectorVisibility();
+  markProjectDirty();
+});
+selQuality.addEventListener("change", markProjectDirty);
+selExportFps.addEventListener("change", () => {
+  syncExportReadyState();
+  markProjectDirty();
+});
+inpCrf.addEventListener("change", markProjectDirty);
 
 btnChooseOutput.addEventListener("click", async () => {
   if (!state.session) return;
@@ -1818,9 +2057,24 @@ void window.mfStudio.getRuntimeTelemetry().then((snap) => {
     selectedLogJobId: state.selectedLogJobId,
     selectedJobLog: state.selectedJobLog,
     telemetry: state.telemetry,
+    project: state.project,
+    isDirty: state.isDirty,
+    chipProjectStatusText: chipProjectStatus.textContent,
     activeListenerCount: activeCleanupFns.length,
     isDisposed: state.isDisposed,
   }),
+  applySessionStateForTest: (payload: {
+    session: PreviewSessionInfo | null;
+    project?: ProjectSessionSummary | null;
+    isDirty?: boolean;
+    restoredExportSettings?: ProjectExportSettings;
+  }) => {
+    applySessionToUi(payload.session, null, undefined, undefined, {
+      project: payload.project ?? null,
+      isDirty: Boolean(payload.isDirty),
+      restoredExportSettings: payload.restoredExportSettings,
+    });
+  },
   rebindListenersForTest: () => bindStudioListeners(),
   disposeListenersForTest: () => disposeUiListeners(),
 };

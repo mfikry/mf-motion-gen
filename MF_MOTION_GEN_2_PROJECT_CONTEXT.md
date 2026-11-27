@@ -2,9 +2,9 @@
 
 > **Purpose:** This file is the working memory / handoff brief for future ChatGPT sessions and project contributors. Read it before proposing work, reviewing Antigravity output, or changing project direction.
 >
-> **Snapshot date:** 24 November 2026  
-> **Last reviewed against:** `MF Motion Gen.zip` uploaded by the Product Owner on 24 November 2026, plus decisions and approvals recorded in the project conversation through this date.  
-> **Document status:** Working context; update whenever the Product Owner approves a decision or a newer repository snapshot supersedes this one.
+> **Snapshot date:** 26 November 2026
+> **Last updated:** Targeted Sprint 7 working-tree sync (baseline `main` commit `cc7852780a3a770897b84e91ca931e454215d586`; Sprint 7 `.mfproj` + `npm start` implemented locally, awaiting PM/PO review before any commit).
+> **Document status:** Working context; Sprint 1–6 are merged on `origin/main`, while Sprint 7 edits, pre-existing `docs/phase4/*_DRAFT.md` edits, and untracked `spikes/` remain uncommitted in the local workspace.
 
 ---
 
@@ -39,11 +39,10 @@
 | Local project folder | `F:\PROJECT\MF Motion Gen` |
 | Git remote | `https://github.com/mfikry/mf-motion-gen.git` |
 | Main branch | `main` |
-| Latest known local commit | `7ceb86605e9611a03e8a91fe1b84edd011197958` |
-| Commit subject | `feat(poc): close Phase 3 HyperFrames validation` |
-| Parent commit | `d8b4aab55d87e0bb9a2bf3c6700759416c4669bf` |
-| Latest reported remote relation | Local `main` was **ahead 1** of `origin/main`; no push was performed |
-| Current application implementation | **Not started** in the snapshot reviewed; Phase 4 remains architecture/discovery work |
+| Latest pushed baseline commit | `cc7852780a3a770897b84e91ca931e454215d586` (Sprint 1–6) |
+| Commit subject | `feat: tambahkan antrean render, telemetri, log diagnostik, dan pengujian kesetaraan visual` |
+| Remote relation | `main` equals `origin/main` at `cc7852780a3a770897b84e91ca931e454215d586`; Sprint 7 changes remain uncommitted in local working tree |
+| Current application implementation | **Sprint 1–6 implemented & accepted on `origin/main`; Sprint 7 (`.mfproj` persistence + `npm start`) implemented in working tree, awaiting PM/PO review** |
 
 **Important Git caveat:** The uploaded ZIP does not include `.git`, so the commit and branch state above come from the most recent Antigravity Git verification report in the conversation, not independent inspection of the ZIP. Verify `git status` and `git log` again before any later commit/push decision.
 
@@ -443,3 +442,24 @@ The current workstream is **Task 4.1 — Technology ADR Research & Architecture 
 The uploaded `MF Motion Gen.zip` contained the root project documentation and a nested `hyperframes-spike.zip`. The review intentionally did not depend on `node_modules`, `previews`, or `renders` folders, as requested by the Product Owner. The nested POC archive contains source, reports, tests, lockfiles, and some test artifacts; generated caches, snapshots, or binaries are not part of the project context decisions.
 
 The ZIP is a project snapshot, not a Git repository export. It should not be used to infer remote synchronization or working-tree cleanliness without a fresh Git report.
+
+---
+
+## 14. Implemented Sprint 1–7 Application State (26 November 2026 Snapshot)
+
+### Accepted Baseline (`origin/main` @ `cc7852780a3a770897b84e91ca931e454215d586`)
+
+- **Runtime baseline:** Electron `45.4.1`, `@hyperframes/engine` `0.9.93`, `@hyperframes/producer` `0.9.93`, `chrome-headless-shell` `158.0.8127.36`, FFmpeg / `ffprobe` local binary checks.
+- **Sprint 1–5:** Isolated render worker (`utilityProcess`), Windows process-tree cleanup, host-side offline preflight (`validateCompositionPreflight`), isolated preview `WebContentsView` with custom `mf-asset://` protocol & network default-deny policy, Studio Workbench UI, rational FPS timeline & frame math, secure ZIP extractor (`extractZipSecurely`: 1000 entries, 500 MB, 100:1 ratio, traversal/symlink/ADS/case-collision guards) & isolated folder staging, plus GSAP static analyzer & working-copy code diff engine.
+- **Sprint 6 (Workstreams A–D):** Bounded FIFO sequential `RenderQueueManager` (max 1 active worker, selective cancel, session invalidation before temp purge), sanitized `RenderLogStore` + `RuntimeTelemetryService` (`app.getAppMetrics()`) + real ETA/throughput, Studio UI queue/log/telemetry panels, and calibrated visual parity gate at 1280×720 30/1 FPS SDR RGB24 (MP4 H.264 PASS, ProRes 4444 MOV PASS, alpha integrity PASS, repeat-render bit-identical frames, 1080p30 benchmark measured; 4K30/4K60 opt-in via `MF_RUN_4K_BENCHMARK=1`).
+
+### Sprint 7 (Working Tree — Pending PM/PO Review & Approval)
+
+- **Portable `.mfproj` v1 Archive (`schemaVersion: 1`):**
+  - Shared contracts (`src/shared/projectContracts.ts`), async chunked ZIP writer with >95:1 stored fallback (`src/main/project/projectZipWriter.ts`), atomic target save (`tmp` + `fsync` + `rename` leaving existing target intact on error), strict manifest migration/integrity service (`src/main/project/projectArchiveService.ts`), IPC & preload APIs (`saveProject`, `openProjectDialog`, `confirmReplaceSession`), and Studio TopBar **Open Project...** / **Save** (`Ctrl+S`) / **Save As...** + Project/Dirty status chip + export settings restoration (`format`, `quality`, `fpsMode: "source" | "explicit" | "unset"`, rational `fps`, `crf`).
+  - `original_file` minimal packaging collects only `entryFile` + preflight-verified local assets/stylesheets (never unrelated siblings in the parent directory) with a dynamic-JS warning; reopened `.mfproj` mounts as an isolated `working_copy` and runs fresh preflight + static analysis.
+  - Open Project uses `extractZipSecurely()` exclusively and verifies exact content file-set equality + SHA-256 (`MFPROJ_SHA256_INTEGRITY_NOTE`: unsigned SHA-256 hashes detect tampering/corruption, not cryptographic authenticity). Save does not cancel active Render Queue jobs; Open/Close/Replace prompts when unsaved or queue is active before invalidating/cleaning up.
+- **App Entry Launcher:** `"start": "node scripts/start-electron.mjs"` clears inherited `ELECTRON_RUN_AS_NODE`, verifies `dist/main/index.js` exists, and launches local Electron cleanly.
+- **Latest Verified Run (after final code edit):** `npm run build`, `npm run typecheck` PASS; `npm run test:unit` **47/47 PASS**; E2E `sprint1`, `sprint2`, `sprint3`, `sprint4`, `sprint5`, `sprint6c`, `sprint6d`, and `sprint7` **ALL PASS**; residual processes `0`.
+- **Intentional Boundaries / Deferred to Sprint 8:** Single composition per `.mfproj` (`PROJECT_MULTIPLE_COMPOSITIONS_UNSUPPORTED` when `compositions.length !== 1`), no multi-composition Batch HTML import or switcher UI, no Queue Selected/All, no autosave/cloud sync, and render queue/log history stays runtime-only outside `.mfproj`.
+- **Untouched Pre-existing Working Tree Items:** 4 modified `docs/phase4/*_DRAFT.md` files and untracked `spikes/` remain untouched and uncommitted.

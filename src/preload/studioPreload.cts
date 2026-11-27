@@ -31,6 +31,10 @@ const CHANNELS = {
   exportRenderJobLog: "studio:exportRenderJobLog",
   getRuntimeTelemetry: "studio:getRuntimeTelemetry",
   openOutputLocation: "studio:openOutputLocation",
+  saveProject: "studio:saveProject",
+  openProjectDialog: "studio:openProjectDialog",
+  confirmReplaceSession: "studio:confirmReplaceSession",
+  syncProjectUiState: "studio:syncProjectUiState",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
   eventRenderComplete: "studio:eventRenderComplete",
@@ -119,6 +123,35 @@ contextBridge.exposeInMainWorld("mfStudio", {
     ipcRenderer.invoke(CHANNELS.getRuntimeTelemetry),
   openOutputLocation: (jobId: string) =>
     ipcRenderer.invoke(CHANNELS.openOutputLocation, { jobId }),
+  saveProject: (payload: {
+    sessionId: string;
+    saveAs?: boolean;
+    projectTitle?: string;
+    exportSettings: {
+      format: "mp4" | "mov";
+      quality: "draft" | "standard" | "high";
+      fpsMode: "source" | "explicit" | "unset";
+      fps: { num: number; den: number } | null;
+      crf: number | null;
+    };
+  }) => ipcRenderer.invoke(CHANNELS.saveProject, payload),
+  openProjectDialog: () =>
+    ipcRenderer.invoke(CHANNELS.openProjectDialog),
+  confirmReplaceSession: (payload: {
+    actionLabel: string;
+    isDirty: boolean;
+    activeOrQueuedCount: number;
+  }) => ipcRenderer.invoke(CHANNELS.confirmReplaceSession, payload),
+  syncProjectUiState: (payload: {
+    isDirty: boolean;
+    exportSettings: {
+      format: "mp4" | "mov";
+      quality: "draft" | "standard" | "high";
+      fpsMode: "source" | "explicit" | "unset";
+      fps: { num: number; den: number } | null;
+      crf: number | null;
+    } | null;
+  }) => ipcRenderer.invoke(CHANNELS.syncProjectUiState, payload),
   onSecurityViolation: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventSecurityViolation, cb),
   onRenderProgress: (cb: (ev: unknown) => void) =>

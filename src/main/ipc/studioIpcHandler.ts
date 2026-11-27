@@ -9,18 +9,27 @@ import {
   type ChooseExportPathPayload,
   type ChooseExportPathResult,
   type CompositionAnalysisReport,
+  type ConfirmReplaceSessionResult,
   type DiagnosticCodeDiffPreview,
   type ImportProjectPromptResult,
   type InspectElementResult,
   type LoadPastedHtmlPayload,
+  type OpenProjectPromptResult,
   type PreviewBounds,
   type PreviewSeekPayload,
   type PreviewViewportPayload,
   type RuntimeInfoSnapshot,
+  type SaveProjectResult,
   type SessionIdPayload,
   type SessionRenderRequestPayload,
   type ViewportScaleMode,
 } from "../../shared/previewContracts.js";
+import {
+  MFPROJ_EXTENSION,
+  ProjectArchiveError,
+  type ProjectExportSettings,
+  type ProjectSessionSummary,
+} from "../../shared/projectContracts.js";
 import {
   PINNED_RUNTIME,
   type ExportRenderLogResult,
@@ -39,6 +48,7 @@ import {
   validateRenderJobId,
 } from "../logging/renderLogStore.js";
 import { PreviewContainerManager } from "../preview/previewContainerManager.js";
+import { openProjectArchive, saveProjectArchive } from "../project/projectArchiveService.js";
 import { RenderCoordinator } from "../render/renderCoordinator.js";
 import { RenderQueueManager } from "../render/renderQueueManager.js";
 import { RuntimeTelemetryService } from "../telemetry/runtimeTelemetryService.js";
@@ -197,6 +207,66 @@ function validateSessionRenderPayload(raw: unknown): SessionRenderRequestPayload
   };
 }
 
+function validateProjectExportSettings(raw: unknown): ProjectExportSettings {
+  if (!raw || typeof raw !== "object") {
+    throw new Error("Invalid exportSettings payload");
+  }
+  const s = raw as Record<string, unknown>;
+  const format = assertNonEmptyString(s.format, "exportSettings.format");
+  const quality = assertNonEmptyString(s.quality, "exportSettings.quality");
+  const fpsMode = assertNonEmptyString(s.fpsMode, "exportSettings.fpsMode");
+  if (!ALLOWED_FORMATS.has(format)) {
+    throw new Error(`Unsupported export format: "${format}"`);
+  }
+  if (!ALLOWED_QUALITIES.has(quality)) {
+    throw new Error(`Unsupported export quality: "${quality}"`);
+  }
+  if (fpsMode !== "source" && fpsMode !== "explicit" && fpsMode !== "unset") {
+    throw new Error(`Unsupported fpsMode: "${fpsMode}"`);
+  }
+
+  let fps: ProjectExportSettings["fps"] = null;
+  if (s.fps !== null && s.fps !== undefined) {
+    if (typeof s.fps !== "object") {
+      throw new Error("Invalid fps in exportSettings");
+    }
+    const f = s.fps as Record<string, unknown>;
+    if (
+      typeof f.num !== "number" ||
+      typeof f.den !== "number" ||
+      !Number.isInteger(f.num) ||
+      !Number.isInteger(f.den) ||
+      f.num <= 0 ||
+      f.den <= 0
+    ) {
+      throw new Error("Export FPS fraction must contain positive integers");
+    }
+    fps = { num: f.num, den: f.den };
+  }
+  if (fpsMode === "explicit" && fps === null) {
+    throw new Error("Explicit fpsMode requires valid rational fps");
+  }
+  if (fpsMode === "unset" && fps !== null) {
+    throw new Error("Unset fpsMode cannot contain a concrete fps");
+  }
+
+  let crf: number | null = null;
+  if (format === "mp4" && s.crf !== null && s.crf !== undefined) {
+    if (typeof s.crf !== "number" || !Number.isInteger(s.crf) || s.crf < 0 || s.crf > 51) {
+      throw new Error("CRF must be an integer between 0 and 51");
+    }
+    crf = s.crf;
+  }
+
+  return {
+    format: format as ProjectExportSettings["format"],
+    quality: quality as ProjectExportSettings["quality"],
+    fpsMode,
+    fps,
+    crf,
+  };
+}
+
 export interface StudioIpcController {
   createPastedHtmlSession(
     html: string,
@@ -205,6 +275,26 @@ export interface StudioIpcController {
   importProjectFromFolder(folderDir: string): Promise<ImportProjectPromptResult>;
   importProjectFromZip(zipFilePath: string): Promise<ImportProjectPromptResult>;
   confirmPendingImport(pendingImportId: string, entryFile: string): Promise<ImportProjectPromptResult>;
+  saveProjectToPath(
+    sessionId: string,
+    targetMfprojPath: string,
+    exportSettings: ProjectExportSettings,
+    projectTitle?: string
+  ): Promise<SaveProjectResult>;
+  openProjectFromPath(mfprojPath: string): Promise<OpenProjectPromptResult>;
+  getActiveProjectSummary(isDirty?: boolean): ProjectSessionSummary | null;
+  getCloseGuardState(): {
+    needsPrompt: boolean;
+    isDirty: boolean;
+    activeOrQueuedCount: number;
+  };
+  resolveApplicationClose(
+    promptOverride?: (ctx: {
+      actionLabel: string;
+      isDirty: boolean;
+      activeOrQueuedCount: number;
+    }) => Promise<ConfirmReplaceSessionResult["action"]>
+  ): Promise<boolean>;
   getCompletedOutputPath(jobId: string): string | null;
   dispose(): Promise<void>;
 }
@@ -223,6 +313,15 @@ interface ExportTicket {
   sessionId: string;
   format: "mp4" | "mov";
   outputPath: string;
+}
+
+interface ActiveProjectRecord {
+  filePath: string | null;
+  projectTitle: string;
+  compositionId: string;
+  createdAtIso: string;
+  updatedAtIso: string | null;
+  saveWarnings: string[];
 }
 
 /**
@@ -245,6 +344,9 @@ export function registerStudioIpcHandlers(
   const completedOutputs = new Map<string, string>();
   const pendingImports = new Map<string, PendingImportEntry>();
   let renderJobSeq = 0;
+  let activeProject: ActiveProjectRecord | null = null;
+  let projectDirty = false;
+  let latestUiExportSettings: ProjectExportSettings | null = null;
 
   const logStore = new RenderLogStore({
     onLogUpdated: (jobId, entry) => {
@@ -324,6 +426,9 @@ export function registerStudioIpcHandlers(
     });
 
     if (res.ok) {
+      activeProject = null;
+      projectDirty = false;
+      latestUiExportSettings = null;
       return { canceled: false, ok: true, session: res.session };
     }
     return {
@@ -416,13 +521,146 @@ export function registerStudioIpcHandlers(
     const tempDir = path.join(sessionTempBase, crypto.randomUUID());
     fs.mkdirSync(tempDir, { recursive: true });
     fs.writeFileSync(path.join(tempDir, "index.html"), html, "utf8");
-    return previewManager.openVerifiedDirectory(tempDir, {
+    const res = await previewManager.openVerifiedDirectory(tempDir, {
       entryFile: "index.html",
       title: title ?? "Pasted Composition",
       sourceMode: "working_copy",
       importKind: "paste",
       ownedTempDir: tempDir,
     });
+    if (res.ok) {
+      activeProject = null;
+      projectDirty = false;
+      latestUiExportSettings = null;
+    }
+    return res;
+  }
+
+  function toProjectSummary(rec: ActiveProjectRecord, isDirty: boolean): ProjectSessionSummary {
+    return {
+      hasSavedTarget: Boolean(rec.filePath),
+      projectFileName: rec.filePath ? path.basename(rec.filePath) : null,
+      projectTitle: rec.projectTitle,
+      schemaVersion: 1,
+      compositionId: rec.compositionId,
+      isDirty,
+      lastSavedAtIso: rec.updatedAtIso,
+      saveWarnings: rec.saveWarnings,
+    };
+  }
+
+  async function saveProjectToPath(
+    sessionId: string,
+    targetMfprojPath: string,
+    exportSettings: ProjectExportSettings,
+    projectTitle?: string
+  ): Promise<SaveProjectResult> {
+    const session = previewManager.getSession(sessionId);
+    if (!session) {
+      throw new Error(`Session "${sessionId}" is not active`);
+    }
+    const normalizedSettings = validateProjectExportSettings(exportSettings);
+    const compId = activeProject?.compositionId || "comp-1";
+    const resolvedTitle =
+      projectTitle?.trim() ||
+      activeProject?.projectTitle ||
+      path.parse(targetMfprojPath).name ||
+      path.parse(session.title).name ||
+      "MF Motion Project";
+
+    const outcome = await saveProjectArchive({
+      targetMfprojPath,
+      appVersion: app.getVersion() || "2.0.0",
+      projectTitle: resolvedTitle,
+      compositionId: compId,
+      createdAtIso: activeProject?.createdAtIso,
+      compositionTitle: session.title,
+      importKind: session.importKind ?? (session.sourceMode === "original_file" ? "html" : "paste"),
+      sourceMode: session.sourceMode,
+      stageDir: session.stageDir,
+      entryFile: session.entryFile,
+      workingCopyModified: Boolean(session.workingCopyModified),
+      sourceDigestSha256: session.sourceDigestSha256 ?? null,
+      preflight: session.preflight,
+      exportSettings: normalizedSettings,
+    });
+
+    activeProject = {
+      filePath: targetMfprojPath,
+      projectTitle: outcome.manifest.projectTitle,
+      compositionId: compId,
+      createdAtIso: outcome.manifest.createdAtIso,
+      updatedAtIso: outcome.manifest.updatedAtIso,
+      saveWarnings: outcome.warnings,
+    };
+    projectDirty = false;
+    latestUiExportSettings = normalizedSettings;
+
+    return {
+      ok: true,
+      canceled: false,
+      project: toProjectSummary(activeProject, false),
+      savedFileCount: outcome.savedFileCount,
+      totalContentBytes: outcome.totalContentBytes,
+      zipSizeBytes: outcome.zipSizeBytes,
+      warnings: outcome.warnings,
+    };
+  }
+
+  async function openProjectFromPath(mfprojPath: string): Promise<OpenProjectPromptResult> {
+    const extractDir = path.join(sessionTempBase, crypto.randomUUID());
+    try {
+      const bundle = await openProjectArchive(mfprojPath, extractDir);
+      const comp = bundle.activeComposition;
+      const res = await previewManager.openVerifiedDirectory(bundle.contentDir, {
+        entryFile: comp.entryFile,
+        title: comp.title,
+        sourceMode: "working_copy",
+        importKind: comp.importKind,
+        sourceDigestSha256: bundle.sourceDigestSha256,
+        sourceFileCount: Object.keys(comp.fileSha256ByRelPath).length,
+        hashesByRelPath: comp.fileSha256ByRelPath,
+        workingCopyModified: comp.workingCopyModified,
+        ownedTempDir: bundle.extractedRootDir,
+      });
+
+      if (!res.ok) {
+        return {
+          canceled: false,
+          ok: false,
+          preflight: res.preflight,
+          assetTree: res.assetTree,
+          analysis: res.analysis,
+          error: "Reopened project failed local composition preflight validation",
+        };
+      }
+
+      activeProject = {
+        filePath: mfprojPath,
+        projectTitle: bundle.manifest.projectTitle,
+        compositionId: comp.compositionId,
+        createdAtIso: bundle.manifest.createdAtIso,
+        updatedAtIso: bundle.manifest.updatedAtIso,
+        saveWarnings: [],
+      };
+      projectDirty = false;
+      latestUiExportSettings = comp.exportSettings;
+
+      return {
+        canceled: false,
+        ok: true,
+        session: res.session,
+        project: toProjectSummary(activeProject, false),
+        restoredExportSettings: comp.exportSettings,
+      };
+    } catch (err: unknown) {
+      return {
+        canceled: false,
+        ok: false,
+        errorCode: err instanceof ProjectArchiveError ? err.code : undefined,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
   }
 
   ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, async (event): Promise<RuntimeInfoSnapshot> => {
@@ -456,6 +694,11 @@ export function registerStudioIpcHandlers(
       sourceMode: "original_file",
       importKind: "html",
     });
+    if (res.ok) {
+      activeProject = null;
+      projectDirty = false;
+      latestUiExportSettings = null;
+    }
     return { canceled: false as const, ...res };
   });
 
@@ -613,6 +856,9 @@ export function registerStudioIpcHandlers(
     if (previewManager.getSession(payload.sessionId)) {
       await previewManager.disposeActiveSession();
     }
+    activeProject = null;
+    projectDirty = false;
+    latestUiExportSettings = null;
     return { ok: true };
   });
 
@@ -817,11 +1063,258 @@ export function registerStudioIpcHandlers(
     return { opened: true };
   });
 
+  async function saveProjectWithDialogFallback(params: {
+    sessionId: string;
+    saveAs: boolean;
+    exportSettings: ProjectExportSettings;
+    projectTitle?: string;
+  }): Promise<SaveProjectResult> {
+    const session = previewManager.getSession(params.sessionId);
+    if (!session) {
+      throw new Error(`Session "${params.sessionId}" is not active`);
+    }
+    let targetPath: string | null = !params.saveAs && activeProject?.filePath ? activeProject.filePath : null;
+    if (!targetPath) {
+      const safeBase =
+        path
+          .parse(activeProject?.projectTitle || session.title)
+          .name.replace(/[^a-zA-Z0-9._-]/g, "_") || "motion-project";
+      let defaultDir = renderOutputBase;
+      try {
+        const docsDir = app.getPath("documents");
+        if (docsDir && fs.existsSync(docsDir)) {
+          defaultDir = docsDir;
+        }
+      } catch {
+        // Fallback to renderOutputBase
+      }
+      const defaultPath = activeProject?.filePath ?? path.join(defaultDir, `${safeBase}${MFPROJ_EXTENSION}`);
+      const picked = await dialog.showSaveDialog(studioWindow, {
+        title: params.saveAs ? "Save MF Motion Project As" : "Save MF Motion Project",
+        defaultPath,
+        filters: [{ name: "MF Motion Project (*.mfproj)", extensions: ["mfproj"] }],
+      });
+      if (picked.canceled || !picked.filePath) {
+        return { ok: false, canceled: true };
+      }
+      targetPath = picked.filePath.toLowerCase().endsWith(MFPROJ_EXTENSION)
+        ? picked.filePath
+        : `${picked.filePath}${MFPROJ_EXTENSION}`;
+    }
+
+    try {
+      return await saveProjectToPath(params.sessionId, targetPath, params.exportSettings, params.projectTitle);
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        canceled: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
+  async function showGuardPromptDialog(
+    actionLabel: string,
+    effectiveDirty: boolean,
+    activeOrQueuedCount: number
+  ): Promise<ConfirmReplaceSessionResult["action"]> {
+    if (!effectiveDirty && activeOrQueuedCount === 0) {
+      return "proceed";
+    }
+    if (studioWindow.isDestroyed()) {
+      return "cancel";
+    }
+
+    const detailLines: string[] = [];
+    if (effectiveDirty) {
+      detailLines.push("Current project has unsaved edits or export setting changes.");
+    }
+    if (activeOrQueuedCount > 0) {
+      detailLines.push(
+        `Render queue currently has ${activeOrQueuedCount} active or queued job(s) that will be cancelled if the current session is closed.`
+      );
+    }
+
+    if (effectiveDirty) {
+      const res = await dialog.showMessageBox(studioWindow, {
+        type: "warning",
+        title: actionLabel,
+        message: `Proceed with "${actionLabel}"?`,
+        detail: detailLines.join("\n"),
+        buttons: [
+          "Cancel",
+          activeOrQueuedCount > 0 ? "Discard & Cancel Queue" : "Discard Changes",
+          activeOrQueuedCount > 0 ? "Save & Cancel Queue" : "Save & Continue",
+        ],
+        defaultId: 2,
+        cancelId: 0,
+      });
+      if (res.response === 1) return "proceed";
+      if (res.response === 2) return "save_and_proceed";
+      return "cancel";
+    }
+
+    const res = await dialog.showMessageBox(studioWindow, {
+      type: "warning",
+      title: actionLabel,
+      message: `Cancel active/queued renders and "${actionLabel}"?`,
+      detail: detailLines.join("\n"),
+      buttons: ["Cancel", "Cancel Queue & Continue"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    return res.response === 1 ? "proceed" : "cancel";
+  }
+
+  function getCloseGuardState(): {
+    needsPrompt: boolean;
+    isDirty: boolean;
+    activeOrQueuedCount: number;
+  } {
+    const hasLiveSession = previewManager.getActiveSession() !== null;
+    const effectiveDirty = hasLiveSession && projectDirty;
+    const snap = renderQueue.getSnapshot();
+    const activeOrQueuedCount = snap.activeCount + snap.queuedCount;
+    return {
+      needsPrompt: effectiveDirty || activeOrQueuedCount > 0,
+      isDirty: effectiveDirty,
+      activeOrQueuedCount,
+    };
+  }
+
+  async function resolveApplicationClose(
+    promptOverride?: (ctx: {
+      actionLabel: string;
+      isDirty: boolean;
+      activeOrQueuedCount: number;
+    }) => Promise<ConfirmReplaceSessionResult["action"]>
+  ): Promise<boolean> {
+    const guard = getCloseGuardState();
+    if (!guard.needsPrompt) {
+      return true;
+    }
+
+    const action = promptOverride
+      ? await promptOverride({
+          actionLabel: "Close MF Motion Gen 2.0",
+          isDirty: guard.isDirty,
+          activeOrQueuedCount: guard.activeOrQueuedCount,
+        })
+      : await showGuardPromptDialog(
+          "Close MF Motion Gen 2.0",
+          guard.isDirty,
+          guard.activeOrQueuedCount
+        );
+
+    if (action === "cancel") {
+      return false;
+    }
+    if (action === "save_and_proceed") {
+      const session = previewManager.getActiveSession();
+      if (session) {
+        const fallbackSettings: ProjectExportSettings = latestUiExportSettings ?? {
+          format: "mp4",
+          quality: "standard",
+          fpsMode: session.fps ? "source" : "unset",
+          fps: session.fps,
+          crf: null,
+        };
+        const saveRes = await saveProjectWithDialogFallback({
+          sessionId: session.sessionId,
+          saveAs: false,
+          exportSettings: fallbackSettings,
+          projectTitle: activeProject?.projectTitle,
+        });
+        if (!saveRes.ok || saveRes.canceled) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  ipcMain.handle(IPC_CHANNELS.syncProjectUiState, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid syncProjectUiState payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const hasLiveSession = previewManager.getActiveSession() !== null;
+    projectDirty = hasLiveSession ? Boolean(p.isDirty) : false;
+    latestUiExportSettings =
+      p.exportSettings === null || p.exportSettings === undefined
+        ? null
+        : validateProjectExportSettings(p.exportSettings);
+    return { ok: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.saveProject, async (event, payload: unknown): Promise<SaveProjectResult> => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid saveProject payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const sessionId = assertNonEmptyString(p.sessionId, "sessionId");
+    const saveAs = p.saveAs === true;
+    const projectTitle = typeof p.projectTitle === "string" ? p.projectTitle : undefined;
+    const exportSettings = validateProjectExportSettings(p.exportSettings);
+    return saveProjectWithDialogFallback({ sessionId, saveAs, exportSettings, projectTitle });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.openProjectDialog, async (event): Promise<OpenProjectPromptResult> => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const picked = await dialog.showOpenDialog(studioWindow, {
+      title: "Open MF Motion Project",
+      properties: ["openFile"],
+      filters: [{ name: "MF Motion Project (*.mfproj)", extensions: ["mfproj"] }],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    return openProjectFromPath(picked.filePaths[0]);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.confirmReplaceSession,
+    async (event, payload: unknown): Promise<ConfirmReplaceSessionResult> => {
+      assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+      if (!payload || typeof payload !== "object") {
+        throw new Error("Invalid confirmReplaceSession payload");
+      }
+      const p = payload as Record<string, unknown>;
+      const actionLabel = assertNonEmptyString(p.actionLabel, "actionLabel");
+      const isDirty = Boolean(p.isDirty);
+      const hasLiveSession = previewManager.getActiveSession() !== null;
+      const snap = renderQueue.getSnapshot();
+      const liveQueueCount = snap.activeCount + snap.queuedCount;
+      const reportedQueueCount =
+        typeof p.activeOrQueuedCount === "number" &&
+        Number.isInteger(p.activeOrQueuedCount) &&
+        p.activeOrQueuedCount >= 0
+          ? p.activeOrQueuedCount
+          : 0;
+      const activeOrQueuedCount = Math.max(liveQueueCount, reportedQueueCount);
+      const action = await showGuardPromptDialog(
+        actionLabel,
+        hasLiveSession && isDirty,
+        activeOrQueuedCount
+      );
+      return { action };
+    }
+  );
+
   return {
     createPastedHtmlSession,
     importProjectFromFolder,
     importProjectFromZip,
     confirmPendingImport,
+    saveProjectToPath,
+    openProjectFromPath,
+    getActiveProjectSummary(isDirty = false) {
+      return activeProject ? toProjectSummary(activeProject, isDirty) : null;
+    },
+    getCloseGuardState,
+    resolveApplicationClose,
     getCompletedOutputPath(jobId: string) {
       return completedOutputs.get(jobId) ?? null;
     },

@@ -5,7 +5,7 @@ import { app, BrowserWindow } from "electron";
 import { IPC_CHANNELS } from "../shared/previewContracts.js";
 import { PINNED_RUNTIME } from "../shared/renderContracts.js";
 import { PreviewContainerManager } from "./preview/previewContainerManager.js";
-import { registerStudioIpcHandlers } from "./ipc/studioIpcHandler.js";
+import { registerStudioIpcHandlers, type StudioIpcController } from "./ipc/studioIpcHandler.js";
 import { RenderCoordinator } from "./render/renderCoordinator.js";
 import { registerCustomSchemes } from "./security/assetProtocolHandler.js";
 
@@ -19,6 +19,40 @@ registerCustomSchemes();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
+
+export function attachApplicationCloseGuard(
+  win: BrowserWindow,
+  ipcCtrl: StudioIpcController,
+  promptOverride?: Parameters<StudioIpcController["resolveApplicationClose"]>[0]
+): void {
+  let allowWindowClose = false;
+  let closePromptInFlight = false;
+
+  win.on("close", (event) => {
+    if (allowWindowClose) return;
+    const guard = ipcCtrl.getCloseGuardState();
+    if (!guard.needsPrompt) {
+      return;
+    }
+
+    event.preventDefault();
+    if (closePromptInFlight) return;
+    closePromptInFlight = true;
+
+    void ipcCtrl
+      .resolveApplicationClose(promptOverride)
+      .then((shouldClose) => {
+        closePromptInFlight = false;
+        if (shouldClose && !win.isDestroyed()) {
+          allowWindowClose = true;
+          win.close();
+        }
+      })
+      .catch(() => {
+        closePromptInFlight = false;
+      });
+  });
+}
 
 export async function createStudioWindow(
   previewManager: PreviewContainerManager,
@@ -44,7 +78,8 @@ export async function createStudioWindow(
   });
 
   previewManager.attachHostWindow(win);
-  registerStudioIpcHandlers(win, studioOrigin, previewManager, coordinator);
+  const ipcCtrl = registerStudioIpcHandlers(win, studioOrigin, previewManager, coordinator);
+  attachApplicationCloseGuard(win, ipcCtrl);
 
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event, url) => {
@@ -72,6 +107,7 @@ async function bootstrap(): Promise<void> {
       RenderCoordinator,
       PreviewContainerManager,
       registerStudioIpcHandlers,
+      attachApplicationCloseGuard,
       PINNED_RUNTIME,
     });
     app.exit(exitCode);

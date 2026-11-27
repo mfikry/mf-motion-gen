@@ -13,6 +13,7 @@ const targetMap = {
   sprint5: "sprint5StaticAnalyzerAndDiffVerification.mjs",
   sprint6c: "sprint6WorkstreamCUiVerification.mjs",
   sprint6d: "sprint6WorkstreamDParityAndBenchmark.mjs",
+  sprint7: "sprint7ProjectPersistenceVerification.mjs",
 };
 const target = targetMap[process.argv[2]] || "sprint1Verification.mjs";
 const electronExe = path.join(repoRoot, "node_modules", "electron", "dist", "electron.exe");

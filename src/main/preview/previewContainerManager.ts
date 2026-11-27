@@ -218,6 +218,7 @@ export class PreviewContainerManager {
       sourceDigestSha256?: string | null;
       sourceFileCount?: number;
       hashesByRelPath?: Record<string, string>;
+      workingCopyModified?: boolean;
       ownedTempDir?: string | null;
     } = {}
   ): Promise<
@@ -347,7 +348,7 @@ export class PreviewContainerManager {
       sourceDigestSha256: options.sourceDigestSha256 ?? null,
       sourceFileCount: options.sourceFileCount ?? localAssets.length + 1,
       hashesByRelPath: options.hashesByRelPath,
-      workingCopyModified: false,
+      workingCopyModified: options.workingCopyModified ?? false,
       width: meta.width,
       height: meta.height,
       durationSec: meta.durationSec,
