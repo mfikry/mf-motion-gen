@@ -26,51 +26,144 @@ export const PREVIEW_ASSET_MIME_MAP: Record<string, string> = {
   ".json": "application/json; charset=utf-8",
 };
 
+export interface ParsedAssetUrlResult {
+  url: URL;
+  segments: string[];
+  decodedPath: string;
+}
+
+const BLOCKED_RAW_ESCAPE_RE = /%(2e|2f|5c|25|00|3a)/i;
+
 /**
- * Validates raw URL string BEFORE new URL() so Chromium/WHATWG normalization
- * cannot silently collapse /../, %2e%2e, backslashes, or Windows ADS colons.
+ * Validates and percent-encodes relative path segments into a canonical `mf-asset://` URL
+ * matching Chromium's WHATWG URL pathname normalization (e.g. spaces -> `%20`, Unicode -> UTF-8 `%XX`).
  */
-export function validateRawAssetUrl(rawUrlString: string): string[] | null {
-  if (!rawUrlString || rawUrlString.includes("\0") || rawUrlString.includes("\\")) {
-    return null;
+export function buildPreviewAssetUrl(
+  sessionId: string,
+  relPathOrSegments: string | readonly string[]
+): {
+  segments: string[];
+  decodedPath: string;
+  encodedPath: string;
+  origin: string;
+  url: string;
+} {
+  if (!sessionId || /[/?#@:\\\s\0]/.test(sessionId)) {
+    throw new Error(`Invalid preview sessionId for mf-asset:// URL: "${sessionId}"`);
+  }
+  const rawSegments =
+    typeof relPathOrSegments === "string"
+      ? relPathOrSegments.replace(/\\/g, "/").split("/").filter(Boolean)
+      : Array.from(relPathOrSegments);
+  if (rawSegments.length === 0) {
+    throw new Error("Entry path cannot be empty when building mf-asset:// URL");
+  }
+  for (const seg of rawSegments) {
+    if (
+      seg === "" ||
+      seg === "." ||
+      seg === ".." ||
+      seg.includes(":") ||
+      seg.includes("\\") ||
+      seg.includes("\0") ||
+      /[. ]$/.test(seg)
+    ) {
+      throw new Error(`Unsafe relative path segment in mf-asset:// URL: "${seg}"`);
+    }
+  }
+
+  const origin = `mf-asset://${sessionId}`;
+  const rawEncodedPath = "/" + rawSegments.map((seg) => encodeURIComponent(seg)).join("/");
+  const parsed = new URL(rawEncodedPath, origin);
+  return {
+    segments: rawSegments,
+    decodedPath: "/" + rawSegments.join("/"),
+    encodedPath: parsed.pathname,
+    origin,
+    url: parsed.href,
+  };
+}
+
+/**
+ * Validates raw `mf-asset://` URLs with strict pre-parse checks, standard URL parsing,
+ * single-pass percent decoding (forbidding `%25` double-encoding), and segment containment validation.
+ */
+export function validateAndParseAssetUrl(
+  rawUrlString: string
+): ({ ok: true } & ParsedAssetUrlResult) | { ok: false; reason: string } {
+  if (!rawUrlString) {
+    return { ok: false, reason: "Malformed Asset URL: empty URL" };
+  }
+  if (rawUrlString.includes("\0") || rawUrlString.includes("\\")) {
+    return { ok: false, reason: "Access Denied: Null bytes or backslashes are prohibited in mf-asset:// URLs" };
   }
 
   const match = /^mf-asset:\/\/([^/?#]+)(\/[^?#]*)?(?:[?#].*)?$/i.exec(rawUrlString);
-  if (!match) return null;
+  if (!match) {
+    return { ok: false, reason: `Malformed Asset URL: invalid mf-asset:// syntax` };
+  }
 
   const rawAuthority = match[1];
   const rawPath = match[2] ?? "/";
 
   if (rawAuthority.includes("@") || rawAuthority.includes(":")) {
-    return null;
+    return { ok: false, reason: "Access Denied: Userinfo or port prohibited in mf-asset:// authority" };
   }
 
-  if (/%(2e|2f|5c|25|00|3a)/i.test(rawPath)) {
-    return null;
+  if (BLOCKED_RAW_ESCAPE_RE.test(rawPath)) {
+    return {
+      ok: false,
+      reason: "Access Denied: Blocked escape sequence or double-encoding (%2e/%2f/%5c/%25/%00/%3a)",
+    };
   }
 
   if (rawPath.includes("//") || rawPath.includes(":")) {
-    return null;
+    return { ok: false, reason: "Access Denied: Double slash or colon/ADS pattern prohibited in path" };
   }
 
-  let decodedRawPath: string;
+  // Reject raw unencoded dot traversal segments BEFORE WHATWG new URL() collapses them!
+  const rawSegments = rawPath.slice(1).split("/");
+  if (rawSegments.some((seg) => seg === "" || seg === "." || seg === "..")) {
+    return { ok: false, reason: "Access Denied: Raw path traversal or empty segment prohibited before URL parsing" };
+  }
+
+  let parsedUrl: URL;
   try {
-    decodedRawPath = decodeURIComponent(rawPath);
+    parsedUrl = new URL(rawUrlString);
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      reason: `Malformed Asset URL: ${err instanceof Error ? err.message : "URL parse failed"}`,
+    };
+  }
+
+  if (parsedUrl.protocol !== "mf-asset:" || parsedUrl.port !== "" || parsedUrl.username !== "" || parsedUrl.password !== "") {
+    return { ok: false, reason: "Access Denied: Disallowed URL components in mf-asset:// request" };
+  }
+
+  if (BLOCKED_RAW_ESCAPE_RE.test(parsedUrl.pathname)) {
+    return { ok: false, reason: "Access Denied: Normalized pathname contains prohibited escape sequence" };
+  }
+
+  // Decode pathname exact ONCE before filesystem segment resolution (never double-decode)
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(parsedUrl.pathname);
   } catch {
-    return null;
+    return { ok: false, reason: "Malformed Asset URL: invalid UTF-8 percent-encoding in pathname" };
   }
 
   if (
-    !decodedRawPath.startsWith("/") ||
-    decodedRawPath.includes("\0") ||
-    decodedRawPath.includes("\\") ||
-    decodedRawPath.includes("//") ||
-    decodedRawPath.includes(":")
+    !decodedPath.startsWith("/") ||
+    decodedPath.includes("\0") ||
+    decodedPath.includes("\\") ||
+    decodedPath.includes("//") ||
+    decodedPath.includes(":")
   ) {
-    return null;
+    return { ok: false, reason: "Access Denied: Unsafe characters decoded in pathname" };
   }
 
-  const segments = decodedRawPath.slice(1).split("/");
+  const segments = decodedPath.slice(1).split("/");
   if (
     segments.some(
       (seg) =>
@@ -81,10 +174,29 @@ export function validateRawAssetUrl(rawUrlString: string): string[] | null {
         /[. ]$/.test(seg)
     )
   ) {
-    return null;
+    return { ok: false, reason: "Access Denied: Path traversal, empty segment, ADS colon, or trailing dot/space" };
   }
 
-  return segments;
+  return { ok: true, url: parsedUrl, segments, decodedPath: "/" + segments.join("/") };
+}
+
+/**
+ * Legacy boolean/segment-array wrapper preserving compatibility with unit checks.
+ */
+export function validateRawAssetUrl(rawUrlString: string): string[] | null {
+  const parsed = validateAndParseAssetUrl(rawUrlString);
+  return parsed.ok ? parsed.segments : null;
+}
+
+function normalizeExpectedDecodedEntryPath(expectedEntryPath: string): string {
+  if (!expectedEntryPath.includes("%")) {
+    return expectedEntryPath;
+  }
+  try {
+    return decodeURIComponent(expectedEntryPath);
+  } catch {
+    return expectedEntryPath;
+  }
 }
 
 export type ByteRangeParseResult =
@@ -209,17 +321,13 @@ export async function evaluateAssetProtocolRequest(
     });
   }
 
-  const segments = validateRawAssetUrl(req.url);
-  if (!segments) {
-    return new Response("Access Denied: Raw Path Traversal or Invalid Format", { status: 403 });
+  const parsed = validateAndParseAssetUrl(req.url);
+  if (!parsed.ok) {
+    return new Response(parsed.reason, { status: 403 });
   }
 
-  let url: URL;
-  try {
-    url = new URL(req.url);
-  } catch {
-    return new Response("Access Denied: Malformed URL", { status: 403 });
-  }
+  const { url, segments, decodedPath: normalizedLogicalPath } = parsed;
+  const canonicalExpectedDecodedPath = normalizeExpectedDecodedEntryPath(expectedEntryPath);
 
   const expectedOrigin = `mf-asset://${activeSessionId}`;
   if (
@@ -232,9 +340,8 @@ export async function evaluateAssetProtocolRequest(
     return new Response("Access Denied: Invalid Session Origin", { status: 403 });
   }
 
-  const normalizedLogicalPath = "/" + segments.join("/");
   if (req.initiatorOrigin === undefined) {
-    if (normalizedLogicalPath !== expectedEntryPath) {
+    if (normalizedLogicalPath !== canonicalExpectedDecodedPath) {
       return new Response("Access Denied: Browser-Started Non-Entry Request Prohibited", {
         status: 403,
       });
@@ -278,7 +385,7 @@ export async function evaluateAssetProtocolRequest(
 
   const totalSize = fileStats.size;
   const isEntryDocument =
-    normalizedLogicalPath === expectedEntryPath && (ext === ".html" || ext === ".htm");
+    normalizedLogicalPath === canonicalExpectedDecodedPath && (ext === ".html" || ext === ".htm");
 
   const baseHeaders: Record<string, string> = {
     "Content-Type": mimeType,

@@ -41,7 +41,7 @@ function makeValidHtml(extra = "") {
 </html>`;
 }
 
-test("migrateProjectManifest supports schema v1 and rejects unsupported future versions & multi-compositions", () => {
+test("migrateProjectManifest supports 1..50 schema v1 compositions and rejects >50, duplicates, & unsafe versions/paths", () => {
   const valid = migrateProjectManifest({
     schemaVersion: 1,
     appVersion: "2.0.0-alpha.1",
@@ -90,18 +90,51 @@ test("migrateProjectManifest supports schema v1 and rejects unsupported future v
   );
 
   const compStub = valid.compositions[0];
+  // Sprint 8: multi-composition manifest (2..50) succeeds when IDs and contentRoots are unique
+  const multi = migrateProjectManifest({
+    schemaVersion: 1,
+    appVersion: "2.0.0",
+    createdAtIso: "2026-11-26T10:00:00.000Z",
+    updatedAtIso: "2026-11-26T10:00:00.000Z",
+    projectTitle: "Multi",
+    activeCompositionId: "comp-2",
+    compositions: [compStub, { ...compStub, compositionId: "comp-2", contentRoot: "content/comp-2" }],
+  });
+  assert.equal(multi.compositions.length, 2);
+  assert.equal(multi.activeCompositionId, "comp-2");
+
+  // Duplicate compositionId or contentRoot must fail
   assert.throws(
     () =>
       migrateProjectManifest({
-        schemaVersion: 1,
-        appVersion: "2.0.0",
-        createdAtIso: "2026-11-26T10:00:00.000Z",
-        updatedAtIso: "2026-11-26T10:00:00.000Z",
-        projectTitle: "Multi",
-        activeCompositionId: "comp-1",
-        compositions: [compStub, { ...compStub, compositionId: "comp-2", contentRoot: "content/comp-2" }],
+        ...multi,
+        compositions: [compStub, { ...compStub, contentRoot: "content/comp-2" }],
       }),
-    (err) => err instanceof ProjectArchiveError && err.code === "PROJECT_MULTIPLE_COMPOSITIONS_UNSUPPORTED"
+    (err) => err instanceof ProjectArchiveError && err.code === "PROJECT_INVALID_MANIFEST"
+  );
+  assert.throws(
+    () =>
+      migrateProjectManifest({
+        ...multi,
+        compositions: [compStub, { ...compStub, compositionId: "comp-2" }],
+      }),
+    (err) => err instanceof ProjectArchiveError && err.code === "PROJECT_INVALID_MANIFEST"
+  );
+
+  // >50 compositions must fail with PROJECT_TOO_MANY_COMPOSITIONS
+  const fiftyOne = Array.from({ length: 51 }, (_, idx) => ({
+    ...compStub,
+    compositionId: `comp-${idx + 1}`,
+    contentRoot: `content/comp-${idx + 1}`,
+  }));
+  assert.throws(
+    () =>
+      migrateProjectManifest({
+        ...multi,
+        activeCompositionId: "comp-1",
+        compositions: fiftyOne,
+      }),
+    (err) => err instanceof ProjectArchiveError && err.code === "PROJECT_TOO_MANY_COMPOSITIONS"
   );
 
   assert.throws(

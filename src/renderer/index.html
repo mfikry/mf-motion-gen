@@ -57,7 +57,9 @@
     }
     .chip.ok { color: var(--ok); border-color: rgba(74, 222, 128, 0.35); }
     .chip.err { color: var(--err); border-color: rgba(248, 113, 113, 0.35); }
-    .toolbar { display: flex; align-items: center; gap: 8px; }
+    .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+    .toolbar-sep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
+    button.add-project-btn { border-color: rgba(56, 189, 248, 0.55); color: #7dd3fc; font-weight: 600; }
 
     button, select, input[type="number"] {
       background: var(--bg-surface);
@@ -315,6 +317,42 @@
     .queue-item:hover { background: rgba(56, 189, 248, 0.08); }
     .queue-item.selected { background: rgba(2, 132, 199, 0.16); border-color: var(--accent); }
     .queue-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .comp-item {
+      padding: 6px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .comp-item:hover { background: rgba(56, 189, 248, 0.08); }
+    .comp-item.active { background: rgba(2, 132, 199, 0.18); border-color: var(--accent); }
+    .cand-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 5px;
+      border-bottom: 1px solid rgba(30, 42, 68, 0.45);
+      font-size: 11px;
+    }
+    .cand-row:last-child { border-bottom: none; }
+    .add-menu-wrap { position: relative; display: inline-block; }
+    .add-menu-pop {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      z-index: 40;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 155px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+    }
     .log-row { padding: 2px 3px; border-bottom: 1px solid rgba(30, 42, 68, 0.45); word-break: break-word; }
     .log-level-debug { color: var(--text-dim); }
     .log-level-info { color: var(--text-main); }
@@ -344,13 +382,26 @@
       <span id="chipSourceMode" class="chip">Source: -</span>
     </div>
     <div class="toolbar">
-      <button id="btnOpenProject">Open Project...</button>
+      <button id="btnOpenProject" title="Open an .mfproj project archive (replaces current project after confirmation)">Open Project...</button>
       <button id="btnSaveProject" disabled>Save</button>
       <button id="btnSaveProjectAs" disabled>Save As...</button>
-      <button id="btnOpenHtml">Open HTML...</button>
-      <button id="btnImportFolder">Import Folder...</button>
-      <button id="btnImportZip">Import ZIP...</button>
-      <button id="btnTogglePaste">Paste HTML</button>
+      <span class="toolbar-sep" title="Open/Import actions below replace the current project; use + Add to Project to append."></span>
+      <button id="btnOpenHtml" title="Replace current project with 1 HTML (Original File) or multi-select HTML files (Batch Project). Prompts if unsaved.">Open HTML...</button>
+      <button id="btnImportFolder" title="Replace current project by importing an HTML folder (prompts if unsaved)">Import Folder...</button>
+      <button id="btnImportZip" title="Replace current project by importing a ZIP archive (prompts if unsaved)">Import ZIP...</button>
+      <div class="add-menu-wrap">
+        <button id="btnAddToProject" class="add-project-btn" disabled title="Append HTML, Folder, or ZIP compositions into the current project WITHOUT replacing existing compositions">+ Add to Project ▾</button>
+        <div id="addProjectMenu" class="add-menu-pop hidden" style="min-width:200px;">
+          <div style="font-size:10px;color:var(--text-muted);border-bottom:1px solid var(--border);padding-bottom:4px;margin-bottom:2px;">
+            Append to Current Project<br /><span style="color:var(--text-dim);">Keeps existing compositions</span>
+          </div>
+          <button id="btnAddHtml" title="Append HTML file(s) without replacing existing compositions">Add HTML File(s)...</button>
+          <button id="btnAddFolder" title="Append candidate(s) from a folder without replacing existing compositions">Add Folder...</button>
+          <button id="btnAddZip" title="Append candidate(s) from a ZIP archive without replacing existing compositions">Add ZIP Archive...</button>
+        </div>
+      </div>
+      <span class="toolbar-sep"></span>
+      <button id="btnTogglePaste" title="Paste standalone HTML as a new working-copy project (replaces current project after confirmation)">Paste HTML</button>
       <button id="btnCloseSession" disabled>Close Session</button>
     </div>
   </header>
@@ -367,15 +418,39 @@
       </section>
 
       <section id="entryPickerDrawer" class="card hidden">
-        <h3>Select Entry HTML</h3>
-        <div class="field">
-          <label for="selEntryCandidate">Multiple HTML files detected in project</label>
-          <select id="selEntryCandidate"></select>
-        </div>
+        <h3>
+          <span id="lblEntryPickerTitle">Select Entry Candidates</span>
+          <span style="display:flex;gap:4px;">
+            <button id="btnSelectStandaloneEntries" style="padding:1px 6px;font-size:10px;">Standalone</button>
+            <button id="btnSelectAllEntries" style="padding:1px 6px;font-size:10px;">All</button>
+            <button id="btnSelectNoneEntries" style="padding:1px 6px;font-size:10px;">None</button>
+          </span>
+        </h3>
+        <div id="lblEntryPickerHint" style="font-size:11px;color:var(--text-muted);margin-bottom:6px;">Review detected HTML files before importing</div>
+        <div id="listEntryCandidates" class="list-box" style="max-height:190px;margin-bottom:6px;"></div>
         <div style="display:flex;justify-content:flex-end;gap:6px;">
           <button id="btnCancelEntryPick">Cancel</button>
-          <button id="btnConfirmEntryPick" class="primary">Open Entry</button>
+          <button id="btnConfirmEntryPick" class="primary">Import Selected</button>
         </div>
+      </section>
+
+      <section id="batchProgressDrawer" class="card hidden">
+        <h3>
+          <span>Batch Import Status</span>
+          <span style="display:flex;gap:6px;align-items:center;">
+            <span id="lblBatchProgressCount" class="mono">0 / 0</span>
+            <button id="btnCloseBatchReport" style="padding:1px 6px;font-size:10px;">Hide</button>
+          </span>
+        </h3>
+        <div class="progress-track"><div id="batchProgressFill" style="width:0%;height:100%;background:linear-gradient(90deg,#0284c7,#38bdf8);"></div></div>
+        <div id="lblBatchCurrentLabel" class="mono" style="font-size:10px;color:var(--text-muted);margin-bottom:5px;">Idle</div>
+        <div id="listBatchReport" class="list-box mono" style="max-height:140px;font-size:10px;"></div>
+      </section>
+
+      <section id="compositionListCard" class="card">
+        <h3>Project Compositions <span id="lblCompCount" class="mono">0 / 50</span></h3>
+        <div id="lblCompWorkspaceHint" style="font-size:10px;color:var(--text-dim);margin-bottom:5px;">Open/Import replaces project · + Add to Project appends</div>
+        <div id="listCompositions" class="list-box" style="max-height:190px;">No compositions in project</div>
       </section>
 
       <section class="card">
@@ -532,20 +607,33 @@
         <div id="lblExportValidation" class="text-err" style="font-size:11px;min-height:14px;margin-bottom:6px;"></div>
         <div style="display:flex;gap:6px;">
           <button id="btnRender" class="primary" style="flex:1;" disabled>Render Export</button>
-          <button id="btnAddToQueue" title="Enqueue render job without blocking active render" disabled>+ Queue</button>
+          <button id="btnAddToQueue" title="Enqueue active composition without blocking active render" disabled>+ Queue</button>
           <button id="btnCancelRender" class="danger" disabled>Cancel</button>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <button id="btnQueueAllValid" style="flex:1;" title="Enqueue all valid workspace compositions (skips Unknown FPS)" disabled>Queue All Valid</button>
         </div>
       </section>
 
-      <section class="card">
-        <h3>Render Progress</h3>
+      <section id="renderProgressCard" class="card">
+        <h3>
+          <span>Render Progress</span>
+          <span id="lblRenderBatchHeader" class="mono" style="color:var(--accent);">IDLE</span>
+        </h3>
+        <div class="kv"><span class="kv-label">Composition</span><span id="lblRenderCompName" class="kv-val">-</span></div>
         <div class="kv"><span class="kv-label">Stage</span><span id="lblRenderStage" class="kv-val">Idle</span></div>
         <div class="kv"><span class="kv-label">Frames</span><span id="lblRenderFrames" class="kv-val mono">-</span></div>
         <div class="kv"><span class="kv-label">Elapsed</span><span id="lblRenderElapsed" class="kv-val mono">-</span></div>
         <div class="kv"><span class="kv-label">Throughput / ETA</span><span id="lblRenderThroughput" class="kv-val mono">N/A · ETA: N/A</span></div>
         <div class="progress-track"><div id="progressFill"></div></div>
+        <div id="lblRenderBatchCounts" class="mono" style="font-size:10px;color:var(--text-dim);margin-bottom:4px;">Completed: 0 · Rendering: 0 · Queued: 0 · Failed: 0</div>
         <div id="lblRenderOutcome" class="mono" style="min-height:16px;margin-bottom:6px;">Ready</div>
         <button id="btnOpenOutput" disabled style="width:100%;">Open Output Location</button>
+        <div id="batchSummaryBox" class="card hidden" style="margin-top:8px;padding:7px;background:var(--bg-input);">
+          <h3 style="margin-bottom:4px;">Batch Render Summary</h3>
+          <div id="lblBatchSummaryStats" class="mono" style="font-size:10px;color:var(--text-main);margin-bottom:5px;"></div>
+          <div id="listBatchSummaryItems" class="list-box mono" style="max-height:150px;font-size:10px;"></div>
+        </div>
       </section>
 
       <section id="renderQueueCard" class="card">

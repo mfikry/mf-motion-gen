@@ -6,6 +6,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import {
   IPC_CHANNELS,
   type ApplyDiagnosticFixResult,
+  type BatchQueueEnqueueResult,
   type ChooseExportPathPayload,
   type ChooseExportPathResult,
   type CompositionAnalysisReport,
@@ -18,10 +19,12 @@ import {
   type PreviewBounds,
   type PreviewSeekPayload,
   type PreviewViewportPayload,
+  type RemoveCompositionResult,
   type RuntimeInfoSnapshot,
   type SaveProjectResult,
   type SessionIdPayload,
   type SessionRenderRequestPayload,
+  type SwitchCompositionResult,
   type ViewportScaleMode,
 } from "../../shared/previewContracts.js";
 import {
@@ -29,6 +32,7 @@ import {
   ProjectArchiveError,
   type ProjectExportSettings,
   type ProjectSessionSummary,
+  type ProjectWorkspaceSnapshot,
 } from "../../shared/projectContracts.js";
 import {
   PINNED_RUNTIME,
@@ -36,11 +40,10 @@ import {
   type PreflightResult,
   type RenderJobLogSummary,
   type RenderJobRequest,
+  type RenderQueueItemSnapshot,
   type RenderQueueSnapshot,
   type RuntimeTelemetrySnapshot,
 } from "../../shared/renderContracts.js";
-import { discoverHtmlCandidates, stageIsolatedFolderCopy } from "../import/projectImporter.js";
-import { extractZipSecurely } from "../import/secureZipExtractor.js";
 import { purgeSessionDirectoryAsync } from "../import/sessionFsUtils.js";
 import {
   exportRenderLogWithSaveDialog,
@@ -48,7 +51,10 @@ import {
   validateRenderJobId,
 } from "../logging/renderLogStore.js";
 import { PreviewContainerManager } from "../preview/previewContainerManager.js";
-import { openProjectArchive, saveProjectArchive } from "../project/projectArchiveService.js";
+import {
+  ProjectWorkspaceManager,
+  type PendingCandidateBatch,
+} from "../project/projectWorkspaceManager.js";
 import { RenderCoordinator } from "../render/renderCoordinator.js";
 import { RenderQueueManager } from "../render/renderQueueManager.js";
 import { RuntimeTelemetryService } from "../telemetry/runtimeTelemetryService.js";
@@ -272,9 +278,22 @@ export interface StudioIpcController {
     html: string,
     title?: string
   ): Promise<Awaited<ReturnType<PreviewContainerManager["openVerifiedDirectory"]>>>;
-  importProjectFromFolder(folderDir: string): Promise<ImportProjectPromptResult>;
-  importProjectFromZip(zipFilePath: string): Promise<ImportProjectPromptResult>;
+  importProjectFromFolder(folderDir: string, isAddToProject?: boolean): Promise<ImportProjectPromptResult>;
+  importProjectFromZip(zipFilePath: string, isAddToProject?: boolean): Promise<ImportProjectPromptResult>;
+  importBatchHtmlFiles(filePaths: string[], isAddToProject?: boolean): Promise<ImportProjectPromptResult>;
   confirmPendingImport(pendingImportId: string, entryFile: string): Promise<ImportProjectPromptResult>;
+  confirmImportCandidates(pendingImportId: string, entryFiles: string[]): Promise<ImportProjectPromptResult>;
+  switchActiveComposition(compositionId: string): Promise<SwitchCompositionResult>;
+  removeComposition(compositionId: string): Promise<RemoveCompositionResult>;
+  updateCompositionExportSettings(
+    compositionId: string,
+    settings: ProjectExportSettings
+  ): ProjectWorkspaceSnapshot;
+  enqueueBatchRender(
+    mode: "selected" | "all_valid",
+    compositionIds?: string[]
+  ): BatchQueueEnqueueResult;
+  getWorkspaceSnapshot(): ProjectWorkspaceSnapshot | null;
   saveProjectToPath(
     sessionId: string,
     targetMfprojPath: string,
@@ -299,29 +318,10 @@ export interface StudioIpcController {
   dispose(): Promise<void>;
 }
 
-interface PendingImportEntry {
-  workingDir: string;
-  importKind: "folder" | "zip";
-  title: string;
-  candidates: string[];
-  manifestDigestSha256: string;
-  fileCount: number;
-  hashesByRelPath: Record<string, string>;
-}
-
 interface ExportTicket {
   sessionId: string;
   format: "mp4" | "mov";
   outputPath: string;
-}
-
-interface ActiveProjectRecord {
-  filePath: string | null;
-  projectTitle: string;
-  compositionId: string;
-  createdAtIso: string;
-  updatedAtIso: string | null;
-  saveWarnings: string[];
 }
 
 /**
@@ -335,18 +335,36 @@ export function registerStudioIpcHandlers(
   coordinator: RenderCoordinator
 ): StudioIpcController {
   const studioContents = studioWindow.webContents;
-  const sessionTempBase = path.join(os.tmpdir(), "mf-motion-gen", "sessions");
+  const projectsTempBase = path.join(os.tmpdir(), "mf-motion-gen", "projects");
   const renderOutputBase = path.join(os.tmpdir(), "mf-motion-gen", "renders");
-  fs.mkdirSync(sessionTempBase, { recursive: true });
+  fs.mkdirSync(projectsTempBase, { recursive: true });
   fs.mkdirSync(renderOutputBase, { recursive: true });
 
+  const workspaceManager = new ProjectWorkspaceManager(projectsTempBase);
   const exportTickets = new Map<string, ExportTicket>();
   const completedOutputs = new Map<string, string>();
-  const pendingImports = new Map<string, PendingImportEntry>();
+  const pendingImports = new Map<string, PendingCandidateBatch>();
   let renderJobSeq = 0;
-  let activeProject: ActiveProjectRecord | null = null;
   let projectDirty = false;
   let latestUiExportSettings: ProjectExportSettings | null = null;
+
+  function emitWorkspaceUpdated(): void {
+    if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
+      studioContents.send(IPC_CHANNELS.eventWorkspaceUpdated, workspaceManager.getSnapshot());
+    }
+  }
+
+  function emitBatchProgress(operationId: string, completed: number, total: number, currentLabel: string): void {
+    if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
+      studioContents.send(IPC_CHANNELS.eventBatchImportProgress, {
+        operationId,
+        completed,
+        total,
+        currentLabel,
+        status: completed >= total ? "done" : "processing",
+      });
+    }
+  }
 
   const logStore = new RenderLogStore({
     onLogUpdated: (jobId, entry) => {
@@ -359,6 +377,8 @@ export function registerStudioIpcHandlers(
   const renderQueue = new RenderQueueManager({
     runner: coordinator,
     logStore,
+    isCompositionValid: (projectId, compositionId, boundStageDir) =>
+      workspaceManager.isCompositionValid(projectId, compositionId, boundStageDir),
     isSessionValid: (sid, boundStageDir) => {
       const s = previewManager.getSession(sid);
       if (!s) return false;
@@ -369,6 +389,8 @@ export function registerStudioIpcHandlers(
       }
     },
     onQueueChanged: (snapshot) => {
+      workspaceManager.syncQueueSnapshot(snapshot);
+      emitWorkspaceUpdated();
       if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
         studioContents.send(IPC_CHANNELS.eventQueueUpdated, snapshot);
       }
@@ -405,100 +427,94 @@ export function registerStudioIpcHandlers(
     renderQueue.invalidateSession(sessionId, "session_closed_or_replaced")
   );
 
-  async function finalizePendingImport(
-    pending: PendingImportEntry,
-    selectedEntry: string
-  ): Promise<ImportProjectPromptResult> {
-    if (!pending.candidates.includes(selectedEntry)) {
-      await purgeSessionDirectoryAsync(pending.workingDir).catch(() => {});
-      throw new Error(`Invalid HTML entry candidate selected: "${selectedEntry}"`);
-    }
+  const invalidateProjectFn = async (projectId: string): Promise<void> => {
+    await renderQueue.invalidateProject(projectId, "project_closed_or_replaced");
+  };
 
-    const res = await previewManager.openVerifiedDirectory(pending.workingDir, {
-      entryFile: selectedEntry,
-      title: `${pending.title} (${selectedEntry})`,
-      sourceMode: "working_copy",
-      importKind: pending.importKind,
-      sourceDigestSha256: pending.manifestDigestSha256,
-      sourceFileCount: pending.fileCount,
-      hashesByRelPath: pending.hashesByRelPath,
-      ownedTempDir: pending.workingDir,
+  const invalidateScopeFn = async (projectId: string, compositionId: string): Promise<void> => {
+    await renderQueue.invalidateScope(projectId, compositionId, "composition_removed");
+  };
+
+  async function importProjectFromFolder(
+    folderDir: string,
+    isAddToProject = false
+  ): Promise<ImportProjectPromptResult> {
+    const pending = workspaceManager.prepareFolderPendingImport(folderDir, isAddToProject);
+    if (!isAddToProject && pending.candidates.length === 1) {
+      return commitPendingCandidateList(pending, [pending.candidates[0]]);
+    }
+    pendingImports.set(pending.pendingImportId, pending);
+    return {
+      canceled: false,
+      needsEntrySelection: true,
+      pendingImportId: pending.pendingImportId,
+      candidates: pending.candidates,
+      candidateDetails: pending.candidateDetails,
+      suggestedEntry: pending.candidates[0],
+      isAddToProject,
+    };
+  }
+
+  async function importProjectFromZip(
+    zipFilePath: string,
+    isAddToProject = false
+  ): Promise<ImportProjectPromptResult> {
+    const pending = await workspaceManager.prepareZipPendingImport(zipFilePath, isAddToProject);
+    if (!isAddToProject && pending.candidates.length === 1) {
+      return commitPendingCandidateList(pending, [pending.candidates[0]]);
+    }
+    pendingImports.set(pending.pendingImportId, pending);
+    return {
+      canceled: false,
+      needsEntrySelection: true,
+      pendingImportId: pending.pendingImportId,
+      candidates: pending.candidates,
+      candidateDetails: pending.candidateDetails,
+      suggestedEntry: pending.candidates[0],
+      isAddToProject,
+    };
+  }
+
+  async function commitPendingCandidateList(
+    pending: PendingCandidateBatch,
+    selectedCandidates: string[]
+  ): Promise<ImportProjectPromptResult> {
+    const opId = crypto.randomUUID();
+    const res = await workspaceManager.commitPendingCandidates(pending, selectedCandidates, {
+      previewManager,
+      invalidateProjectFn,
+      onProgress: (done, total, label) => emitBatchProgress(opId, done, total, label),
     });
 
     if (res.ok) {
-      activeProject = null;
-      projectDirty = false;
-      latestUiExportSettings = null;
-      return { canceled: false, ok: true, session: res.session };
+      const ws = workspaceManager.getActiveWorkspace();
+      const activeComp = workspaceManager.getActiveComposition();
+      projectDirty = pending.isAddToProject ? Boolean(ws?.isDirty) : false;
+      latestUiExportSettings = activeComp?.exportSettings ?? null;
+      emitWorkspaceUpdated();
+      return {
+        canceled: false,
+        ok: true,
+        isAddToProject: pending.isAddToProject,
+        session: res.session ?? previewManager.getActiveSessionInfo() ?? undefined,
+        workspace: res.workspace ?? undefined,
+        project: workspaceManager.getProjectSummary(projectDirty) ?? undefined,
+        batchReport: res.batchReport,
+        restoredExportSettings: activeComp?.exportSettings,
+      };
     }
+
+    emitWorkspaceUpdated();
     return {
       canceled: false,
       ok: false,
+      isAddToProject: pending.isAddToProject,
       preflight: res.preflight,
       assetTree: res.assetTree,
       analysis: res.analysis,
-    };
-  }
-
-  async function importProjectFromFolder(folderDir: string): Promise<ImportProjectPromptResult> {
-    const workingDir = path.join(sessionTempBase, crypto.randomUUID());
-    const staged = stageIsolatedFolderCopy(folderDir, workingDir);
-    const pending: PendingImportEntry = {
-      workingDir: staged.workingDir,
-      importKind: "folder",
-      title: path.basename(folderDir),
-      candidates: staged.htmlCandidates,
-      manifestDigestSha256: staged.manifestDigestSha256,
-      fileCount: staged.fileCount,
-      hashesByRelPath: staged.sourceSha256ByRelPath,
-    };
-
-    if (staged.htmlCandidates.length === 1) {
-      return finalizePendingImport(pending, staged.htmlCandidates[0]);
-    }
-
-    const pendingImportId = crypto.randomUUID();
-    pendingImports.set(pendingImportId, pending);
-    return {
-      canceled: false,
-      needsEntrySelection: true,
-      pendingImportId,
-      candidates: staged.htmlCandidates,
-      suggestedEntry: staged.htmlCandidates[0],
-    };
-  }
-
-  async function importProjectFromZip(zipFilePath: string): Promise<ImportProjectPromptResult> {
-    const workingDir = path.join(sessionTempBase, crypto.randomUUID());
-    const extracted = await extractZipSecurely(zipFilePath, workingDir);
-    const candidates = discoverHtmlCandidates(extracted.targetDir);
-    if (candidates.length === 0) {
-      await purgeSessionDirectoryAsync(extracted.targetDir).catch(() => {});
-      throw new Error("No .html or .htm entry composition found inside ZIP archive");
-    }
-
-    const pending: PendingImportEntry = {
-      workingDir: extracted.targetDir,
-      importKind: "zip",
-      title: path.basename(zipFilePath),
-      candidates,
-      manifestDigestSha256: extracted.manifestDigestSha256,
-      fileCount: extracted.fileCount,
-      hashesByRelPath: extracted.fileSha256ByRelPath,
-    };
-
-    if (candidates.length === 1) {
-      return finalizePendingImport(pending, candidates[0]);
-    }
-
-    const pendingImportId = crypto.randomUUID();
-    pendingImports.set(pendingImportId, pending);
-    return {
-      canceled: false,
-      needsEntrySelection: true,
-      pendingImportId,
-      candidates,
-      suggestedEntry: candidates[0],
+      workspace: res.workspace ?? undefined,
+      batchReport: res.batchReport,
+      error: res.error,
     };
   }
 
@@ -506,47 +522,143 @@ export function registerStudioIpcHandlers(
     pendingImportId: string,
     entryFile: string
   ): Promise<ImportProjectPromptResult> {
+    return confirmImportCandidates(pendingImportId, [entryFile]);
+  }
+
+  async function confirmImportCandidates(
+    pendingImportId: string,
+    entryFiles: string[]
+  ): Promise<ImportProjectPromptResult> {
     const pending = pendingImports.get(pendingImportId);
     if (!pending) {
       throw new Error(`Pending import "${pendingImportId}" not found or expired`);
     }
     pendingImports.delete(pendingImportId);
-    return finalizePendingImport(pending, entryFile);
+    return commitPendingCandidateList(pending, entryFiles);
+  }
+
+  async function importBatchHtmlFiles(
+    filePaths: string[],
+    isAddToProject = false
+  ): Promise<ImportProjectPromptResult> {
+    const opId = crypto.randomUUID();
+    const res = await workspaceManager.importBatchHtmlFiles(filePaths, {
+      addToCurrent: isAddToProject,
+      previewManager,
+      invalidateProjectFn,
+      onProgress: (done, total, label) => emitBatchProgress(opId, done, total, label),
+    });
+
+    if (res.ok) {
+      const ws = workspaceManager.getActiveWorkspace();
+      const activeComp = workspaceManager.getActiveComposition();
+      projectDirty = isAddToProject ? Boolean(ws?.isDirty) : false;
+      latestUiExportSettings = activeComp?.exportSettings ?? null;
+      emitWorkspaceUpdated();
+      return {
+        canceled: false,
+        ok: true,
+        isAddToProject,
+        session: res.session ?? previewManager.getActiveSessionInfo() ?? undefined,
+        workspace: res.workspace ?? undefined,
+        project: workspaceManager.getProjectSummary(projectDirty) ?? undefined,
+        batchReport: res.batchReport,
+        restoredExportSettings: activeComp?.exportSettings,
+      };
+    }
+
+    emitWorkspaceUpdated();
+    return {
+      canceled: false,
+      ok: false,
+      isAddToProject,
+      workspace: res.workspace ?? undefined,
+      batchReport: res.batchReport,
+      error: res.error,
+    };
   }
 
   async function createPastedHtmlSession(
     html: string,
     title?: string
   ): ReturnType<PreviewContainerManager["openVerifiedDirectory"]> {
-    const tempDir = path.join(sessionTempBase, crypto.randomUUID());
-    fs.mkdirSync(tempDir, { recursive: true });
-    fs.writeFileSync(path.join(tempDir, "index.html"), html, "utf8");
-    const res = await previewManager.openVerifiedDirectory(tempDir, {
-      entryFile: "index.html",
-      title: title ?? "Pasted Composition",
-      sourceMode: "working_copy",
-      importKind: "paste",
-      ownedTempDir: tempDir,
-    });
+    const res = await workspaceManager.createOrReplacePastedHtml(
+      html,
+      title,
+      previewManager,
+      invalidateProjectFn
+    );
     if (res.ok) {
-      activeProject = null;
       projectDirty = false;
-      latestUiExportSettings = null;
+      latestUiExportSettings = workspaceManager.getActiveComposition()?.exportSettings ?? null;
+      emitWorkspaceUpdated();
+      return { ok: true, session: res.session };
     }
-    return res;
+    return {
+      ok: false,
+      preflight: res.preflight,
+      assetTree: res.assetTree,
+      analysis: res.analysis,
+    };
   }
 
-  function toProjectSummary(rec: ActiveProjectRecord, isDirty: boolean): ProjectSessionSummary {
-    return {
-      hasSavedTarget: Boolean(rec.filePath),
-      projectFileName: rec.filePath ? path.basename(rec.filePath) : null,
-      projectTitle: rec.projectTitle,
-      schemaVersion: 1,
-      compositionId: rec.compositionId,
-      isDirty,
-      lastSavedAtIso: rec.updatedAtIso,
-      saveWarnings: rec.saveWarnings,
-    };
+  async function switchActiveComposition(compositionId: string): Promise<SwitchCompositionResult> {
+    try {
+      const session = await workspaceManager.mountCompositionInPreview(compositionId, previewManager);
+      const comp = workspaceManager.getComposition(compositionId);
+      latestUiExportSettings = comp?.exportSettings ?? null;
+      emitWorkspaceUpdated();
+      return {
+        ok: true,
+        session,
+        workspace: workspaceManager.getSnapshot() ?? undefined,
+        restoredExportSettings: comp?.exportSettings,
+      };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
+  async function removeComposition(compositionId: string): Promise<RemoveCompositionResult> {
+    try {
+      const res = await workspaceManager.removeComposition(
+        compositionId,
+        previewManager,
+        invalidateScopeFn
+      );
+      const activeComp = workspaceManager.getActiveComposition();
+      latestUiExportSettings = activeComp?.exportSettings ?? null;
+      projectDirty = Boolean(res.workspace?.isDirty);
+      emitWorkspaceUpdated();
+      return {
+        ok: true,
+        session: res.nextActiveSession !== undefined ? res.nextActiveSession : previewManager.getActiveSessionInfo(),
+        workspace: res.workspace ?? undefined,
+        restoredExportSettings: activeComp?.exportSettings,
+      };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
+  function updateCompositionExportSettings(
+    compositionId: string,
+    settings: ProjectExportSettings
+  ): ProjectWorkspaceSnapshot {
+    const normalized = validateProjectExportSettings(settings);
+    const snap = workspaceManager.updateCompositionExportSettings(compositionId, normalized);
+    if (workspaceManager.getActiveComposition()?.compositionId === compositionId) {
+      latestUiExportSettings = normalized;
+    }
+    projectDirty = snap.isDirty;
+    emitWorkspaceUpdated();
+    return snap;
   }
 
   async function saveProjectToPath(
@@ -555,103 +667,65 @@ export function registerStudioIpcHandlers(
     exportSettings: ProjectExportSettings,
     projectTitle?: string
   ): Promise<SaveProjectResult> {
+    const ws = workspaceManager.getActiveWorkspace();
     const session = previewManager.getSession(sessionId);
-    if (!session) {
+    if (!ws && !session) {
       throw new Error(`Session "${sessionId}" is not active`);
     }
+    if (session && (!ws || session.projectId !== ws.projectId)) {
+      workspaceManager.adoptUnmanagedPreviewSession(session);
+    }
     const normalizedSettings = validateProjectExportSettings(exportSettings);
-    const compId = activeProject?.compositionId || "comp-1";
-    const resolvedTitle =
-      projectTitle?.trim() ||
-      activeProject?.projectTitle ||
-      path.parse(targetMfprojPath).name ||
-      path.parse(session.title).name ||
-      "MF Motion Project";
-
-    const outcome = await saveProjectArchive({
+    const saved = await workspaceManager.saveWorkspaceToPath({
       targetMfprojPath,
       appVersion: app.getVersion() || "2.0.0",
-      projectTitle: resolvedTitle,
-      compositionId: compId,
-      createdAtIso: activeProject?.createdAtIso,
-      compositionTitle: session.title,
-      importKind: session.importKind ?? (session.sourceMode === "original_file" ? "html" : "paste"),
-      sourceMode: session.sourceMode,
-      stageDir: session.stageDir,
-      entryFile: session.entryFile,
-      workingCopyModified: Boolean(session.workingCopyModified),
-      sourceDigestSha256: session.sourceDigestSha256 ?? null,
-      preflight: session.preflight,
-      exportSettings: normalizedSettings,
+      projectTitle,
+      activeExportSettingsOverride: normalizedSettings,
     });
 
-    activeProject = {
-      filePath: targetMfprojPath,
-      projectTitle: outcome.manifest.projectTitle,
-      compositionId: compId,
-      createdAtIso: outcome.manifest.createdAtIso,
-      updatedAtIso: outcome.manifest.updatedAtIso,
-      saveWarnings: outcome.warnings,
-    };
     projectDirty = false;
     latestUiExportSettings = normalizedSettings;
+    emitWorkspaceUpdated();
 
     return {
       ok: true,
       canceled: false,
-      project: toProjectSummary(activeProject, false),
-      savedFileCount: outcome.savedFileCount,
-      totalContentBytes: outcome.totalContentBytes,
-      zipSizeBytes: outcome.zipSizeBytes,
-      warnings: outcome.warnings,
+      project: saved.project,
+      workspace: saved.workspace,
+      savedFileCount: saved.outcome.savedFileCount,
+      totalContentBytes: saved.outcome.totalContentBytes,
+      zipSizeBytes: saved.outcome.zipSizeBytes,
+      warnings: saved.outcome.warnings,
     };
   }
 
   async function openProjectFromPath(mfprojPath: string): Promise<OpenProjectPromptResult> {
-    const extractDir = path.join(sessionTempBase, crypto.randomUUID());
     try {
-      const bundle = await openProjectArchive(mfprojPath, extractDir);
-      const comp = bundle.activeComposition;
-      const res = await previewManager.openVerifiedDirectory(bundle.contentDir, {
-        entryFile: comp.entryFile,
-        title: comp.title,
-        sourceMode: "working_copy",
-        importKind: comp.importKind,
-        sourceDigestSha256: bundle.sourceDigestSha256,
-        sourceFileCount: Object.keys(comp.fileSha256ByRelPath).length,
-        hashesByRelPath: comp.fileSha256ByRelPath,
-        workingCopyModified: comp.workingCopyModified,
-        ownedTempDir: bundle.extractedRootDir,
+      const res = await workspaceManager.openWorkspaceFromPath({
+        mfprojPath,
+        previewManager,
+        invalidateProjectFn,
       });
-
       if (!res.ok) {
         return {
           canceled: false,
           ok: false,
-          preflight: res.preflight,
-          assetTree: res.assetTree,
-          analysis: res.analysis,
-          error: "Reopened project failed local composition preflight validation",
+          errorCode: res.errorCode,
+          error: res.error,
         };
       }
 
-      activeProject = {
-        filePath: mfprojPath,
-        projectTitle: bundle.manifest.projectTitle,
-        compositionId: comp.compositionId,
-        createdAtIso: bundle.manifest.createdAtIso,
-        updatedAtIso: bundle.manifest.updatedAtIso,
-        saveWarnings: [],
-      };
       projectDirty = false;
-      latestUiExportSettings = comp.exportSettings;
+      latestUiExportSettings = res.restoredExportSettings;
+      emitWorkspaceUpdated();
 
       return {
         canceled: false,
         ok: true,
         session: res.session,
-        project: toProjectSummary(activeProject, false),
-        restoredExportSettings: comp.exportSettings,
+        project: res.project,
+        workspace: res.workspace,
+        restoredExportSettings: res.restoredExportSettings,
       };
     } catch (err: unknown) {
       return {
@@ -675,31 +749,56 @@ export function registerStudioIpcHandlers(
     };
   });
 
-  ipcMain.handle(IPC_CHANNELS.openCompositionDialog, async (event) => {
+  ipcMain.handle(IPC_CHANNELS.openCompositionDialog, async (event): Promise<ImportProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
     const picked = await dialog.showOpenDialog(studioWindow, {
-      title: "Select Composition HTML",
-      properties: ["openFile"],
+      title: "Select Composition HTML File(s)",
+      properties: ["openFile", "multiSelections"],
       filters: [{ name: "HTML Compositions", extensions: ["html", "htm"] }],
     });
     if (picked.canceled || picked.filePaths.length === 0) {
-      return { canceled: true as const };
+      return { canceled: true };
     }
-    const chosenFile = picked.filePaths[0];
-    const stageDir = path.dirname(chosenFile);
-    const entryFile = path.basename(chosenFile);
-    const res = await previewManager.openVerifiedDirectory(stageDir, {
-      entryFile,
-      title: entryFile,
-      sourceMode: "original_file",
-      importKind: "html",
+    if (picked.filePaths.length === 1) {
+      const single = await workspaceManager.replaceWithSingleOriginalHtml(
+        picked.filePaths[0],
+        previewManager,
+        invalidateProjectFn
+      );
+      if (single.ok) {
+        projectDirty = false;
+        latestUiExportSettings = workspaceManager.getActiveComposition()?.exportSettings ?? null;
+        emitWorkspaceUpdated();
+        return {
+          canceled: false,
+          ok: true,
+          session: single.session,
+          workspace: single.workspace,
+          restoredExportSettings: latestUiExportSettings ?? undefined,
+        };
+      }
+      return {
+        canceled: false,
+        ok: false,
+        preflight: single.preflight,
+        assetTree: single.assetTree,
+        analysis: single.analysis,
+      };
+    }
+    return importBatchHtmlFiles(picked.filePaths, false);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.importBatchHtmlDialog, async (event): Promise<ImportProjectPromptResult> => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const picked = await dialog.showOpenDialog(studioWindow, {
+      title: "Select Batch HTML Compositions",
+      properties: ["openFile", "multiSelections"],
+      filters: [{ name: "HTML Compositions", extensions: ["html", "htm"] }],
     });
-    if (res.ok) {
-      activeProject = null;
-      projectDirty = false;
-      latestUiExportSettings = null;
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return { canceled: true };
     }
-    return { canceled: false as const, ...res };
+    return importBatchHtmlFiles(picked.filePaths, false);
   });
 
   ipcMain.handle(IPC_CHANNELS.openFolderDialog, async (event): Promise<ImportProjectPromptResult> => {
@@ -712,7 +811,7 @@ export function registerStudioIpcHandlers(
       return { canceled: true };
     }
     try {
-      return await importProjectFromFolder(picked.filePaths[0]);
+      return await importProjectFromFolder(picked.filePaths[0], false);
     } catch (err: unknown) {
       return {
         canceled: false,
@@ -733,7 +832,7 @@ export function registerStudioIpcHandlers(
       return { canceled: true };
     }
     try {
-      return await importProjectFromZip(picked.filePaths[0]);
+      return await importProjectFromZip(picked.filePaths[0], false);
     } catch (err: unknown) {
       return {
         canceled: false,
@@ -741,6 +840,47 @@ export function registerStudioIpcHandlers(
         error: err instanceof Error ? err.message : String(err),
       };
     }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.addToProjectDialog, async (event, payload: unknown): Promise<ImportProjectPromptResult> => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const rawKind = payload && typeof payload === "object" ? (payload as Record<string, unknown>).kind : "html";
+    const kind = rawKind === "folder" || rawKind === "zip" ? rawKind : "html";
+
+    if (kind === "folder") {
+      const picked = await dialog.showOpenDialog(studioWindow, {
+        title: "Add Folder Compositions to Project",
+        properties: ["openDirectory"],
+      });
+      if (picked.canceled || picked.filePaths.length === 0) return { canceled: true };
+      try {
+        return await importProjectFromFolder(picked.filePaths[0], true);
+      } catch (err: unknown) {
+        return { canceled: false, ok: false, isAddToProject: true, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+
+    if (kind === "zip") {
+      const picked = await dialog.showOpenDialog(studioWindow, {
+        title: "Add ZIP Compositions to Project",
+        properties: ["openFile"],
+        filters: [{ name: "ZIP Project Archives (*.zip)", extensions: ["zip"] }],
+      });
+      if (picked.canceled || picked.filePaths.length === 0) return { canceled: true };
+      try {
+        return await importProjectFromZip(picked.filePaths[0], true);
+      } catch (err: unknown) {
+        return { canceled: false, ok: false, isAddToProject: true, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+
+    const picked = await dialog.showOpenDialog(studioWindow, {
+      title: "Add HTML Composition(s) to Project",
+      properties: ["openFile", "multiSelections"],
+      filters: [{ name: "HTML Compositions", extensions: ["html", "htm"] }],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) return { canceled: true };
+    return importBatchHtmlFiles(picked.filePaths, true);
   });
 
   ipcMain.handle(IPC_CHANNELS.confirmImportEntry, async (event, payload) => {
@@ -752,6 +892,20 @@ export function registerStudioIpcHandlers(
     const pendingImportId = assertNonEmptyString(p.pendingImportId, "pendingImportId");
     const entryFile = assertNonEmptyString(p.entryFile, "entryFile");
     return confirmPendingImport(pendingImportId, entryFile);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.confirmImportCandidates, async (event, payload) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid confirmImportCandidates payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const pendingImportId = assertNonEmptyString(p.pendingImportId, "pendingImportId");
+    if (!Array.isArray(p.entryFiles) || p.entryFiles.length === 0) {
+      throw new Error("entryFiles must be a non-empty string array");
+    }
+    const entryFiles = p.entryFiles.map((item) => assertNonEmptyString(item, "entryFiles[]"));
+    return confirmImportCandidates(pendingImportId, entryFiles);
   });
 
   ipcMain.handle(IPC_CHANNELS.cancelPendingImport, async (event, payload) => {
@@ -768,10 +922,45 @@ export function registerStudioIpcHandlers(
     return { ok: true };
   });
 
+  ipcMain.handle(IPC_CHANNELS.getWorkspaceSnapshot, async (event) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    return workspaceManager.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.switchActiveComposition, async (event, payload) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const compositionId = assertNonEmptyString((payload as Record<string, unknown> | null)?.compositionId, "compositionId");
+    return switchActiveComposition(compositionId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.removeComposition, async (event, payload) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const compositionId = assertNonEmptyString((payload as Record<string, unknown> | null)?.compositionId, "compositionId");
+    return removeComposition(compositionId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.updateCompositionExportSettings, async (event, payload) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid updateCompositionExportSettings payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const compositionId = assertNonEmptyString(p.compositionId, "compositionId");
+    const settings = validateProjectExportSettings(p.exportSettings);
+    return updateCompositionExportSettings(compositionId, settings);
+  });
+
   ipcMain.handle(IPC_CHANNELS.refreshAssetTree, async (event, payload: SessionIdPayload) => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
     const sessionId = assertNonEmptyString(payload?.sessionId, "sessionId");
-    return previewManager.refreshSessionAssets(sessionId);
+    const res = await previewManager.refreshSessionAssets(sessionId);
+    workspaceManager.syncActiveCompositionFromRefresh({
+      preflight: res.preflight,
+      assetTree: res.assetTree,
+      analysis: res.analysis,
+    });
+    emitWorkspaceUpdated();
+    return res;
   });
 
   ipcMain.handle(
@@ -779,7 +968,17 @@ export function registerStudioIpcHandlers(
     async (event, payload: SessionIdPayload): Promise<CompositionAnalysisReport> => {
       assertAuthorizedStudioSender(event, studioContents, studioOrigin);
       const sessionId = assertNonEmptyString(payload?.sessionId, "sessionId");
-      return previewManager.runStaticAnalysis(sessionId);
+      const report = previewManager.runStaticAnalysis(sessionId);
+      const sess = previewManager.getSession(sessionId);
+      if (sess) {
+        workspaceManager.syncActiveCompositionFromRefresh({
+          preflight: sess.preflight,
+          assetTree: sess.assetTree,
+          analysis: report,
+        });
+        emitWorkspaceUpdated();
+      }
+      return report;
     }
   );
 
@@ -827,7 +1026,17 @@ export function registerStudioIpcHandlers(
       assertAuthorizedStudioSender(event, studioContents, studioOrigin);
       const sessionId = assertNonEmptyString(payload?.sessionId, "sessionId");
       const proposalId = assertNonEmptyString(payload?.proposalId, "proposalId");
-      return previewManager.confirmApplyDiagnosticFix(sessionId, proposalId);
+      const res = await workspaceManager.applyDiagnosticFixToActiveComposition(
+        sessionId,
+        proposalId,
+        previewManager,
+        (projectId, compositionId) => renderQueue.hasPendingOrActiveForScope(projectId, compositionId)
+      );
+      if (res.ok) {
+        projectDirty = true;
+        emitWorkspaceUpdated();
+      }
+      return res;
     }
   );
 
@@ -853,12 +1062,10 @@ export function registerStudioIpcHandlers(
     if (!payload || typeof payload.sessionId !== "string") {
       throw new Error("Invalid sessionId");
     }
-    if (previewManager.getSession(payload.sessionId)) {
-      await previewManager.disposeActiveSession();
-    }
-    activeProject = null;
+    await workspaceManager.closeWorkspace(invalidateProjectFn, previewManager);
     projectDirty = false;
     latestUiExportSettings = null;
+    emitWorkspaceUpdated();
     return { ok: true };
   });
 
@@ -941,6 +1148,11 @@ export function registerStudioIpcHandlers(
       throw new Error("Export FPS is required when composition source FPS is Unknown");
     }
 
+    const activeComp = workspaceManager.getActiveComposition();
+    const projectId = session.projectId ?? activeComp?.projectId;
+    const compositionId = session.compositionId ?? activeComp?.compositionId;
+    const compositionTitle = activeComp?.title ?? session.title;
+
     renderJobSeq += 1;
     const jobId = `render_${session.sessionId.slice(0, 8)}_${Date.now()}_${renderJobSeq}`;
     const ext = valid.format === "mov" ? "mov" : "mp4";
@@ -955,8 +1167,19 @@ export function registerStudioIpcHandlers(
       outputPath = ticket.outputPath;
     }
 
+    const exportSettingsSnapshot = {
+      format: valid.format,
+      quality: valid.quality,
+      fps: { ...resolvedFps },
+      crf: valid.format === "mp4" ? (valid.crf ?? null) : null,
+      proresProfile: valid.format === "mov" ? ("4444" as const) : undefined,
+    };
+
     const req: RenderJobRequest = {
       jobId,
+      projectId,
+      compositionId,
+      compositionTitle,
       stageDir: session.stageDir,
       entryFile: session.entryFile,
       outputPath,
@@ -967,11 +1190,12 @@ export function registerStudioIpcHandlers(
       fps: resolvedFps,
       workers: valid.workers,
       strictness: "strict",
+      exportSettingsSnapshot,
     };
 
     return renderQueue.enqueue({
       sessionId: session.sessionId,
-      title: session.title,
+      title: compositionTitle,
       request: req,
       onProgress: (progressEvent) => {
         if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
@@ -980,6 +1204,121 @@ export function registerStudioIpcHandlers(
       },
     });
   }
+
+  function enqueueBatchRender(
+    mode: "selected" | "all_valid",
+    compositionIds?: string[]
+  ): BatchQueueEnqueueResult {
+    const ws = workspaceManager.getActiveWorkspace();
+    if (!ws || ws.compositions.size === 0) {
+      throw new Error("No compositions in active workspace to queue");
+    }
+
+    const targets =
+      mode === "all_valid"
+        ? Array.from(ws.compositions.values())
+        : (compositionIds && compositionIds.length > 0
+            ? compositionIds
+            : ws.activeCompositionId
+              ? [ws.activeCompositionId]
+              : []
+          )
+            .map((id) => ws.compositions.get(id))
+            .filter((c): c is NonNullable<typeof c> => Boolean(c));
+
+    const enqueuedItems: BatchQueueEnqueueResult["enqueuedItems"] = [];
+    const skipped: BatchQueueEnqueueResult["skipped"] = [];
+    const activePreviewSess = previewManager.getActiveSession();
+
+    for (const comp of targets) {
+      if (!comp.preflight.ok) {
+        skipped.push({
+          compositionId: comp.compositionId,
+          title: comp.title,
+          reason: "Failed offline preflight validation",
+        });
+        continue;
+      }
+
+      const resolvedFps =
+        comp.exportSettings.fpsMode === "source"
+          ? comp.fps
+          : comp.exportSettings.fpsMode === "explicit"
+            ? comp.exportSettings.fps
+            : null;
+      if (!resolvedFps) {
+        skipped.push({
+          compositionId: comp.compositionId,
+          title: comp.title,
+          reason: "Export FPS not selected (source FPS is Unknown)",
+        });
+        continue;
+      }
+
+      renderJobSeq += 1;
+      const jobId = `render_${comp.compositionId}_${Date.now()}_${renderJobSeq}`;
+      const ext = comp.exportSettings.format === "mov" ? "mov" : "mp4";
+      const outputPath = path.join(renderOutputBase, `${jobId}.${ext}`);
+      const exportSettingsSnapshot = {
+        format: comp.exportSettings.format,
+        quality: comp.exportSettings.quality,
+        fps: { ...resolvedFps },
+        crf: comp.exportSettings.format === "mp4" ? comp.exportSettings.crf : null,
+        proresProfile: comp.exportSettings.format === "mov" ? ("4444" as const) : undefined,
+      };
+
+      const boundSessionId =
+        activePreviewSess && activePreviewSess.compositionId === comp.compositionId
+          ? activePreviewSess.sessionId
+          : `${ws.projectId}:${comp.compositionId}`;
+
+      const req: RenderJobRequest = {
+        jobId,
+        projectId: ws.projectId,
+        compositionId: comp.compositionId,
+        compositionTitle: comp.title,
+        stageDir: comp.stageDir,
+        entryFile: comp.entryFile,
+        outputPath,
+        format: comp.exportSettings.format,
+        quality: comp.exportSettings.quality,
+        crf: comp.exportSettings.format === "mp4" && comp.exportSettings.crf !== null
+          ? comp.exportSettings.crf
+          : undefined,
+        proresProfile: comp.exportSettings.format === "mov" ? "4444" : undefined,
+        fps: resolvedFps,
+        strictness: "strict",
+        exportSettingsSnapshot,
+      };
+
+      const { item } = renderQueue.enqueue({
+        sessionId: boundSessionId,
+        title: comp.title,
+        request: req,
+        onProgress: (progressEvent) => {
+          if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
+            studioContents.send(IPC_CHANNELS.eventRenderProgress, progressEvent);
+          }
+        },
+      });
+      enqueuedItems.push(item);
+    }
+
+    return { enqueuedItems, skipped };
+  }
+
+  ipcMain.handle(IPC_CHANNELS.enqueueBatchRender, async (event, payload) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid enqueueBatchRender payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const mode = p.mode === "all_valid" ? "all_valid" : "selected";
+    const compositionIds = Array.isArray(p.compositionIds)
+      ? p.compositionIds.map((id) => assertNonEmptyString(id, "compositionIds[]"))
+      : undefined;
+    return enqueueBatchRender(mode, compositionIds);
+  });
 
   ipcMain.handle(IPC_CHANNELS.startSessionRender, async (event, payload) => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
@@ -1069,15 +1408,16 @@ export function registerStudioIpcHandlers(
     exportSettings: ProjectExportSettings;
     projectTitle?: string;
   }): Promise<SaveProjectResult> {
+    const ws = workspaceManager.getActiveWorkspace();
     const session = previewManager.getSession(params.sessionId);
-    if (!session) {
+    if (!ws && !session) {
       throw new Error(`Session "${params.sessionId}" is not active`);
     }
-    let targetPath: string | null = !params.saveAs && activeProject?.filePath ? activeProject.filePath : null;
+    let targetPath: string | null = !params.saveAs && ws?.targetMfprojPath ? ws.targetMfprojPath : null;
     if (!targetPath) {
       const safeBase =
         path
-          .parse(activeProject?.projectTitle || session.title)
+          .parse(ws?.projectTitle || session?.title || "motion-project")
           .name.replace(/[^a-zA-Z0-9._-]/g, "_") || "motion-project";
       let defaultDir = renderOutputBase;
       try {
@@ -1088,7 +1428,7 @@ export function registerStudioIpcHandlers(
       } catch {
         // Fallback to renderOutputBase
       }
-      const defaultPath = activeProject?.filePath ?? path.join(defaultDir, `${safeBase}${MFPROJ_EXTENSION}`);
+      const defaultPath = ws?.targetMfprojPath ?? path.join(defaultDir, `${safeBase}${MFPROJ_EXTENSION}`);
       const picked = await dialog.showSaveDialog(studioWindow, {
         title: params.saveAs ? "Save MF Motion Project As" : "Save MF Motion Project",
         defaultPath,
@@ -1171,8 +1511,9 @@ export function registerStudioIpcHandlers(
     isDirty: boolean;
     activeOrQueuedCount: number;
   } {
+    const ws = workspaceManager.getActiveWorkspace();
     const hasLiveSession = previewManager.getActiveSession() !== null;
-    const effectiveDirty = hasLiveSession && projectDirty;
+    const effectiveDirty = hasLiveSession && (projectDirty || Boolean(ws?.isDirty));
     const snap = renderQueue.getSnapshot();
     const activeOrQueuedCount = snap.activeCount + snap.queuedCount;
     return {
@@ -1211,8 +1552,10 @@ export function registerStudioIpcHandlers(
     }
     if (action === "save_and_proceed") {
       const session = previewManager.getActiveSession();
+      const ws = workspaceManager.getActiveWorkspace();
+      const activeComp = workspaceManager.getActiveComposition();
       if (session) {
-        const fallbackSettings: ProjectExportSettings = latestUiExportSettings ?? {
+        const fallbackSettings: ProjectExportSettings = latestUiExportSettings ?? activeComp?.exportSettings ?? {
           format: "mp4",
           quality: "standard",
           fpsMode: session.fps ? "source" : "unset",
@@ -1223,7 +1566,7 @@ export function registerStudioIpcHandlers(
           sessionId: session.sessionId,
           saveAs: false,
           exportSettings: fallbackSettings,
-          projectTitle: activeProject?.projectTitle,
+          projectTitle: ws?.projectTitle,
         });
         if (!saveRes.ok || saveRes.canceled) {
           return false;
@@ -1245,6 +1588,7 @@ export function registerStudioIpcHandlers(
       p.exportSettings === null || p.exportSettings === undefined
         ? null
         : validateProjectExportSettings(p.exportSettings);
+    workspaceManager.markCompositionDirtyFromUi(projectDirty, latestUiExportSettings);
     return { ok: true };
   });
 
@@ -1284,6 +1628,7 @@ export function registerStudioIpcHandlers(
       const p = payload as Record<string, unknown>;
       const actionLabel = assertNonEmptyString(p.actionLabel, "actionLabel");
       const isDirty = Boolean(p.isDirty);
+      const ws = workspaceManager.getActiveWorkspace();
       const hasLiveSession = previewManager.getActiveSession() !== null;
       const snap = renderQueue.getSnapshot();
       const liveQueueCount = snap.activeCount + snap.queuedCount;
@@ -1296,7 +1641,7 @@ export function registerStudioIpcHandlers(
       const activeOrQueuedCount = Math.max(liveQueueCount, reportedQueueCount);
       const action = await showGuardPromptDialog(
         actionLabel,
-        hasLiveSession && isDirty,
+        hasLiveSession && (isDirty || Boolean(ws?.isDirty)),
         activeOrQueuedCount
       );
       return { action };
@@ -1307,11 +1652,18 @@ export function registerStudioIpcHandlers(
     createPastedHtmlSession,
     importProjectFromFolder,
     importProjectFromZip,
+    importBatchHtmlFiles,
     confirmPendingImport,
+    confirmImportCandidates,
+    switchActiveComposition,
+    removeComposition,
+    updateCompositionExportSettings,
+    enqueueBatchRender,
+    getWorkspaceSnapshot: () => workspaceManager.getSnapshot(),
     saveProjectToPath,
     openProjectFromPath,
     getActiveProjectSummary(isDirty = false) {
-      return activeProject ? toProjectSummary(activeProject, isDirty) : null;
+      return workspaceManager.getProjectSummary(isDirty);
     },
     getCloseGuardState,
     resolveApplicationClose,
@@ -1333,7 +1685,7 @@ export function registerStudioIpcHandlers(
           // Event channels have no handle
         }
       }
-      await previewManager.disposeActiveSession();
+      await workspaceManager.closeWorkspace(invalidateProjectFn, previewManager);
       await renderQueue.shutdown();
     },
   };

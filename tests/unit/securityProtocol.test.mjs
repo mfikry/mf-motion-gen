@@ -4,8 +4,10 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  buildPreviewAssetUrl,
   evaluateAssetProtocolRequest,
   parseByteRange,
+  validateAndParseAssetUrl,
   validateRawAssetUrl,
 } from "../../dist/main/security/assetProtocolCore.js";
 import { evaluateNetworkRequestPolicy } from "../../dist/main/security/networkPolicyManager.js";
@@ -203,8 +205,83 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
       assert.equal(
         evaluateNetworkRequestPolicy(bad, "xhr", sessionId, "/index.html").allow,
         false,
-        `Expected block for ${bad}`
+      `Expected block for ${bad}`
       );
+    }
+  });
+
+  it("supports percent-encoded spaces, nested space paths, and Unicode filenames with single-decode containment", async () => {
+    const tmpBase = path.join(repoRoot, "tmp");
+    fs.mkdirSync(tmpBase, { recursive: true });
+    const spaceRoot = fs.mkdtempSync(path.join(tmpBase, "unit-sec-space-"));
+    try {
+      const spaceNames = [
+        "4 fhd.html",
+        "my animation final.html",
+        "nested folder/with spaces/scene final.html",
+        "animasi ✨ café.html",
+      ];
+      for (const rel of spaceNames) {
+        const full = path.join(spaceRoot, ...rel.split("/"));
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.writeFileSync(full, `<html><body>${rel}</body></html>`);
+      }
+
+      for (const rel of spaceNames) {
+        const built = buildPreviewAssetUrl(sessionId, rel);
+        assert.equal(built.origin, expectedOrigin);
+        assert.ok(!built.url.includes(" "), `Encoded URL must not contain raw space: ${built.url}`);
+
+        // WebRequest policy must allow mainFrame with Chromium's percent-encoded pathname
+        assert.equal(
+          evaluateNetworkRequestPolicy(built.url, "mainFrame", sessionId, built.encodedPath).allow,
+          true,
+          `webRequest mainFrame must allow ${built.url}`
+        );
+
+        // Protocol handler parses URL cleanly, single-decodes once, and serves entry HTML with strict CSP
+        const res = await evaluateAssetProtocolRequest(
+          { method: "GET", url: built.url, initiatorOrigin: undefined },
+          sessionId,
+          spaceRoot,
+          built.decodedPath
+        );
+        assert.equal(res.status, 200, `Expected 200 for ${built.url}`);
+        assert.ok(res.headers.get("Content-Security-Policy"));
+        const body = await res.text();
+        assert.ok(body.includes(rel));
+
+        // Direct subresource navigation as mainFrame to another file must still be blocked (403)
+        const wrongMain = await evaluateAssetProtocolRequest(
+          { method: "GET", url: built.url, initiatorOrigin: undefined },
+          sessionId,
+          spaceRoot,
+          "/other.html"
+        );
+        assert.equal(wrongMain.status, 403);
+      }
+
+      // Reject double-encoded traversal/space (%2520, %252e%252e), invalid %ZZ escape, and trailing-space dir
+      for (const bad of [
+        `${expectedOrigin}/4%2520fhd.html`,
+        `${expectedOrigin}/%252e%252e/secret.html`,
+        `${expectedOrigin}/%ZZbad.html`,
+        `${expectedOrigin}/folder%20/4%20fhd.html`,
+      ]) {
+        const parsedBad = validateAndParseAssetUrl(bad);
+        assert.equal(parsedBad.ok, false, `Must reject ${bad}`);
+        const badRes = await evaluateAssetProtocolRequest(
+          { method: "GET", url: bad, initiatorOrigin: expectedOrigin },
+          sessionId,
+          spaceRoot,
+          "/4 fhd.html"
+        );
+        assert.equal(badRes.status, 403);
+        const errText = await badRes.text();
+        assert.ok(errText.length > 10, "Explicit error reason must be preserved");
+      }
+    } finally {
+      fs.rmSync(spaceRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });

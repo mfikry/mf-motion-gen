@@ -166,3 +166,5 @@ process.parentPort.on("message", (event) => {
 
   void handleHostMessage(data as MainToWorkerMessage);
 });
+
+process.parentPort.postMessage({ type: "booted" });

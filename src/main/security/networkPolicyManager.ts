@@ -7,6 +7,11 @@ export interface NetworkEvaluationResult {
   reason: string;
 }
 
+function toCanonicalEncodedPathname(rawPath: string): string {
+  const normalized = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+  return new URL(normalized, "mf-asset://origin").pathname;
+}
+
 /**
  * Pure request policy evaluator shared between Electron session.webRequest.onBeforeRequest
  * and automated unit/security verification suites.
@@ -27,9 +32,10 @@ export function evaluateNetworkRequestPolicy(
       parsed.password === "";
 
     if (resourceType === "mainFrame") {
+      const canonicalAllowedPath = toCanonicalEncodedPathname(allowedEntryPath);
       const isExactEntry =
         isValidCustomSession &&
-        parsed.pathname === allowedEntryPath &&
+        parsed.pathname === canonicalAllowedPath &&
         parsed.search === "";
       if (isExactEntry) {
         return { allow: true, reason: "allowed_entry_mainFrame" };

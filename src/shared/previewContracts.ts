@@ -1,6 +1,9 @@
 import type {
+  BatchImportItemResult,
+  HtmlCandidateEntry,
   ProjectExportSettings,
   ProjectSessionSummary,
+  ProjectWorkspaceSnapshot,
 } from "./projectContracts.js";
 import type {
   FpsFraction,
@@ -8,6 +11,7 @@ import type {
   PreflightResult,
   RenderFormat,
   RenderQuality,
+  RenderQueueItemSnapshot,
 } from "./renderContracts.js";
 
 export const PREVIEW_SCHEME = "mf-asset" as const;
@@ -47,6 +51,14 @@ export const IPC_CHANNELS = {
   openProjectDialog: "studio:openProjectDialog",
   confirmReplaceSession: "studio:confirmReplaceSession",
   syncProjectUiState: "studio:syncProjectUiState",
+  importBatchHtmlDialog: "studio:importBatchHtmlDialog",
+  addToProjectDialog: "studio:addToProjectDialog",
+  confirmImportCandidates: "studio:confirmImportCandidates",
+  switchActiveComposition: "studio:switchActiveComposition",
+  removeComposition: "studio:removeComposition",
+  updateCompositionExportSettings: "studio:updateCompositionExportSettings",
+  enqueueBatchRender: "studio:enqueueBatchRender",
+  getWorkspaceSnapshot: "studio:getWorkspaceSnapshot",
   eventPreviewStatus: "studio:eventPreviewStatus",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
@@ -54,6 +66,8 @@ export const IPC_CHANNELS = {
   eventQueueUpdated: "studio:eventQueueUpdated",
   eventRuntimeTelemetry: "studio:eventRuntimeTelemetry",
   eventRenderLogUpdated: "studio:eventRenderLogUpdated",
+  eventWorkspaceUpdated: "studio:eventWorkspaceUpdated",
+  eventBatchImportProgress: "studio:eventBatchImportProgress",
 } as const;
 
 export interface PreviewBounds {
@@ -191,12 +205,18 @@ export interface ImportProjectPromptResult {
   needsEntrySelection?: boolean;
   pendingImportId?: string;
   candidates?: string[];
+  candidateDetails?: HtmlCandidateEntry[];
   suggestedEntry?: string;
+  isAddToProject?: boolean;
   ok?: boolean;
   session?: PreviewSessionInfo;
   preflight?: PreflightResult;
   assetTree?: AssetTreeNode[];
   analysis?: CompositionAnalysisReport;
+  workspace?: ProjectWorkspaceSnapshot;
+  project?: ProjectSessionSummary;
+  batchReport?: BatchImportItemResult[];
+  restoredExportSettings?: ProjectExportSettings;
   error?: string;
 }
 
@@ -211,6 +231,8 @@ export interface RuntimeInfoSnapshot {
 
 export interface PreviewSessionInfo {
   sessionId: string;
+  projectId?: string;
+  compositionId?: string;
   origin: string;
   entryUrl: string;
   entryFile: string;
@@ -298,6 +320,7 @@ export interface SaveProjectResult {
   canceled?: boolean;
   error?: string;
   project?: ProjectSessionSummary;
+  workspace?: ProjectWorkspaceSnapshot;
   savedFileCount?: number;
   totalContentBytes?: number;
   zipSizeBytes?: number;
@@ -314,6 +337,33 @@ export interface OpenProjectPromptResult {
   assetTree?: AssetTreeNode[];
   analysis?: CompositionAnalysisReport;
   project?: ProjectSessionSummary;
+  workspace?: ProjectWorkspaceSnapshot;
+  restoredExportSettings?: ProjectExportSettings;
+}
+
+export interface BatchQueueEnqueueResult {
+  enqueuedItems: RenderQueueItemSnapshot[];
+  skipped: Array<{
+    compositionId: string;
+    title: string;
+    reason: string;
+  }>;
+}
+
+export interface SwitchCompositionResult {
+  ok: boolean;
+  error?: string;
+  session?: PreviewSessionInfo;
+  workspace?: ProjectWorkspaceSnapshot;
+  restoredExportSettings?: ProjectExportSettings;
+}
+
+export interface RemoveCompositionResult {
+  ok: boolean;
+  canceled?: boolean;
+  error?: string;
+  session?: PreviewSessionInfo | null;
+  workspace?: ProjectWorkspaceSnapshot;
   restoredExportSettings?: ProjectExportSettings;
 }
 

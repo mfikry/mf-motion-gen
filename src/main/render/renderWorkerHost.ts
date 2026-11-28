@@ -173,14 +173,38 @@ export class RenderWorkerHost {
 
     const readyPromise = new Promise<{ pid: number; nodeVersion: string; electronVersion: string | null }>(
       (resolve, reject) => {
+        let settledReady = false;
+        const failReady = (err: Error) => {
+          if (settledReady) return;
+          settledReady = true;
+          clearTimeout(timer);
+          reject(err);
+        };
         const timer = setTimeout(
-          () => reject(new Error(`Timed out waiting for worker ready (${this.workerReadyTimeoutMs}ms)`)),
+          () => {
+            const tail = this.stderrTail.trim();
+            failReady(
+              new Error(
+                `Timed out waiting for worker ready (${this.workerReadyTimeoutMs}ms)${tail ? ` | stderr: ${tail.slice(-500)}` : ""}`
+              )
+            );
+          },
           this.workerReadyTimeoutMs
         );
 
+        child.once("exit", (code) => {
+          const tail = this.stderrTail.trim();
+          failReady(
+            new Error(
+              `Render worker exited before ready (code=${code})${tail ? ` | stderr: ${tail.slice(-500)}` : ""}`
+            )
+          );
+        });
+
         port1.on("message", (ev) => {
           const msg = ev.data as WorkerToMainMessage;
-          if (msg?.type === "ready") {
+          if (msg?.type === "ready" && !settledReady) {
+            settledReady = true;
             clearTimeout(timer);
             this.workerSpawnedInfo = {
               nodeVersion: msg.nodeVersion,
@@ -194,12 +218,32 @@ export class RenderWorkerHost {
       }
     );
 
+    const bootedPromise = new Promise<void>((resolve) => {
+      let resolved = false;
+      const done = () => {
+        if (resolved) return;
+        resolved = true;
+        resolve();
+      };
+      child.on("message", (data: unknown) => {
+        if (data && typeof data === "object" && (data as { type?: string }).type === "booted") {
+          done();
+        }
+      });
+      child.once("spawn", () => {
+        setTimeout(done, 350);
+      });
+    });
+
     child.once("exit", (code) => {
       this.handleUnexpectedOrPostExit(code);
     });
 
-    child.postMessage({ type: "init" }, [port2]);
     await pidPromise;
+    await bootedPromise;
+    if (this.child === child) {
+      child.postMessage({ type: "init" }, [port2]);
+    }
     return readyPromise;
   }
 

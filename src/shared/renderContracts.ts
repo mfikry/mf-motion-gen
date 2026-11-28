@@ -60,8 +60,19 @@ export interface PreflightResult {
   elapsedMs: number;
 }
 
+export interface ExportSettingsSnapshot {
+  format: RenderFormat;
+  quality: RenderQuality;
+  fps: FpsFraction;
+  crf: number | null;
+}
+
 export interface RenderJobRequest {
   jobId: string;
+  projectId?: string;
+  compositionId?: string;
+  compositionTitle?: string;
+  exportSettingsSnapshot?: ExportSettingsSnapshot;
   stageDir: string;
   entryFile?: string;
   outputPath: string;
@@ -141,6 +152,11 @@ export type RenderQueueItemStatus =
 export interface RenderQueueItemSnapshot {
   jobId: string;
   sessionId: string;
+  projectId?: string;
+  compositionId?: string;
+  compositionTitle?: string;
+  entryFile?: string;
+  exportSettingsSnapshot?: ExportSettingsSnapshot;
   title: string;
   format: RenderFormat;
   fps: FpsFraction;

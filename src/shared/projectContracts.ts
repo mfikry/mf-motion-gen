@@ -3,6 +3,7 @@ import type { FpsFraction, RenderFormat, RenderQuality } from "./renderContracts
 export const MFPROJ_EXTENSION = ".mfproj" as const;
 export const MFPROJ_MANIFEST_FILENAME = "mfproj.manifest.json" as const;
 export const MFPROJ_SCHEMA_VERSION = 1 as const;
+export const MAX_COMPOSITIONS_PER_PROJECT = 50 as const;
 
 export const MFPROJ_SHA256_INTEGRITY_NOTE =
   "Manifest SHA-256 hashes detect accidental corruption or unmanifested content edits; because .mfproj archives are unsigned, hashes are NOT cryptographic signatures, authentication, or provenance proof.";
@@ -12,6 +13,7 @@ export type ProjectErrorCode =
   | "PROJECT_INVALID_MANIFEST"
   | "PROJECT_INTEGRITY_MISMATCH"
   | "PROJECT_CONTENT_LIMIT_EXCEEDED"
+  | "PROJECT_TOO_MANY_COMPOSITIONS"
   | "PROJECT_UNSAFE_PATH"
   | "PROJECT_MULTIPLE_COMPOSITIONS_UNSUPPORTED"
   | "PROJECT_WRITE_FAILED"
@@ -71,4 +73,80 @@ export interface ProjectSessionSummary {
   isDirty: boolean;
   lastSavedAtIso: string | null;
   saveWarnings: string[];
+}
+
+export interface HtmlCandidateEntry {
+  relPath: string;
+  proposedTitle: string;
+  classification: "standalone" | "partial_review";
+  defaultSelected: boolean;
+  preflightOk: boolean;
+  reason: string | null;
+  blockerCodes: string[];
+  width: number | null;
+  height: number | null;
+  durationSec: number | null;
+  fps: FpsFraction | null;
+}
+
+export interface BatchImportProgressEvent {
+  operationId: string;
+  completed: number;
+  total: number;
+  currentLabel: string;
+  status: "processing" | "done";
+}
+
+export interface BatchImportItemResult {
+  sourceLabel: string;
+  candidateRelPath?: string;
+  status:
+    | "imported"
+    | "preflight_blocked"
+    | "missing_asset"
+    | "unsupported_candidate"
+    | "security_error"
+    | "quota_exceeded";
+  ok: boolean;
+  compositionId?: string;
+  title?: string;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+export interface CompositionWorkspaceSummary {
+  projectId: string;
+  compositionId: string;
+  title: string;
+  entryFile: string;
+  sourceHint: string;
+  importKind: "html" | "paste" | "folder" | "zip";
+  sourceMode: "original_file" | "working_copy";
+  workingCopyModified: boolean;
+  preflightOk: boolean;
+  blockerCount: number;
+  warningCount: number;
+  analyzerFindingCount: number;
+  width: number | null;
+  height: number | null;
+  durationSec: number | null;
+  fps: FpsFraction | null;
+  totalFrames: number | null;
+  exportSettings: ProjectExportSettings;
+  isDirty: boolean;
+  activeJobIds: string[];
+  queuedJobIds: string[];
+}
+
+export interface ProjectWorkspaceSnapshot {
+  projectId: string;
+  hasSavedTarget: boolean;
+  projectFileName: string | null;
+  projectTitle: string;
+  schemaVersion: number;
+  activeCompositionId: string | null;
+  isDirty: boolean;
+  lastSavedAtIso: string | null;
+  saveWarnings: string[];
+  compositions: CompositionWorkspaceSummary[];
 }

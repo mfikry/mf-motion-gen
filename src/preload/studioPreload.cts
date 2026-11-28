@@ -35,12 +35,22 @@ const CHANNELS = {
   openProjectDialog: "studio:openProjectDialog",
   confirmReplaceSession: "studio:confirmReplaceSession",
   syncProjectUiState: "studio:syncProjectUiState",
+  importBatchHtmlDialog: "studio:importBatchHtmlDialog",
+  addToProjectDialog: "studio:addToProjectDialog",
+  confirmImportCandidates: "studio:confirmImportCandidates",
+  switchActiveComposition: "studio:switchActiveComposition",
+  removeComposition: "studio:removeComposition",
+  updateCompositionExportSettings: "studio:updateCompositionExportSettings",
+  enqueueBatchRender: "studio:enqueueBatchRender",
+  getWorkspaceSnapshot: "studio:getWorkspaceSnapshot",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
   eventRenderComplete: "studio:eventRenderComplete",
   eventQueueUpdated: "studio:eventQueueUpdated",
   eventRuntimeTelemetry: "studio:eventRuntimeTelemetry",
   eventRenderLogUpdated: "studio:eventRenderLogUpdated",
+  eventWorkspaceUpdated: "studio:eventWorkspaceUpdated",
+  eventBatchImportProgress: "studio:eventBatchImportProgress",
 };
 
 function subscribe(channel: string, listener: (payload: unknown) => void): () => void {
@@ -152,6 +162,34 @@ contextBridge.exposeInMainWorld("mfStudio", {
       crf: number | null;
     } | null;
   }) => ipcRenderer.invoke(CHANNELS.syncProjectUiState, payload),
+  importBatchHtmlDialog: () =>
+    ipcRenderer.invoke(CHANNELS.importBatchHtmlDialog),
+  addToProjectDialog: (kind: "html" | "folder" | "zip") =>
+    ipcRenderer.invoke(CHANNELS.addToProjectDialog, { kind }),
+  confirmImportCandidates: (pendingImportId: string, entryFiles: string[]) =>
+    ipcRenderer.invoke(CHANNELS.confirmImportCandidates, { pendingImportId, entryFiles }),
+  switchActiveComposition: (compositionId: string) =>
+    ipcRenderer.invoke(CHANNELS.switchActiveComposition, { compositionId }),
+  removeComposition: (compositionId: string, force?: boolean) =>
+    ipcRenderer.invoke(CHANNELS.removeComposition, { compositionId, force }),
+  updateCompositionExportSettings: (
+    compositionId: string,
+    exportSettings: {
+      format: "mp4" | "mov";
+      quality: "draft" | "standard" | "high";
+      fpsMode: "source" | "explicit" | "unset";
+      fps: { num: number; den: number } | null;
+      crf: number | null;
+    }
+  ) => ipcRenderer.invoke(CHANNELS.updateCompositionExportSettings, { compositionId, exportSettings }),
+  enqueueBatchRender: (mode: "selected" | "all_valid", compositionIds?: string[]) =>
+    ipcRenderer.invoke(CHANNELS.enqueueBatchRender, { mode, compositionIds }),
+  getWorkspaceSnapshot: () =>
+    ipcRenderer.invoke(CHANNELS.getWorkspaceSnapshot),
+  onWorkspaceUpdated: (cb: (ev: unknown) => void) =>
+    subscribe(CHANNELS.eventWorkspaceUpdated, cb),
+  onBatchImportProgress: (cb: (ev: unknown) => void) =>
+    subscribe(CHANNELS.eventBatchImportProgress, cb),
   onSecurityViolation: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventSecurityViolation, cb),
   onRenderProgress: (cb: (ev: unknown) => void) =>

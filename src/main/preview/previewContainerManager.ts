@@ -15,18 +15,24 @@ import type {
   SecurityViolationEvent,
   ViewportScaleMode,
 } from "../../shared/previewContracts.js";
-import { computeTotalFrames, parseFpsValue } from "../../shared/frameMath.js";
+import { computeTotalFrames } from "../../shared/frameMath.js";
 import type { FpsFraction, PreflightResult } from "../../shared/renderContracts.js";
 import { applyFixProposalToWorkingCopy, type ServerFixProposalRecord } from "../analysis/codeDiffEngine.js";
 import { analyzeComposition } from "../analysis/compositionAnalyzer.js";
 import { buildLocalAssetTree } from "../import/projectImporter.js";
 import { purgeSessionDirectoryAsync } from "../import/sessionFsUtils.js";
 import { setupAssetProtocolHandler } from "../security/assetProtocolHandler.js";
+import { buildPreviewAssetUrl } from "../security/assetProtocolCore.js";
 import { registerCentralizedNetworkPolicy } from "../security/networkPolicyManager.js";
+import { parseCompositionMetadata } from "../validation/compositionMetadata.js";
 import { validateCompositionPreflight } from "../validation/hostPreflightValidator.js";
+
+export { parseCompositionMetadata };
 
 export interface ManagedPreviewSession {
   sessionId: string;
+  projectId?: string;
+  compositionId?: string;
   stageDir: string;
   entryFile: string;
   entryPath: string;
@@ -49,33 +55,10 @@ export interface ManagedPreviewSession {
   fixProposals: Map<string, ServerFixProposalRecord>;
   markersSec: number[];
   ownedTempDir: string | null;
+  ownsTempDirLifecycle: boolean;
   previewSession: Electron.Session;
   view: WebContentsView;
   preflight: PreflightResult;
-}
-
-export function parseCompositionMetadata(html: string): {
-  width: number | null;
-  height: number | null;
-  durationSec: number | null;
-  fps: FpsFraction | null;
-} {
-  const positiveAttr = (name: string): number | null => {
-    const m = new RegExp(`data-${name}\\s*=\\s*["']?([0-9]+(?:\\.[0-9]+)?)`, "i").exec(html);
-    if (!m) return null;
-    const val = Number(m[1]);
-    return Number.isFinite(val) && val > 0 ? val : null;
-  };
-
-  const fpsMatch = /data-fps\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(html);
-  const rawFps = fpsMatch ? (fpsMatch[1] ?? fpsMatch[2] ?? fpsMatch[3] ?? "") : null;
-
-  return {
-    width: positiveAttr("width"),
-    height: positiveAttr("height"),
-    durationSec: positiveAttr("duration"),
-    fps: parseFpsValue(rawFps),
-  };
 }
 
 export class PreviewContainerManager {
@@ -186,6 +169,8 @@ export class PreviewContainerManager {
   private toSessionInfo(managed: ManagedPreviewSession): PreviewSessionInfo {
     return {
       sessionId: managed.sessionId,
+      projectId: managed.projectId,
+      compositionId: managed.compositionId,
       origin: `mf-asset://${managed.sessionId}`,
       entryUrl: managed.entryUrl,
       entryFile: managed.entryFile,
@@ -211,6 +196,8 @@ export class PreviewContainerManager {
   async openVerifiedDirectory(
     rawStageDir: string,
     options: {
+      projectId?: string;
+      compositionId?: string;
       entryFile?: string;
       title?: string;
       sourceMode?: CompositionSourceMode;
@@ -220,6 +207,7 @@ export class PreviewContainerManager {
       hashesByRelPath?: Record<string, string>;
       workingCopyModified?: boolean;
       ownedTempDir?: string | null;
+      ownsTempDirLifecycle?: boolean;
     } = {}
   ): Promise<
     | { ok: true; session: PreviewSessionInfo }
@@ -228,6 +216,7 @@ export class PreviewContainerManager {
     const entryFile = options.entryFile ?? "index.html";
     const sourceMode: CompositionSourceMode =
       options.sourceMode ?? (options.ownedTempDir ? "working_copy" : "original_file");
+    const ownsTempDirLifecycle = options.ownsTempDirLifecycle ?? true;
     const preflight = validateCompositionPreflight(rawStageDir, { entryFile });
     if (!preflight.ok || !preflight.entryPath) {
       let failedTree: AssetTreeNode[] | undefined;
@@ -244,7 +233,7 @@ export class PreviewContainerManager {
           failedAnalysis = undefined;
         }
       }
-      if (options.ownedTempDir) {
+      if (ownsTempDirLifecycle && options.ownedTempDir) {
         await purgeSessionDirectoryAsync(options.ownedTempDir).catch(() => {});
       }
       return { ok: false, preflight, assetTree: failedTree, analysis: failedAnalysis };
@@ -256,10 +245,11 @@ export class PreviewContainerManager {
     const partitionName = `preview-${sessionId}`;
     const previewSession = session.fromPartition(partitionName, { cache: false });
 
-    const entrySegments = entryFile.replace(/\\/g, "/").split("/").filter(Boolean);
-    const allowedEntryPath = "/" + entrySegments.join("/");
-    const origin = `mf-asset://${sessionId}`;
-    const entryUrl = `${origin}${allowedEntryPath}`;
+    const builtUrl = buildPreviewAssetUrl(sessionId, entryFile);
+    const entrySegments = builtUrl.segments;
+    const allowedEntryPath = builtUrl.encodedPath;
+    const origin = builtUrl.origin;
+    const entryUrl = builtUrl.url;
 
     setupAssetProtocolHandler(previewSession, sessionId, preflight.stageDir, entrySegments);
     registerCentralizedNetworkPolicy(previewSession, sessionId, allowedEntryPath, (ev) => {
@@ -293,8 +283,16 @@ export class PreviewContainerManager {
       return { action: "deny" };
     });
 
+    const isAuthorizedEntryTarget = (targetUrl: string): boolean => {
+      try {
+        return new URL(targetUrl).href === entryUrl;
+      } catch {
+        return false;
+      }
+    };
+
     wc.on("will-navigate", (event, targetUrl) => {
-      if (targetUrl !== entryUrl) {
+      if (!isAuthorizedEntryTarget(targetUrl)) {
         event.preventDefault();
         this.onViolation?.({
           sessionId,
@@ -307,7 +305,7 @@ export class PreviewContainerManager {
     });
 
     wc.on("will-redirect", (event, targetUrl) => {
-      if (targetUrl !== entryUrl) {
+      if (!isAuthorizedEntryTarget(targetUrl)) {
         event.preventDefault();
         this.onViolation?.({
           sessionId,
@@ -338,6 +336,8 @@ export class PreviewContainerManager {
 
     const managed: ManagedPreviewSession = {
       sessionId,
+      projectId: options.projectId,
+      compositionId: options.compositionId,
       stageDir: preflight.stageDir,
       entryFile,
       entryPath: allowedEntryPath,
@@ -360,6 +360,7 @@ export class PreviewContainerManager {
       fixProposals: analyzed.proposalsByDiagnosticId,
       markersSec: [],
       ownedTempDir: options.ownedTempDir ?? null,
+      ownsTempDirLifecycle,
       previewSession,
       view,
       preflight,
@@ -394,6 +395,10 @@ export class PreviewContainerManager {
       ok: true,
       session: this.toSessionInfo(managed),
     };
+  }
+
+  getActiveSessionInfo(): PreviewSessionInfo | null {
+    return this.activeSession ? this.toSessionInfo(this.activeSession) : null;
   }
 
   refreshSessionAssets(sessionId: string): {
@@ -685,12 +690,14 @@ export class PreviewContainerManager {
     })()`);
   }
 
-  async disposeActiveSession(): Promise<void> {
+  async disposeActiveSession(options: { preserveWorkingCopy?: boolean } = {}): Promise<void> {
     const current = this.activeSession;
     if (!current) return;
     this.activeSession = null;
 
-    if (this.beforeSessionPurge) {
+    const shouldPurgeWorkingCopy = !options.preserveWorkingCopy;
+
+    if (shouldPurgeWorkingCopy && this.beforeSessionPurge) {
       await this.beforeSessionPurge(current.sessionId).catch(() => {});
     }
 
@@ -717,7 +724,7 @@ export class PreviewContainerManager {
       // Ignore cleanup errors on closing session
     }
 
-    if (current.ownedTempDir) {
+    if (shouldPurgeWorkingCopy && current.ownedTempDir) {
       await purgeSessionDirectoryAsync(current.ownedTempDir).catch(() => {});
     }
   }

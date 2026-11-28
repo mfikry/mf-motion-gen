@@ -22,6 +22,7 @@ import {
 import type {
   ApplyDiagnosticFixResult,
   AssetTreeNode,
+  BatchQueueEnqueueResult,
   ChooseExportPathResult,
   CompositionAnalysisReport,
   CompositionDiagnostic,
@@ -33,19 +34,37 @@ import type {
   OpenProjectPromptResult,
   PreviewSessionInfo,
   PreviewViewportState,
+  RemoveCompositionResult,
   RuntimeInfoSnapshot,
   SaveProjectResult,
+  SwitchCompositionResult,
   ViewportScaleMode,
 } from "../shared/previewContracts.js";
-import type { ProjectExportSettings, ProjectSessionSummary } from "../shared/projectContracts.js";
+import {
+  MAX_COMPOSITIONS_PER_PROJECT,
+  type BatchImportItemResult,
+  type BatchImportProgressEvent,
+  type HtmlCandidateEntry,
+  type ProjectExportSettings,
+  type ProjectSessionSummary,
+  type ProjectWorkspaceSnapshot,
+} from "../shared/projectContracts.js";
 
 interface StudioBridge {
   getRuntimeInfo(): Promise<RuntimeInfoSnapshot>;
-  openCompositionDialog(): Promise<{ canceled: boolean; ok?: boolean; session?: PreviewSessionInfo; preflight?: any; assetTree?: AssetTreeNode[]; analysis?: CompositionAnalysisReport }>;
+  openCompositionDialog(): Promise<ImportProjectPromptResult>;
+  importBatchHtmlDialog(): Promise<ImportProjectPromptResult>;
+  addToProjectDialog(kind: "html" | "folder" | "zip"): Promise<ImportProjectPromptResult>;
   openFolderDialog(): Promise<ImportProjectPromptResult>;
   openZipDialog(): Promise<ImportProjectPromptResult>;
   confirmImportEntry(pendingImportId: string, entryFile: string): Promise<ImportProjectPromptResult>;
+  confirmImportCandidates(pendingImportId: string, entryFiles: string[]): Promise<ImportProjectPromptResult>;
   cancelPendingImport(pendingImportId: string): Promise<{ ok: boolean }>;
+  switchActiveComposition(compositionId: string): Promise<SwitchCompositionResult>;
+  removeComposition(compositionId: string, force?: boolean): Promise<RemoveCompositionResult>;
+  updateCompositionExportSettings(compositionId: string, exportSettings: ProjectExportSettings): Promise<ProjectWorkspaceSnapshot>;
+  enqueueBatchRender(mode: "selected" | "all_valid", compositionIds?: string[]): Promise<BatchQueueEnqueueResult>;
+  getWorkspaceSnapshot(): Promise<ProjectWorkspaceSnapshot | null>;
   refreshAssetTree(sessionId: string): Promise<{ preflight: any; assetTree: AssetTreeNode[]; localAssets: string[]; analysis: CompositionAnalysisReport }>;
   runStaticAnalysis(sessionId: string): Promise<CompositionAnalysisReport>;
   inspectDiagnosticElement(sessionId: string, selector: string): Promise<InspectElementResult>;
@@ -115,6 +134,8 @@ interface StudioBridge {
     isDirty: boolean;
     exportSettings: ProjectExportSettings | null;
   }): Promise<{ ok: boolean }>;
+  onWorkspaceUpdated(cb: (snapshot: ProjectWorkspaceSnapshot | null) => void): () => void;
+  onBatchImportProgress(cb: (ev: BatchImportProgressEvent) => void): () => void;
   onSecurityViolation(cb: (ev: any) => void): () => void;
   onRenderProgress(cb: (ev: RenderProgressEvent) => void): () => void;
   onRenderComplete(cb: (ev: RenderJobResult) => void): () => void;
@@ -141,6 +162,11 @@ const btnSaveProjectAs = el<HTMLButtonElement>("btnSaveProjectAs");
 const btnOpenHtml = el<HTMLButtonElement>("btnOpenHtml");
 const btnImportFolder = el<HTMLButtonElement>("btnImportFolder");
 const btnImportZip = el<HTMLButtonElement>("btnImportZip");
+const btnAddToProject = el<HTMLButtonElement>("btnAddToProject");
+const addProjectMenu = el("addProjectMenu");
+const btnAddHtml = el<HTMLButtonElement>("btnAddHtml");
+const btnAddFolder = el<HTMLButtonElement>("btnAddFolder");
+const btnAddZip = el<HTMLButtonElement>("btnAddZip");
 const btnTogglePaste = el<HTMLButtonElement>("btnTogglePaste");
 const btnCloseSession = el<HTMLButtonElement>("btnCloseSession");
 
@@ -149,9 +175,22 @@ const pasteDrawer = el("pasteDrawer");
 const txtPasteHtml = el<HTMLTextAreaElement>("txtPasteHtml");
 const btnLoadPaste = el<HTMLButtonElement>("btnLoadPaste");
 const entryPickerDrawer = el("entryPickerDrawer");
-const selEntryCandidate = el<HTMLSelectElement>("selEntryCandidate");
+const lblEntryPickerTitle = el("lblEntryPickerTitle");
+const lblEntryPickerHint = el("lblEntryPickerHint");
+const btnSelectStandaloneEntries = el<HTMLButtonElement>("btnSelectStandaloneEntries");
+const btnSelectAllEntries = el<HTMLButtonElement>("btnSelectAllEntries");
+const btnSelectNoneEntries = el<HTMLButtonElement>("btnSelectNoneEntries");
+const listEntryCandidates = el("listEntryCandidates");
 const btnConfirmEntryPick = el<HTMLButtonElement>("btnConfirmEntryPick");
 const btnCancelEntryPick = el<HTMLButtonElement>("btnCancelEntryPick");
+const batchProgressDrawer = el("batchProgressDrawer");
+const lblBatchProgressCount = el("lblBatchProgressCount");
+const btnCloseBatchReport = el<HTMLButtonElement>("btnCloseBatchReport");
+const batchProgressFill = el("batchProgressFill");
+const lblBatchCurrentLabel = el("lblBatchCurrentLabel");
+const listBatchReport = el("listBatchReport");
+const lblCompCount = el("lblCompCount");
+const listCompositions = el("listCompositions");
 const inspName = el("inspName");
 const inspSourceMode = el("inspSourceMode");
 const inspDigest = el("inspDigest");
@@ -224,14 +263,21 @@ const lblExportDest = el("lblExportDest");
 const lblExportValidation = el("lblExportValidation");
 const btnRender = el<HTMLButtonElement>("btnRender");
 const btnAddToQueue = el<HTMLButtonElement>("btnAddToQueue");
+const btnQueueAllValid = el<HTMLButtonElement>("btnQueueAllValid");
 const btnCancelRender = el<HTMLButtonElement>("btnCancelRender");
+const lblRenderBatchHeader = el("lblRenderBatchHeader");
+const lblRenderCompName = el("lblRenderCompName");
 const lblRenderStage = el("lblRenderStage");
 const lblRenderFrames = el("lblRenderFrames");
 const lblRenderElapsed = el("lblRenderElapsed");
 const lblRenderThroughput = el("lblRenderThroughput");
 const progressFill = el("progressFill");
+const lblRenderBatchCounts = el("lblRenderBatchCounts");
 const lblRenderOutcome = el("lblRenderOutcome");
 const btnOpenOutput = el<HTMLButtonElement>("btnOpenOutput");
+const batchSummaryBox = el("batchSummaryBox");
+const lblBatchSummaryStats = el("lblBatchSummaryStats");
+const listBatchSummaryItems = el("listBatchSummaryItems");
 const lblQueueSummaryBadge = el("lblQueueSummaryBadge");
 const btnClearCompleted = el<HTMLButtonElement>("btnClearCompleted");
 const lblQueueCountsLine = el("lblQueueCountsLine");
@@ -276,6 +322,33 @@ interface WorkbenchState {
   selectedLogJobId: string | null;
   selectedJobLog: RenderJobLogSummary | null;
   activeProgressByJobId: Record<string, { stage: string; framesRendered: number | null; totalFrames: number | null; progress: number }>;
+  displayedRenderJobId: string | null;
+  batchRun: {
+    active: boolean;
+    startedAtMs: number;
+    finishedAtMs: number | null;
+    jobIds: string[];
+    skipped: Array<{ compositionId: string; title: string; reason: string }>;
+  } | null;
+  lastBatchSummary: {
+    totalJobs: number;
+    completed: number;
+    failed: number;
+    cancelled: number;
+    skipped: number;
+    totalElapsedMs: number;
+    jobs: Array<{
+      jobId: string;
+      compositionTitle: string;
+      format: string;
+      status: string;
+      outputPath: string;
+      errorMessage?: string;
+    }>;
+    skippedItems: Array<{ compositionId: string; title: string; reason: string }>;
+  } | null;
+  workspace: ProjectWorkspaceSnapshot | null;
+  pendingCandidates: HtmlCandidateEntry[];
   project: ProjectSessionSummary | null;
   isDirty: boolean;
   isDisposed: boolean;
@@ -308,6 +381,11 @@ const state: WorkbenchState = {
   selectedLogJobId: null,
   selectedJobLog: null,
   activeProgressByJobId: {},
+  displayedRenderJobId: null,
+  batchRun: null,
+  lastBatchSummary: null,
+  workspace: null,
+  pendingCandidates: [],
   project: null,
   isDirty: false,
   isDisposed: false,
@@ -525,7 +603,10 @@ function populateExportFpsSelector(sourceFps: FpsFraction | null): void {
 }
 
 function updateProjectChipAndButtons(): void {
-  if (!state.session) {
+  const compCount = state.workspace?.compositions.length ?? (state.session ? 1 : 0);
+  btnAddToProject.disabled = !state.session && compCount === 0;
+  if (!state.session && compCount === 0) {
+    addProjectMenu.classList.add("hidden");
     chipProjectStatus.textContent = "Project: None";
     chipProjectStatus.className = "chip";
     chipProjectStatus.title = "No project session active";
@@ -537,18 +618,26 @@ function updateProjectChipAndButtons(): void {
 
   btnSaveProject.disabled = false;
   btnSaveProjectAs.disabled = false;
-  const label = state.project?.projectFileName || state.project?.projectTitle || state.session.title || "Untitled";
-  const suffix = state.isDirty ? " · Unsaved*" : state.project?.hasSavedTarget ? " · Saved" : " · Unsaved";
-  chipProjectStatus.textContent = `Project: ${label}${suffix}`;
-  chipProjectStatus.className = state.isDirty || !state.project?.hasSavedTarget ? "chip warn" : "chip ok";
+  const label =
+    state.project?.projectFileName ||
+    state.workspace?.projectTitle ||
+    state.project?.projectTitle ||
+    state.session?.title ||
+    "Untitled";
+  const compSuffix = compCount > 1 ? ` · ${compCount} comps` : "";
+  const hasSaved = Boolean(state.project?.hasSavedTarget || state.workspace?.hasSavedTarget);
+  const effectiveDirty = state.isDirty || Boolean(state.workspace?.isDirty);
+  const suffix = effectiveDirty ? " · Unsaved*" : hasSaved ? " · Saved" : " · Unsaved";
+  chipProjectStatus.textContent = `Project: ${label}${compSuffix}${suffix}`;
+  chipProjectStatus.className = effectiveDirty || !hasSaved ? "chip warn" : "chip ok";
   const warningsText =
     state.project?.saveWarnings && state.project.saveWarnings.length > 0
       ? `\n${state.project.saveWarnings.join("\n")}`
       : "";
-  chipProjectStatus.title = `${label}${warningsText}`;
+  chipProjectStatus.title = `${label}${compSuffix}${warningsText}`;
   void window.mfStudio.syncProjectUiState({
-    isDirty: state.isDirty,
-    exportSettings: collectCurrentExportSettings(),
+    isDirty: effectiveDirty,
+    exportSettings: state.session ? collectCurrentExportSettings() : null,
   });
 }
 
@@ -677,7 +766,30 @@ function resolveSelectedExportFps(): FpsFraction | null {
   return parseFpsValue(selExportFps.value);
 }
 
+function persistActiveCompositionExportSettings(): void {
+  if (!state.session || !state.workspace?.activeCompositionId) return;
+  const settings = collectCurrentExportSettings();
+  void window.mfStudio
+    .updateCompositionExportSettings(state.workspace.activeCompositionId, settings)
+    .then((ws) => {
+      if (!state.isDisposed) {
+        state.workspace = ws;
+        state.isDirty = ws.isDirty;
+        updateProjectChipAndButtons();
+        renderCompositionList();
+      }
+    })
+    .catch(() => {
+      // Non-fatal UI sync guard
+    });
+}
+
 function syncExportReadyState(): void {
+  const hasAnyValidWorkspaceComp = Boolean(
+    state.workspace?.compositions.some((c) => c.preflightOk)
+  );
+  btnQueueAllValid.disabled = !hasAnyValidWorkspaceComp;
+
   if (!state.session) {
     btnRender.disabled = true;
     btnAddToQueue.disabled = true;
@@ -940,31 +1052,295 @@ function renderAnalysisReport(report: CompositionAnalysisReport | null): void {
 }
 
 let pendingImportIdState: string | null = null;
+let switchingCompositionInFlight = false;
+
+function renderBatchImportReport(report: BatchImportItemResult[], errorSummary?: string): void {
+  if (!report || report.length === 0) {
+    if (!errorSummary) return;
+  }
+  const importedCount = report.filter((r) => r.ok).length;
+  const total = Math.max(report.length, 1);
+  lblBatchProgressCount.textContent = `${importedCount} / ${report.length}`;
+  batchProgressFill.style.width = `${Math.round((importedCount / total) * 100)}%`;
+  lblBatchCurrentLabel.textContent = errorSummary
+    ? `Completed with issues (${importedCount}/${report.length} imported)`
+    : `Imported ${importedCount} of ${report.length} candidate(s)`;
+
+  listBatchReport.innerHTML = "";
+  for (const item of report) {
+    const row = document.createElement("div");
+    row.className = "log-row";
+    const statusClass = item.ok ? "text-ok" : item.status === "quota_exceeded" ? "text-warn" : "text-err";
+    const head = document.createElement("div");
+    head.className = statusClass;
+    head.textContent = `[${item.status.toUpperCase()}] ${item.title ?? item.candidateRelPath}`;
+    row.appendChild(head);
+    if (item.errorMessage) {
+      const msg = document.createElement("div");
+      msg.style.color = "var(--text-muted)";
+      msg.textContent = item.errorMessage;
+      row.appendChild(msg);
+    }
+    listBatchReport.appendChild(row);
+  }
+  batchProgressDrawer.classList.remove("hidden");
+}
+
+function renderEntryCandidateChecklist(details: HtmlCandidateEntry[], isAddToProject: boolean): void {
+  state.pendingCandidates = details;
+  listEntryCandidates.innerHTML = "";
+  lblEntryPickerTitle.textContent = isAddToProject
+    ? "Add Composition Candidate(s)"
+    : "Select Composition Candidate(s)";
+  lblEntryPickerHint.textContent = `${details.length} HTML file(s) found. Check standalone entries to import into isolated working copies.`;
+
+  for (const cand of details) {
+    const row = document.createElement("label");
+    row.className = "cand-row";
+    row.style.cursor = "pointer";
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.dataset.candidateRel = cand.relPath;
+    cb.checked = cand.defaultSelected;
+    cb.style.marginTop = "2px";
+
+    const body = document.createElement("div");
+    body.style.flex = "1";
+    body.style.minWidth = "0";
+
+    const top = document.createElement("div");
+    top.style.display = "flex";
+    top.style.justifyContent = "space-between";
+    top.style.gap = "4px";
+    top.style.alignItems = "center";
+
+    const pathSpan = document.createElement("span");
+    pathSpan.className = "mono tree-label";
+    pathSpan.title = cand.relPath;
+    pathSpan.textContent = cand.relPath;
+
+    const badge = document.createElement("span");
+    if (!cand.preflightOk) {
+      badge.className = "pill pill-blocked";
+      badge.textContent = "BLOCKED";
+    } else if (cand.classification === "standalone") {
+      badge.className = "pill pill-verified";
+      badge.textContent = "STANDALONE";
+    } else {
+      badge.className = "pill pill-unsupported";
+      badge.textContent = "REVIEW";
+    }
+
+    top.appendChild(pathSpan);
+    top.appendChild(badge);
+    body.appendChild(top);
+
+    const metaParts: string[] = [];
+    if (cand.width && cand.height) metaParts.push(`${cand.width}x${cand.height}`);
+    if (cand.durationSec !== null) metaParts.push(`${cand.durationSec.toFixed(1)}s`);
+    if (cand.fps) metaParts.push(formatFpsLabel(cand.fps));
+    if (metaParts.length > 0) {
+      const metaLine = document.createElement("div");
+      metaLine.className = "mono";
+      metaLine.style.fontSize = "10px";
+      metaLine.style.color = "var(--text-dim)";
+      metaLine.textContent = metaParts.join(" · ");
+      body.appendChild(metaLine);
+    }
+
+    if (cand.reason) {
+      const reasonLine = document.createElement("div");
+      reasonLine.className = cand.preflightOk ? "text-warn" : "text-err";
+      reasonLine.style.fontSize = "10px";
+      reasonLine.textContent = cand.reason;
+      body.appendChild(reasonLine);
+    }
+
+    row.appendChild(cb);
+    row.appendChild(body);
+    listEntryCandidates.appendChild(row);
+  }
+  entryPickerDrawer.classList.remove("hidden");
+}
+
+async function switchToWorkspaceComposition(compositionId: string): Promise<void> {
+  if (switchingCompositionInFlight) return;
+  if (state.workspace?.activeCompositionId === compositionId && state.session?.compositionId === compositionId) {
+    return;
+  }
+  switchingCompositionInFlight = true;
+  try {
+    closeCodeDiffDrawer();
+    const res = await window.mfStudio.switchActiveComposition(compositionId);
+    if (!res.ok || !res.session) {
+      lblExportValidation.textContent = res.error ?? "Failed to switch composition";
+      return;
+    }
+    applySessionToUi(res.session, null, undefined, undefined, {
+      project: state.project,
+      workspace: res.workspace ?? state.workspace,
+      isDirty: Boolean(res.workspace?.isDirty),
+      restoredExportSettings: res.restoredExportSettings,
+    });
+  } finally {
+    switchingCompositionInFlight = false;
+  }
+}
+
+function renderCompositionList(): void {
+  const ws = state.workspace;
+  listCompositions.innerHTML = "";
+  if (!ws || ws.compositions.length === 0) {
+    lblCompCount.textContent = `0 / ${MAX_COMPOSITIONS_PER_PROJECT}`;
+    listCompositions.textContent = "No compositions in project";
+    return;
+  }
+
+  lblCompCount.textContent = `${ws.compositions.length} / ${MAX_COMPOSITIONS_PER_PROJECT}`;
+  for (const comp of ws.compositions) {
+    const isActive = comp.compositionId === ws.activeCompositionId;
+    const item = document.createElement("div");
+    item.className = `comp-item${isActive ? " active" : ""}`;
+    item.dataset.compositionId = comp.compositionId;
+    item.title = `${comp.title}\n${comp.sourceHint}`;
+
+    const head = document.createElement("div");
+    head.className = "queue-row";
+
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "tree-label mono";
+    titleSpan.style.fontSize = "11px";
+    titleSpan.textContent = `${comp.isDirty ? "* " : ""}${comp.title}`;
+
+    const pills = document.createElement("span");
+    pills.style.display = "flex";
+    pills.style.gap = "4px";
+    pills.style.alignItems = "center";
+
+    if (comp.activeJobIds.length > 0) {
+      const pActive = document.createElement("span");
+      pActive.className = "pill pill-rendering";
+      pActive.textContent = "RENDER";
+      pills.appendChild(pActive);
+    } else if (comp.queuedJobIds.length > 0) {
+      const pQ = document.createElement("span");
+      pQ.className = "pill pill-queued";
+      pQ.textContent = `Q:${comp.queuedJobIds.length}`;
+      pills.appendChild(pQ);
+    }
+
+    const pPre = document.createElement("span");
+    pPre.className = comp.preflightOk ? "pill pill-verified" : "pill pill-blocked";
+    pPre.textContent = comp.preflightOk ? "OK" : "BLOCKED";
+    pills.appendChild(pPre);
+
+    head.appendChild(titleSpan);
+    head.appendChild(pills);
+    item.appendChild(head);
+
+    const sub = document.createElement("div");
+    sub.className = "queue-row";
+    sub.style.fontSize = "10px";
+    sub.style.color = "var(--text-muted)";
+
+    const dims = comp.width && comp.height ? `${comp.width}x${comp.height}` : "?x?";
+    const dur = comp.durationSec !== null ? `${comp.durationSec.toFixed(1)}s` : "?s";
+    const fps = comp.fps ? formatFpsLabel(comp.fps) : "Unknown FPS";
+    const metaSpan = document.createElement("span");
+    metaSpan.className = "mono tree-label";
+    metaSpan.textContent = `${dims} · ${dur} · ${fps} · Diag:${comp.analyzerFindingCount}`;
+
+    const removeBtn = document.createElement("button");
+    removeBtn.textContent = "Remove";
+    removeBtn.style.padding = "1px 5px";
+    removeBtn.style.fontSize = "9px";
+    removeBtn.dataset.removeCompId = comp.compositionId;
+    removeBtn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      removeBtn.disabled = true;
+      const removed = await window.mfStudio.removeComposition(comp.compositionId);
+      if (!removed.ok) {
+        removeBtn.disabled = false;
+        lblExportValidation.textContent = removed.error ?? "Failed to remove composition";
+        return;
+      }
+      applySessionToUi(removed.session ?? null, null, undefined, undefined, {
+        project: state.project,
+        workspace: removed.workspace ?? null,
+        isDirty: Boolean(removed.workspace?.isDirty),
+        restoredExportSettings: removed.restoredExportSettings,
+      });
+    });
+
+    sub.appendChild(metaSpan);
+    sub.appendChild(removeBtn);
+    item.appendChild(sub);
+
+    item.addEventListener("click", () => {
+      void switchToWorkspaceComposition(comp.compositionId);
+    });
+
+    listCompositions.appendChild(item);
+  }
+}
 
 function handleImportPromptResponse(res: ImportProjectPromptResult): void {
   if (res.canceled) return;
 
   if (res.needsEntrySelection && res.pendingImportId && res.candidates) {
     pendingImportIdState = res.pendingImportId;
-    selEntryCandidate.innerHTML = "";
-    for (const c of res.candidates) {
-      const opt = document.createElement("option");
-      opt.value = c;
-      opt.textContent = c;
-      if (c === res.suggestedEntry) opt.selected = true;
-      selEntryCandidate.appendChild(opt);
-    }
-    entryPickerDrawer.classList.remove("hidden");
+    const details: HtmlCandidateEntry[] =
+      res.candidateDetails && res.candidateDetails.length > 0
+        ? res.candidateDetails
+        : res.candidates.map((relPath) => ({
+            relPath,
+            proposedTitle: relPath,
+            classification: "standalone",
+            defaultSelected: relPath === (res.suggestedEntry ?? res.candidates?.[0]),
+            preflightOk: true,
+            reason: null,
+            blockerCodes: [],
+            width: null,
+            height: null,
+            durationSec: null,
+            fps: null,
+          }));
+    renderEntryCandidateChecklist(details, Boolean(res.isAddToProject));
     return;
   }
 
   entryPickerDrawer.classList.add("hidden");
   pendingImportIdState = null;
+  state.pendingCandidates = [];
+
+  if (res.batchReport && (res.batchReport.length > 1 || res.isAddToProject || !res.ok)) {
+    renderBatchImportReport(res.batchReport, res.error);
+  }
+
+  if (res.workspace) {
+    state.workspace = res.workspace;
+  }
 
   if (res.error) {
-    applySessionToUi(null, {
-      blockers: [{ code: "IMPORT_FAILED", message: res.error }],
-    });
+    if (res.isAddToProject && state.session) {
+      lblExportValidation.textContent = res.error;
+      renderCompositionList();
+      updateProjectChipAndButtons();
+      syncExportReadyState();
+    } else {
+      applySessionToUi(null, res.preflight ?? {
+        blockers: [{ code: "IMPORT_FAILED", message: res.error }],
+      }, res.assetTree, res.analysis);
+    }
+    return;
+  }
+
+  if (res.isAddToProject && state.session && !res.session) {
+    state.isDirty = Boolean(res.workspace?.isDirty ?? true);
+    renderCompositionList();
+    updateProjectChipAndButtons();
+    syncExportReadyState();
     return;
   }
 
@@ -972,7 +1348,13 @@ function handleImportPromptResponse(res: ImportProjectPromptResult): void {
     res.ok ? res.session ?? null : null,
     res.ok ? null : res.preflight,
     res.ok ? undefined : res.assetTree,
-    res.ok ? undefined : res.analysis
+    res.ok ? undefined : res.analysis,
+    {
+      project: res.project ?? null,
+      workspace: res.workspace ?? null,
+      isDirty: Boolean(res.workspace?.isDirty),
+      restoredExportSettings: res.restoredExportSettings,
+    }
   );
 }
 
@@ -983,6 +1365,7 @@ function applySessionToUi(
   failedAnalysis?: CompositionAnalysisReport,
   projectOptions?: {
     project?: ProjectSessionSummary | null;
+    workspace?: ProjectWorkspaceSnapshot | null;
     isDirty?: boolean;
     restoredExportSettings?: ProjectExportSettings;
   }
@@ -991,10 +1374,16 @@ function applySessionToUi(
   state.session = session;
   state.exportTicketId = undefined;
   state.project = session ? (projectOptions?.project ?? null) : null;
-  state.isDirty = session ? Boolean(projectOptions?.isDirty) : false;
+  if (projectOptions && "workspace" in projectOptions) {
+    state.workspace = projectOptions.workspace ?? null;
+  } else if (!session) {
+    state.workspace = null;
+  }
+  state.isDirty = session ? Boolean(projectOptions?.isDirty ?? state.workspace?.isDirty) : false;
   lblExportDest.textContent = "Default temp folder";
   lblExportValidation.textContent = "";
   updateProjectChipAndButtons();
+  renderCompositionList();
 
   if (!session) {
     viewportEmptyNote.classList.remove("hidden");
@@ -1207,6 +1596,7 @@ btnOpenProject.addEventListener("click", async () => {
   }
   applySessionToUi(res.session, null, undefined, undefined, {
     project: res.project ?? null,
+    workspace: res.workspace ?? null,
     isDirty: false,
     restoredExportSettings: res.restoredExportSettings,
   });
@@ -1227,14 +1617,7 @@ btnTogglePaste.addEventListener("click", () => {
 btnOpenHtml.addEventListener("click", async () => {
   if (!(await confirmReplaceCurrentSession("Open HTML"))) return;
   const res = await window.mfStudio.openCompositionDialog();
-  if (!res.canceled) {
-    applySessionToUi(
-      res.ok ? res.session ?? null : null,
-      res.ok ? null : res.preflight,
-      res.ok ? undefined : res.assetTree,
-      res.ok ? undefined : res.analysis
-    );
-  }
+  handleImportPromptResponse(res);
 });
 
 btnImportFolder.addEventListener("click", async () => {
@@ -1249,9 +1632,65 @@ btnImportZip.addEventListener("click", async () => {
   handleImportPromptResponse(res);
 });
 
+btnAddToProject.addEventListener("click", () => {
+  if (btnAddToProject.disabled) return;
+  addProjectMenu.classList.toggle("hidden");
+});
+
+btnAddHtml.addEventListener("click", async () => {
+  addProjectMenu.classList.add("hidden");
+  const res = await window.mfStudio.addToProjectDialog("html");
+  handleImportPromptResponse(res);
+});
+
+btnAddFolder.addEventListener("click", async () => {
+  addProjectMenu.classList.add("hidden");
+  const res = await window.mfStudio.addToProjectDialog("folder");
+  handleImportPromptResponse(res);
+});
+
+btnAddZip.addEventListener("click", async () => {
+  addProjectMenu.classList.add("hidden");
+  const res = await window.mfStudio.addToProjectDialog("zip");
+  handleImportPromptResponse(res);
+});
+
+btnSelectStandaloneEntries.addEventListener("click", () => {
+  const byRel = new Map(state.pendingCandidates.map((c) => [c.relPath, c]));
+  for (const cb of Array.from(listEntryCandidates.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+    const cand = cb.dataset.candidateRel ? byRel.get(cb.dataset.candidateRel) : undefined;
+    cb.checked = Boolean(cand?.defaultSelected);
+  }
+});
+
+btnSelectAllEntries.addEventListener("click", () => {
+  for (const cb of Array.from(listEntryCandidates.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+    cb.checked = true;
+  }
+});
+
+btnSelectNoneEntries.addEventListener("click", () => {
+  for (const cb of Array.from(listEntryCandidates.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+    cb.checked = false;
+  }
+});
+
+btnCloseBatchReport.addEventListener("click", () => {
+  batchProgressDrawer.classList.add("hidden");
+});
+
 btnConfirmEntryPick.addEventListener("click", async () => {
-  if (!pendingImportIdState || !selEntryCandidate.value) return;
-  const res = await window.mfStudio.confirmImportEntry(pendingImportIdState, selEntryCandidate.value);
+  if (!pendingImportIdState) return;
+  const selected = Array.from(
+    listEntryCandidates.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')
+  )
+    .map((cb) => cb.dataset.candidateRel)
+    .filter((v): v is string => Boolean(v));
+  if (selected.length === 0) {
+    lblEntryPickerHint.textContent = "Select at least 1 HTML candidate to import.";
+    return;
+  }
+  const res = await window.mfStudio.confirmImportCandidates(pendingImportIdState, selected);
   handleImportPromptResponse(res);
 });
 
@@ -1260,6 +1699,7 @@ btnCancelEntryPick.addEventListener("click", async () => {
     await window.mfStudio.cancelPendingImport(pendingImportIdState);
   }
   pendingImportIdState = null;
+  state.pendingCandidates = [];
   entryPickerDrawer.classList.add("hidden");
 });
 
@@ -1356,6 +1796,7 @@ btnConfirmApplyDiff.addEventListener("click", async () => {
     closeCodeDiffDrawer();
     applySessionToUi(res.session, null, undefined, undefined, {
       project: state.project ? { ...state.project, isDirty: true } : null,
+      workspace: state.workspace,
       isDirty: true,
       restoredExportSettings: collectCurrentExportSettings(),
     });
@@ -1473,13 +1914,21 @@ window.addEventListener("keydown", (ev) => {
 selFormat.addEventListener("change", () => {
   updateExportInspectorVisibility();
   markProjectDirty();
+  persistActiveCompositionExportSettings();
 });
-selQuality.addEventListener("change", markProjectDirty);
+selQuality.addEventListener("change", () => {
+  markProjectDirty();
+  persistActiveCompositionExportSettings();
+});
 selExportFps.addEventListener("change", () => {
   syncExportReadyState();
   markProjectDirty();
+  persistActiveCompositionExportSettings();
 });
-inpCrf.addEventListener("change", markProjectDirty);
+inpCrf.addEventListener("change", () => {
+  markProjectDirty();
+  persistActiveCompositionExportSettings();
+});
 
 btnChooseOutput.addEventListener("click", async () => {
   if (!state.session) return;
@@ -1537,6 +1986,177 @@ function collectValidatedExportPayload(): {
 
 function getDisplayQueueStatus(status: RenderQueueItemSnapshot["status"]): string {
   return status === "complete" ? "completed" : status;
+}
+
+function mapRenderStageLabel(rawStage: string | null | undefined, format?: string | null): string {
+  const s = (rawStage ?? "").trim().toLowerCase();
+  if (!s || s === "queued") return "Queued";
+  if (s === "compile" || s === "extract_video" || s === "process_audio" || s === "prepare" || s === "preparing") {
+    return "Preparing";
+  }
+  if (s === "starting" || s === "start_browsers" || s === "starting worker..." || s === "render") {
+    return "Starting";
+  }
+  if (s === "capture" || s === "capturing" || s === "capturing frames") {
+    return "Capturing Frames";
+  }
+  if (s === "encode" || s === "encoding") {
+    return format ? `Encoding (${format.toUpperCase()})` : "Encoding";
+  }
+  if (s === "assemble" || s === "finalize" || s === "finalizing") {
+    return "Finalizing";
+  }
+  if (s === "complete" || s === "completed") return "Completed";
+  if (s === "failed" || s === "error") return "Failed";
+  if (s === "cancelled" || s === "canceled") return "Cancelled";
+  return rawStage ?? "Preparing";
+}
+
+function getBatchProgressCounts(snapshot: RenderQueueSnapshot | null): {
+  totalJobs: number;
+  activeIndex: number;
+  completed: number;
+  rendering: number;
+  queued: number;
+  failed: number;
+  cancelled: number;
+} {
+  if (!snapshot) {
+    return { totalJobs: 0, activeIndex: 0, completed: 0, rendering: 0, queued: 0, failed: 0, cancelled: 0 };
+  }
+  const trackedIds = state.batchRun && state.batchRun.jobIds.length > 0 ? new Set(state.batchRun.jobIds) : null;
+  const scoped = trackedIds ? snapshot.items.filter((i) => trackedIds.has(i.jobId)) : snapshot.items;
+  let completed = 0;
+  let rendering = 0;
+  let queued = 0;
+  let failed = 0;
+  let cancelled = 0;
+  let activeIdx = 0;
+
+  for (let i = 0; i < scoped.length; i++) {
+    const it = scoped[i];
+    if (it.status === "complete") completed += 1;
+    else if (it.status === "rendering") {
+      rendering += 1;
+      activeIdx = i + 1;
+    } else if (it.status === "queued") queued += 1;
+    else if (it.status === "failed") failed += 1;
+    else if (it.status === "cancelled") cancelled += 1;
+  }
+
+  return {
+    totalJobs: scoped.length,
+    activeIndex: activeIdx || completed + failed + cancelled,
+    completed,
+    rendering,
+    queued,
+    failed,
+    cancelled,
+  };
+}
+
+function updateBatchProgressBanner(snapshot: RenderQueueSnapshot | null): void {
+  const counts = getBatchProgressCounts(snapshot);
+  lblRenderBatchCounts.textContent = `Completed: ${counts.completed} · Rendering: ${counts.rendering} · Queued: ${counts.queued} · Failed: ${counts.failed}`;
+
+  if (counts.rendering > 0 || counts.queued > 0) {
+    const label = counts.totalJobs > 1 ? "BATCH RENDER" : "RENDER";
+    const idx = counts.rendering > 0 ? counts.activeIndex : Math.min(counts.totalJobs, counts.completed + counts.failed + counts.cancelled + 1);
+    lblRenderBatchHeader.textContent = `${label} · ${idx}/${Math.max(1, counts.totalJobs)}`;
+  } else if (state.lastBatchSummary && state.lastBatchSummary.totalJobs > 0) {
+    lblRenderBatchHeader.textContent =
+      state.lastBatchSummary.totalJobs > 1
+        ? `BATCH COMPLETE · ${state.lastBatchSummary.completed}/${state.lastBatchSummary.totalJobs}`
+        : `DONE · ${state.lastBatchSummary.completed}/${state.lastBatchSummary.totalJobs}`;
+  } else {
+    lblRenderBatchHeader.textContent = "IDLE";
+  }
+}
+
+function resetProgressBoxForNewActiveJob(activeItem: RenderQueueItemSnapshot): void {
+  state.displayedRenderJobId = activeItem.jobId;
+  state.activeJobId = activeItem.jobId;
+  state.completedJobId = null;
+  state.renderStartedAtMs = activeItem.startedAtMs ?? Date.now();
+  batchSummaryBox.classList.add("hidden");
+  btnOpenOutput.disabled = true;
+  progressFill.style.width = "0%";
+  lblRenderCompName.textContent = activeItem.compositionTitle || activeItem.title;
+  lblRenderStage.textContent = "Starting";
+  lblRenderFrames.textContent = "-";
+  lblRenderElapsed.textContent = "0.0s";
+  lblRenderThroughput.textContent = "N/A · ETA: N/A";
+  lblRenderOutcome.textContent = `Rendering: ${activeItem.compositionTitle || activeItem.title}`;
+  lblRenderOutcome.className = "mono";
+}
+
+function renderBatchSummaryPanel(snapshot: RenderQueueSnapshot): void {
+  const run = state.batchRun;
+  if (!run) return;
+  const idSet = new Set(run.jobIds);
+  const runItems = snapshot.items.filter((i) => idSet.has(i.jobId));
+  const finishedAt = run.finishedAtMs ?? Date.now();
+  const totalElapsedMs = Math.max(0, finishedAt - run.startedAtMs);
+  const completed = runItems.filter((i) => i.status === "complete").length;
+  const failed = runItems.filter((i) => i.status === "failed").length;
+  const cancelled = runItems.filter((i) => i.status === "cancelled").length;
+  const skipped = run.skipped.length;
+
+  state.lastBatchSummary = {
+    totalJobs: runItems.length,
+    completed,
+    failed,
+    cancelled,
+    skipped,
+    totalElapsedMs,
+    jobs: runItems.map((i) => ({
+      jobId: i.jobId,
+      compositionTitle: i.compositionTitle || i.title,
+      format: i.format,
+      status: i.status,
+      outputPath: i.outputPath,
+      errorMessage: i.errorMessage,
+    })),
+    skippedItems: [...run.skipped],
+  };
+
+  lblBatchSummaryStats.textContent =
+    `Total: ${runItems.length} · Completed: ${completed} · Failed: ${failed} · Cancelled: ${cancelled} · Skipped: ${skipped} · Elapsed: ${(totalElapsedMs / 1000).toFixed(2)}s`;
+
+  listBatchSummaryItems.innerHTML = "";
+  for (const job of state.lastBatchSummary.jobs) {
+    const row = document.createElement("div");
+    row.className = "log-row";
+    const statusClass =
+      job.status === "complete" ? "text-ok" : job.status === "failed" ? "text-err" : "text-warn";
+    const head = document.createElement("div");
+    head.className = statusClass;
+    head.textContent = `[${getDisplayQueueStatus(job.status as RenderQueueItemSnapshot["status"]).toUpperCase()}] ${job.compositionTitle} (${job.format.toUpperCase()})`;
+    row.appendChild(head);
+
+    const outLine = document.createElement("div");
+    outLine.style.color = "var(--text-muted)";
+    outLine.textContent = job.outputPath;
+    row.appendChild(outLine);
+
+    if (job.errorMessage) {
+      const errLine = document.createElement("div");
+      errLine.className = "text-err";
+      errLine.textContent = `Error: ${job.errorMessage}`;
+      row.appendChild(errLine);
+    }
+    listBatchSummaryItems.appendChild(row);
+  }
+
+  for (const s of state.lastBatchSummary.skippedItems) {
+    const row = document.createElement("div");
+    row.className = "log-row text-warn";
+    row.textContent = `[SKIPPED] ${s.title}: ${s.reason}`;
+    listBatchSummaryItems.appendChild(row);
+  }
+
+  batchSummaryBox.classList.remove("hidden");
+  updateBatchProgressBanner(snapshot);
 }
 
 function renderSelectedJobLog(): void {
@@ -1628,10 +2248,11 @@ function renderQueueItemsList(): void {
     topRow.className = "queue-row";
 
     const outName = item.outputPath.split(/[\\/]/).pop() || item.jobId;
+    const compPrefix = item.compositionTitle ? `[${item.compositionTitle}] ` : "";
     const titleSpan = document.createElement("span");
     titleSpan.className = "mono tree-label";
-    titleSpan.title = `${item.jobId}\n${outName}`;
-    titleSpan.textContent = `${outName}`;
+    titleSpan.title = `${compPrefix}${item.jobId}\n${outName}`;
+    titleSpan.textContent = `${compPrefix}${outName}`;
 
     const pill = document.createElement("span");
     pill.className = `pill pill-${item.status}`;
@@ -1707,12 +2328,72 @@ function applyRenderQueueSnapshot(snapshot: RenderQueueSnapshot): void {
 
   const activeItem = snapshot.items.find((i) => i.status === "rendering") ?? null;
   if (activeItem) {
-    state.activeJobId = activeItem.jobId;
+    if (!state.batchRun || !state.batchRun.active) {
+      state.batchRun = {
+        active: true,
+        startedAtMs: activeItem.startedAtMs ?? Date.now(),
+        finishedAtMs: null,
+        jobIds: snapshot.items
+          .filter((i) => i.status === "rendering" || i.status === "queued")
+          .map((i) => i.jobId),
+        skipped: [],
+      };
+    } else if (!state.batchRun.jobIds.includes(activeItem.jobId)) {
+      state.batchRun.jobIds.push(activeItem.jobId);
+    }
+    for (const qItem of snapshot.items) {
+      if (qItem.status === "queued" && !state.batchRun.jobIds.includes(qItem.jobId)) {
+        state.batchRun.jobIds.push(qItem.jobId);
+      }
+    }
+
+    if (state.displayedRenderJobId !== activeItem.jobId) {
+      resetProgressBoxForNewActiveJob(activeItem);
+    } else {
+      state.activeJobId = activeItem.jobId;
+      lblRenderCompName.textContent = activeItem.compositionTitle || activeItem.title;
+      if (lblRenderOutcome.textContent === "Ready") {
+        lblRenderOutcome.textContent = `Rendering: ${activeItem.compositionTitle || activeItem.title}`;
+        lblRenderOutcome.className = "mono";
+      }
+    }
     btnCancelRender.disabled = false;
-  } else if (!state.renderSubmitInFlight) {
-    state.activeJobId = null;
-    btnCancelRender.disabled = true;
+  } else {
+    if (!state.renderSubmitInFlight) {
+      state.activeJobId = null;
+      btnCancelRender.disabled = true;
+    }
+    const nextQueued = snapshot.items.find((i) => i.status === "queued") ?? null;
+    if (nextQueued) {
+      if (!state.batchRun || !state.batchRun.active) {
+        state.batchRun = {
+          active: true,
+          startedAtMs: Date.now(),
+          finishedAtMs: null,
+          jobIds: snapshot.items.filter((i) => i.status === "queued").map((i) => i.jobId),
+          skipped: [],
+        };
+      } else if (!state.batchRun.jobIds.includes(nextQueued.jobId)) {
+        state.batchRun.jobIds.push(nextQueued.jobId);
+      }
+      if (state.displayedRenderJobId === null || lblRenderStage.textContent === "Completed") {
+        batchSummaryBox.classList.add("hidden");
+        lblRenderCompName.textContent = nextQueued.compositionTitle || nextQueued.title;
+        lblRenderStage.textContent = "Queued";
+        lblRenderFrames.textContent = "-";
+        progressFill.style.width = "0%";
+        lblRenderOutcome.textContent = `Queued: ${nextQueued.compositionTitle || nextQueued.title}`;
+        lblRenderOutcome.className = "mono";
+      }
+    } else if (state.batchRun && state.batchRun.active && snapshot.activeCount === 0 && snapshot.queuedCount === 0) {
+      state.batchRun.active = false;
+      state.batchRun.finishedAtMs = Date.now();
+      state.displayedRenderJobId = null;
+      renderBatchSummaryPanel(snapshot);
+    }
   }
+
+  updateBatchProgressBanner(snapshot);
 
   if (snapshot.items.length > 0 && !state.selectedLogJobId) {
     void selectLogJob(snapshot.items[snapshot.items.length - 1].jobId);
@@ -1763,6 +2444,11 @@ function applyTerminalResultToProgressBox(res: RenderJobResult): void {
   lblRenderElapsed.textContent = `${(res.wallMs / 1000).toFixed(2)}s`;
   lblRenderThroughput.textContent = "N/A · ETA: N/A";
 
+  const snapItem = state.queueSnapshot?.items.find((i) => i.jobId === res.jobId);
+  if (snapItem) {
+    lblRenderCompName.textContent = snapItem.compositionTitle || snapItem.title;
+  }
+
   if (res.status === "complete") {
     state.completedJobId = res.jobId;
     progressFill.style.width = "100%";
@@ -1770,7 +2456,7 @@ function applyTerminalResultToProgressBox(res: RenderJobResult): void {
     if (res.framesRendered !== null && res.totalFrames !== null) {
       lblRenderFrames.textContent = `${res.framesRendered} / ${res.totalFrames}`;
     }
-    lblRenderOutcome.textContent = `Complete (${res.outcome})`;
+    lblRenderOutcome.textContent = `Completed (${res.outcome})`;
     lblRenderOutcome.className = "mono text-ok";
     btnOpenOutput.disabled = false;
   } else if (res.status === "cancelled") {
@@ -1793,16 +2479,22 @@ btnRender.addEventListener("click", async () => {
 
   state.renderSubmitInFlight = true;
   state.completedJobId = null;
+  state.displayedRenderJobId = null;
   state.renderStartedAtMs = Date.now();
+  if (!state.batchRun || !state.batchRun.active) {
+    state.batchRun = { active: true, startedAtMs: Date.now(), finishedAtMs: null, jobIds: [], skipped: [] };
+  }
+  batchSummaryBox.classList.add("hidden");
   btnRender.disabled = true;
   btnCancelRender.disabled = false;
   btnOpenOutput.disabled = true;
   progressFill.style.width = "0%";
-  lblRenderStage.textContent = "Starting worker...";
+  lblRenderCompName.textContent = state.workspace?.compositions.find((c) => c.compositionId === state.workspace?.activeCompositionId)?.title ?? state.session?.title ?? "-";
+  lblRenderStage.textContent = "Starting";
   lblRenderFrames.textContent = "-";
   lblRenderElapsed.textContent = "0.0s";
   lblRenderThroughput.textContent = "N/A · ETA: N/A";
-  lblRenderOutcome.textContent = "Rendering...";
+  lblRenderOutcome.textContent = "Starting render...";
   lblRenderOutcome.className = "mono";
 
   try {
@@ -1838,8 +2530,75 @@ btnAddToQueue.addEventListener("click", async () => {
   try {
     const item = await window.mfStudio.enqueueRenderJob(payload);
     if (!state.isDisposed) {
+      if (!state.batchRun || !state.batchRun.active) {
+        state.batchRun = { active: true, startedAtMs: Date.now(), finishedAtMs: null, jobIds: [item.jobId], skipped: [] };
+        batchSummaryBox.classList.add("hidden");
+      } else if (!state.batchRun.jobIds.includes(item.jobId)) {
+        state.batchRun.jobIds.push(item.jobId);
+      }
+      if (!state.activeJobId) {
+        lblRenderCompName.textContent = item.compositionTitle || item.title;
+        lblRenderStage.textContent = "Queued";
+        lblRenderOutcome.textContent = `Queued: ${item.compositionTitle || item.title}`;
+        lblRenderOutcome.className = "mono";
+      }
       void selectLogJob(item.jobId);
       lblExportValidation.textContent = "";
+    }
+  } catch (err: unknown) {
+    if (!state.isDisposed) {
+      lblExportValidation.textContent = err instanceof Error ? err.message : String(err);
+    }
+  } finally {
+    enqueueRequestInFlight = false;
+    if (!state.isDisposed) {
+      syncExportReadyState();
+    }
+  }
+});
+
+btnQueueAllValid.addEventListener("click", async () => {
+  if (enqueueRequestInFlight) return;
+  enqueueRequestInFlight = true;
+  btnQueueAllValid.disabled = true;
+  try {
+    const res = await window.mfStudio.enqueueBatchRender("all_valid");
+    if (state.isDisposed) return;
+    if (!state.batchRun || !state.batchRun.active) {
+      state.batchRun = {
+        active: res.enqueuedItems.length > 0,
+        startedAtMs: Date.now(),
+        finishedAtMs: res.enqueuedItems.length > 0 ? null : Date.now(),
+        jobIds: res.enqueuedItems.map((i) => i.jobId),
+        skipped: [...res.skipped],
+      };
+    } else {
+      for (const it of res.enqueuedItems) {
+        if (!state.batchRun.jobIds.includes(it.jobId)) state.batchRun.jobIds.push(it.jobId);
+      }
+      state.batchRun.skipped.push(...res.skipped);
+    }
+
+    if (res.enqueuedItems.length > 0) {
+      batchSummaryBox.classList.add("hidden");
+      if (!state.activeJobId) {
+        const first = res.enqueuedItems[0];
+        lblRenderCompName.textContent = first.compositionTitle || first.title;
+        lblRenderStage.textContent = "Queued";
+        lblRenderOutcome.textContent = `Queued ${res.enqueuedItems.length} composition(s)`;
+        lblRenderOutcome.className = "mono";
+      }
+      void selectLogJob(res.enqueuedItems[0].jobId);
+    } else if (res.skipped.length > 0 && state.queueSnapshot) {
+      renderBatchSummaryPanel(state.queueSnapshot);
+    }
+
+    if (res.skipped.length > 0) {
+      lblExportValidation.textContent = `Queued ${res.enqueuedItems.length}; skipped ${res.skipped.length} (${res.skipped[0].title}: ${res.skipped[0].reason})`;
+    } else {
+      lblExportValidation.textContent = res.enqueuedItems.length > 0
+        ? `Queued ${res.enqueuedItems.length} composition(s)`
+        : "No valid compositions to queue";
     }
   } catch (err: unknown) {
     if (!state.isDisposed) {
@@ -1926,19 +2685,35 @@ function bindStudioListeners(): void {
   activeCleanupFns.push(
     window.mfStudio.onRenderProgress((ev: RenderProgressEvent) => {
       if (state.isDisposed) return;
+      const queueItem = state.queueSnapshot?.items.find((i) => i.jobId === ev?.jobId) ?? null;
+      const mappedStage = mapRenderStageLabel(ev?.stageCode ?? ev?.currentStage, queueItem?.format);
+
       if (ev?.jobId) {
-        state.activeJobId = ev.jobId;
+        if (state.displayedRenderJobId !== ev.jobId) {
+          state.displayedRenderJobId = ev.jobId;
+          state.activeJobId = ev.jobId;
+          state.completedJobId = null;
+          state.renderStartedAtMs = queueItem?.startedAtMs ?? Date.now();
+          batchSummaryBox.classList.add("hidden");
+          progressFill.style.width = "0%";
+          lblRenderFrames.textContent = "-";
+        }
         state.activeProgressByJobId[ev.jobId] = {
-          stage: ev.stageCode ?? ev.currentStage ?? "render",
+          stage: mappedStage,
           framesRendered: typeof ev.framesRendered === "number" ? ev.framesRendered : null,
           totalFrames: typeof ev.totalFrames === "number" && ev.totalFrames > 0 ? ev.totalFrames : null,
           progress: typeof ev.progress === "number" ? ev.progress : 0,
         };
       }
       if (state.renderStartedAtMs === null) {
-        state.renderStartedAtMs = Date.now();
+        state.renderStartedAtMs = queueItem?.startedAtMs ?? Date.now();
       }
-      lblRenderStage.textContent = ev?.stageCode ?? ev?.currentStage ?? "render";
+      const compName = queueItem?.compositionTitle || queueItem?.title || state.session?.title || "-";
+      lblRenderCompName.textContent = compName;
+      lblRenderStage.textContent = mappedStage;
+      lblRenderOutcome.textContent = `Rendering ${compName} · ${mappedStage}`;
+      lblRenderOutcome.className = "mono";
+
       const doneF = typeof ev?.framesRendered === "number" ? ev.framesRendered : null;
       const totalF = typeof ev?.totalFrames === "number" && ev.totalFrames > 0 ? ev.totalFrames : null;
       if (doneF !== null && totalF !== null) {
@@ -1952,13 +2727,21 @@ function bindStudioListeners(): void {
       if (state.renderStartedAtMs !== null) {
         lblRenderElapsed.textContent = `${((Date.now() - state.renderStartedAtMs) / 1000).toFixed(1)}s`;
       }
+      updateBatchProgressBanner(state.queueSnapshot);
       renderQueueItemsList();
     }),
     window.mfStudio.onRenderComplete((res: RenderJobResult) => {
       if (state.isDisposed || !res) return;
       delete state.activeProgressByJobId[res.jobId];
       state.renderStartedAtMs = null;
+      const hasRemainingQueue = Boolean(
+        state.queueSnapshot && state.queueSnapshot.items.some((i) => i.jobId !== res.jobId && i.status === "queued")
+      );
       applyTerminalResultToProgressBox(res);
+      if (hasRemainingQueue) {
+        lblRenderOutcome.textContent = `Completed job; advancing to next queued item...`;
+        lblRenderOutcome.className = "mono";
+      }
       if (res.jobId === state.selectedLogJobId) {
         void selectLogJob(res.jobId);
       }
@@ -1996,6 +2779,23 @@ function bindStudioListeners(): void {
         void selectLogJob(payload.jobId);
       }
     }),
+    window.mfStudio.onWorkspaceUpdated((workspaceSnap: ProjectWorkspaceSnapshot | null) => {
+      if (state.isDisposed) return;
+      state.workspace = workspaceSnap;
+      if (workspaceSnap) {
+        state.isDirty = workspaceSnap.isDirty;
+      }
+      renderCompositionList();
+      syncExportReadyState();
+    }),
+    window.mfStudio.onBatchImportProgress((ev: BatchImportProgressEvent) => {
+      if (state.isDisposed || !ev) return;
+      const total = Math.max(ev.total, 1);
+      lblBatchProgressCount.textContent = `${ev.completed} / ${ev.total}`;
+      batchProgressFill.style.width = `${Math.round((ev.completed / total) * 100)}%`;
+      lblBatchCurrentLabel.textContent = `Processing: ${ev.currentLabel}`;
+      batchProgressDrawer.classList.remove("hidden");
+    }),
     window.mfStudio.onSecurityViolation((ev: any) => {
       if (state.isDisposed) return;
       state.violationCount += 1;
@@ -2014,9 +2814,17 @@ function bindStudioListeners(): void {
   ro.observe(viewportStage);
   const onResize = () => syncViewportToMain();
   window.addEventListener("resize", onResize);
+  const onDocumentClick = (ev: MouseEvent) => {
+    const target = ev.target as Node | null;
+    if (target && !btnAddToProject.contains(target) && !addProjectMenu.contains(target)) {
+      addProjectMenu.classList.add("hidden");
+    }
+  };
+  document.addEventListener("click", onDocumentClick);
   activeCleanupFns.push(
     () => ro.disconnect(),
-    () => window.removeEventListener("resize", onResize)
+    () => window.removeEventListener("resize", onResize),
+    () => document.removeEventListener("click", onDocumentClick)
   );
 }
 
@@ -2050,6 +2858,10 @@ void window.mfStudio.getRuntimeTelemetry().then((snap) => {
     loopEnabled: state.loopEnabled,
     snapEnabled: state.snapEnabled,
     completedJobId: state.completedJobId,
+    renderStageText: lblRenderStage.textContent,
+    renderOutcomeText: lblRenderOutcome.textContent,
+    renderBatchHeaderText: lblRenderBatchHeader.textContent,
+    lastBatchSummary: state.lastBatchSummary,
     analysisSummary: state.analysis?.summary ?? null,
     selectedDiagId: state.selectedDiagId,
     activeDiagFilter: state.activeDiagFilter,
@@ -2058,6 +2870,7 @@ void window.mfStudio.getRuntimeTelemetry().then((snap) => {
     selectedJobLog: state.selectedJobLog,
     telemetry: state.telemetry,
     project: state.project,
+    workspace: state.workspace,
     isDirty: state.isDirty,
     chipProjectStatusText: chipProjectStatus.textContent,
     activeListenerCount: activeCleanupFns.length,
@@ -2066,11 +2879,13 @@ void window.mfStudio.getRuntimeTelemetry().then((snap) => {
   applySessionStateForTest: (payload: {
     session: PreviewSessionInfo | null;
     project?: ProjectSessionSummary | null;
+    workspace?: ProjectWorkspaceSnapshot | null;
     isDirty?: boolean;
     restoredExportSettings?: ProjectExportSettings;
   }) => {
     applySessionToUi(payload.session, null, undefined, undefined, {
       project: payload.project ?? null,
+      workspace: payload.workspace ?? null,
       isDirty: Boolean(payload.isDirty),
       restoredExportSettings: payload.restoredExportSettings,
     });

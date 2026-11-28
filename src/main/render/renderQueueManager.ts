@@ -54,6 +54,7 @@ export interface RenderQueueManagerOptions {
   logStore?: RenderLogStore;
   maxQueueCapacity?: number;
   isSessionValid?: (sessionId: string, boundStageDir: string) => boolean;
+  isCompositionValid?: (projectId: string, compositionId: string, boundStageDir: string) => boolean;
   onQueueChanged?: (snapshot: RenderQueueSnapshot) => void;
   onJobCompleted?: (item: RenderQueueItemSnapshot, result: RenderJobResult) => void;
 }
@@ -84,12 +85,19 @@ export class RenderQueueManager {
   private readonly runner: RenderQueueRunner;
   private readonly logStore?: RenderLogStore;
   private readonly isSessionValid?: (sessionId: string, boundStageDir: string) => boolean;
+  private readonly isCompositionValid?: (
+    projectId: string,
+    compositionId: string,
+    boundStageDir: string
+  ) => boolean;
   private readonly onQueueChanged?: (snapshot: RenderQueueSnapshot) => void;
   private readonly onJobCompleted?: (item: RenderQueueItemSnapshot, result: RenderJobResult) => void;
 
   private readonly pendingQueue: InternalQueueEntry[] = [];
   private readonly history: RenderQueueItemSnapshot[] = [];
   private readonly invalidatedSessions = new Set<string>();
+  private readonly invalidatedScopes = new Set<string>();
+  private readonly invalidatedProjects = new Set<string>();
 
   private activeEntry: InternalQueueEntry | null = null;
   private activeStage: string | null = null;
@@ -112,8 +120,25 @@ export class RenderQueueManager {
     this.runner = options.runner;
     this.logStore = options.logStore;
     this.isSessionValid = options.isSessionValid;
+    this.isCompositionValid = options.isCompositionValid;
     this.onQueueChanged = options.onQueueChanged;
     this.onJobCompleted = options.onJobCompleted;
+  }
+
+  private static scopeKey(projectId: string, compositionId: string): string {
+    return `${projectId}::${compositionId}`;
+  }
+
+  hasPendingOrActiveForScope(projectId: string, compositionId: string): boolean {
+    if (
+      this.activeEntry?.snapshot.projectId === projectId &&
+      this.activeEntry?.snapshot.compositionId === compositionId
+    ) {
+      return true;
+    }
+    return this.pendingQueue.some(
+      (e) => e.snapshot.projectId === projectId && e.snapshot.compositionId === compositionId
+    );
   }
 
   getActiveRenderTelemetry(): ActiveRenderTelemetrySnapshot | null {
@@ -194,25 +219,46 @@ export class RenderQueueManager {
     }
   }
 
-  private verifyBoundSessionAndPath(sessionId: string, expectedRealStageDir: string): string | null {
-    if (this.invalidatedSessions.has(sessionId)) {
+  private verifyBoundSessionAndPath(
+    sessionId: string,
+    expectedRealStageDir: string,
+    projectId?: string,
+    compositionId?: string
+  ): string | null {
+    if (projectId && this.invalidatedProjects.has(projectId)) {
+      return `Project "${projectId}" has already been closed or replaced`;
+    }
+    if (
+      projectId &&
+      compositionId &&
+      this.invalidatedScopes.has(RenderQueueManager.scopeKey(projectId, compositionId))
+    ) {
+      return `Composition "${compositionId}" in project "${projectId}" has been removed or invalidated`;
+    }
+    if (!projectId && this.invalidatedSessions.has(sessionId)) {
       return `Session "${sessionId}" has already been closed or invalidated`;
     }
     if (!fs.existsSync(expectedRealStageDir)) {
-      return `Working copy directory for session "${sessionId}" no longer exists`;
+      return `Working copy directory for ${compositionId ?? sessionId} no longer exists`;
     }
     let currentReal: string;
     try {
       const lstat = fs.lstatSync(expectedRealStageDir);
       if (lstat.isSymbolicLink() || !lstat.isDirectory()) {
-        return `Working copy directory for session "${sessionId}" is not a valid non-symlink directory`;
+        return `Working copy directory for ${compositionId ?? sessionId} is not a valid non-symlink directory`;
       }
       currentReal = fs.realpathSync(expectedRealStageDir);
     } catch {
-      return `Unable to verify working copy path for session "${sessionId}"`;
+      return `Unable to verify working copy path for ${compositionId ?? sessionId}`;
     }
     if (currentReal !== expectedRealStageDir) {
-      return `Working copy path changed unexpectedly for session "${sessionId}"`;
+      return `Working copy path changed unexpectedly for ${compositionId ?? sessionId}`;
+    }
+    if (projectId && compositionId && this.isCompositionValid) {
+      if (!this.isCompositionValid(projectId, compositionId, expectedRealStageDir)) {
+        return `Composition "${compositionId}" in project "${projectId}" is no longer valid or bound to expected working copy`;
+      }
+      return null;
     }
     if (this.isSessionValid && !this.isSessionValid(sessionId, expectedRealStageDir)) {
       return `Session "${sessionId}" is no longer active or bound to expected working copy`;
@@ -224,10 +270,29 @@ export class RenderQueueManager {
     item: RenderQueueItemSnapshot;
     completion: Promise<RenderJobResult>;
   } {
+    const projectId = input.request.projectId;
+    const compositionId = input.request.compositionId;
+
     if (!input.sessionId) {
       throw new RenderQueueError("SESSION_INVALIDATED", "Render job must be bound to a valid sessionId");
     }
-    if (this.invalidatedSessions.has(input.sessionId)) {
+    if (projectId && this.invalidatedProjects.has(projectId)) {
+      throw new RenderQueueError(
+        "SESSION_INVALIDATED",
+        `Cannot enqueue job: project "${projectId}" has been closed or invalidated`
+      );
+    }
+    if (
+      projectId &&
+      compositionId &&
+      this.invalidatedScopes.has(RenderQueueManager.scopeKey(projectId, compositionId))
+    ) {
+      throw new RenderQueueError(
+        "SESSION_INVALIDATED",
+        `Cannot enqueue job: composition "${compositionId}" has been removed or invalidated`
+      );
+    }
+    if (!projectId && this.invalidatedSessions.has(input.sessionId)) {
       throw new RenderQueueError(
         "SESSION_INVALIDATED",
         `Cannot enqueue job: session "${input.sessionId}" has already been closed or invalidated`
@@ -264,7 +329,12 @@ export class RenderQueueManager {
       );
     }
 
-    const bindError = this.verifyBoundSessionAndPath(input.sessionId, boundStageDir);
+    const bindError = this.verifyBoundSessionAndPath(
+      input.sessionId,
+      boundStageDir,
+      projectId,
+      compositionId
+    );
     if (bindError) {
       throw new RenderQueueError("STALE_SESSION_PATH", bindError);
     }
@@ -275,11 +345,23 @@ export class RenderQueueManager {
     });
 
     const format: RenderFormat = input.request.format ?? "mp4";
+    const quality = input.request.quality ?? "standard";
     const fps: FpsFraction = input.request.fps ?? { num: 30, den: 1 };
+    const frozenExportSnapshot = input.request.exportSettingsSnapshot ?? {
+      format,
+      quality,
+      fps,
+      crf: format === "mp4" ? (input.request.crf ?? null) : null,
+    };
 
     const snapshot: RenderQueueItemSnapshot = {
       jobId,
       sessionId: input.sessionId,
+      projectId,
+      compositionId,
+      compositionTitle: input.request.compositionTitle ?? input.title,
+      entryFile: input.request.entryFile ?? "index.html",
+      exportSettingsSnapshot: frozenExportSnapshot,
       title: input.title,
       format,
       fps,
@@ -294,6 +376,7 @@ export class RenderQueueManager {
     const frozenRequest: RenderJobRequest = {
       ...input.request,
       stageDir: boundStageDir,
+      exportSettingsSnapshot: frozenExportSnapshot,
     };
 
     const entry: InternalQueueEntry = {
@@ -370,7 +453,9 @@ export class RenderQueueManager {
 
       const staleReason = this.verifyBoundSessionAndPath(
         next.snapshot.sessionId,
-        next.snapshot.boundStageDir
+        next.snapshot.boundStageDir,
+        next.snapshot.projectId,
+        next.snapshot.compositionId
       );
       if (staleReason) {
         const result: RenderJobResult = {
@@ -663,18 +748,14 @@ export class RenderQueueManager {
     return count;
   }
 
-  /**
-   * Invalidates a session BEFORE its isolated temporary working copy is purged:
-   * - permanently blocks new enqueues for sessionId;
-   * - immediately cancels all queued jobs bound to sessionId;
-   * - cancels the active rendering job if it belongs to sessionId and awaits full worker teardown.
-   */
-  async invalidateSession(sessionId: string, reason = "session_closed"): Promise<void> {
-    this.invalidatedSessions.add(sessionId);
-
+  private async invalidateByPredicate(
+    predicate: (snapshot: RenderQueueItemSnapshot) => boolean,
+    reason: string,
+    abortMessage: (snapshot: RenderQueueItemSnapshot) => string
+  ): Promise<void> {
     for (let i = this.pendingQueue.length - 1; i >= 0; i -= 1) {
       const entry = this.pendingQueue[i];
-      if (entry.snapshot.sessionId === sessionId) {
+      if (predicate(entry.snapshot)) {
         this.pendingQueue.splice(i, 1);
         const res: RenderJobResult = {
           jobId: entry.snapshot.jobId,
@@ -687,7 +768,7 @@ export class RenderQueueManager {
           warnings: [],
           errorName: "SessionInvalidatedError",
           errorReason: reason,
-          errorMessage: `Cancelled queued job because session "${sessionId}" was closed or replaced`,
+          errorMessage: abortMessage(entry.snapshot),
         };
         this.logStore?.appendEvent(entry.snapshot.jobId, {
           level: "warning",
@@ -718,13 +799,13 @@ export class RenderQueueManager {
       }
     }
 
-    if (this.activeEntry && this.activeEntry.snapshot.sessionId === sessionId) {
+    if (this.activeEntry && predicate(this.activeEntry.snapshot)) {
       this.activeEntry.snapshot.cancelReason = reason;
       this.logStore?.appendEvent(this.activeEntry.snapshot.jobId, {
         level: "warning",
         event: "cancellation_requested",
         stage: this.activeStage,
-        message: `Cancelling active job due to session closure (${reason})`,
+        message: `Cancelling active job due to scope/session closure (${reason})`,
       });
       this.runner.cancel(this.activeEntry.snapshot.jobId, reason);
       if (this.activeExecutionPromise) {
@@ -733,6 +814,43 @@ export class RenderQueueManager {
     }
 
     this.emitQueueSnapshot();
+  }
+
+  async invalidateScope(
+    projectId: string,
+    compositionId: string,
+    reason = "composition_removed"
+  ): Promise<void> {
+    this.invalidatedScopes.add(RenderQueueManager.scopeKey(projectId, compositionId));
+    await this.invalidateByPredicate(
+      (snap) => snap.projectId === projectId && snap.compositionId === compositionId,
+      reason,
+      () => `Cancelled queued job because composition "${compositionId}" was removed or closed`
+    );
+  }
+
+  async invalidateProject(projectId: string, reason = "project_closed_or_replaced"): Promise<void> {
+    this.invalidatedProjects.add(projectId);
+    await this.invalidateByPredicate(
+      (snap) => snap.projectId === projectId,
+      reason,
+      () => `Cancelled queued job because project "${projectId}" was closed or replaced`
+    );
+  }
+
+  /**
+   * Invalidates a session BEFORE its isolated temporary working copy is purged:
+   * - permanently blocks new enqueues for sessionId;
+   * - immediately cancels all queued jobs bound to sessionId;
+   * - cancels the active rendering job if it belongs to sessionId and awaits full worker teardown.
+   */
+  async invalidateSession(sessionId: string, reason = "session_closed"): Promise<void> {
+    this.invalidatedSessions.add(sessionId);
+    await this.invalidateByPredicate(
+      (snap) => snap.sessionId === sessionId,
+      reason,
+      () => `Cancelled queued job because session "${sessionId}" was closed or replaced`
+    );
   }
 
   async shutdown(): Promise<void> {

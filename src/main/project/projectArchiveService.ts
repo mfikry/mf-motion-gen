@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CompositionSourceMode } from "../../shared/previewContracts.js";
 import {
+  MAX_COMPOSITIONS_PER_PROJECT,
   MFPROJ_MANIFEST_FILENAME,
   MFPROJ_SCHEMA_VERSION,
   ProjectArchiveError,
@@ -34,6 +35,19 @@ export interface CollectedSaveFile {
   sha256: string;
 }
 
+export interface SaveCompositionInputItem {
+  compositionId: string;
+  compositionTitle: string;
+  importKind: "html" | "paste" | "folder" | "zip";
+  sourceMode: CompositionSourceMode;
+  stageDir: string;
+  entryFile: string;
+  workingCopyModified: boolean;
+  sourceDigestSha256: string | null;
+  preflight: PreflightResult;
+  exportSettings: ProjectExportSettings;
+}
+
 export interface SaveProjectInput {
   targetMfprojPath: string;
   appVersion: string;
@@ -52,6 +66,16 @@ export interface SaveProjectInput {
   atomicHooks?: AtomicWriteHooks;
 }
 
+export interface SaveMultiProjectInput {
+  targetMfprojPath: string;
+  appVersion: string;
+  projectTitle: string;
+  createdAtIso?: string;
+  activeCompositionId: string;
+  compositions: SaveCompositionInputItem[];
+  atomicHooks?: AtomicWriteHooks;
+}
+
 export interface SaveProjectOutcome {
   manifest: MfProjManifestV1;
   savedFileCount: number;
@@ -60,11 +84,18 @@ export interface SaveProjectOutcome {
   warnings: string[];
 }
 
+export interface OpenedCompositionEntry {
+  record: ProjectCompositionRecord;
+  contentDir: string;
+  sourceDigestSha256: string;
+}
+
 export interface OpenedProjectBundle {
   extractedRootDir: string;
   contentDir: string;
   manifest: MfProjManifestV1;
   activeComposition: ProjectCompositionRecord;
+  compositions: OpenedCompositionEntry[];
   archiveSha256: string;
   sourceDigestSha256: string;
 }
@@ -186,12 +217,16 @@ export function migrateProjectManifest(raw: unknown): MfProjManifestV1 {
   if (!Array.isArray(obj.compositions) || obj.compositions.length === 0) {
     throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", "Manifest must declare at least 1 composition");
   }
-  if (obj.compositions.length !== 1) {
+  if (obj.compositions.length > MAX_COMPOSITIONS_PER_PROJECT) {
     throw new ProjectArchiveError(
-      "PROJECT_MULTIPLE_COMPOSITIONS_UNSUPPORTED",
-      `Sprint 7 Studio supports 1 active composition per .mfproj; archive declares ${obj.compositions.length}`
+      "PROJECT_TOO_MANY_COMPOSITIONS",
+      `Project archive declares ${obj.compositions.length} compositions, exceeding maximum limit of ${MAX_COMPOSITIONS_PER_PROJECT}`
     );
   }
+
+  const seenCompIdsLower = new Set<string>();
+  const seenContentRootsLower = new Set<string>();
+  let cumulativeDeclaredFiles = 0;
 
   const parsedComps: ProjectCompositionRecord[] = obj.compositions.map((rawComp) => {
     if (!rawComp || typeof rawComp !== "object" || Array.isArray(rawComp)) {
@@ -215,6 +250,24 @@ export function migrateProjectManifest(raw: unknown): MfProjManifestV1 {
         `contentRoot must stay scoped under content/<id>: "${contentRoot}"`
       );
     }
+
+    const compIdLower = c.compositionId.toLowerCase();
+    if (seenCompIdsLower.has(compIdLower)) {
+      throw new ProjectArchiveError(
+        "PROJECT_INVALID_MANIFEST",
+        `Duplicate case-insensitive compositionId in manifest: "${c.compositionId}"`
+      );
+    }
+    seenCompIdsLower.add(compIdLower);
+
+    const rootLower = contentRoot.toLowerCase();
+    if (seenContentRootsLower.has(rootLower)) {
+      throw new ProjectArchiveError(
+        "PROJECT_INVALID_MANIFEST",
+        `Duplicate case-insensitive contentRoot in manifest: "${contentRoot}"`
+      );
+    }
+    seenContentRootsLower.add(rootLower);
 
     const entryFile = assertSafePosixRelative(c.entryFile, "entryFile");
     if (!/\.(?:html|htm)$/i.test(entryFile)) {
@@ -247,6 +300,14 @@ export function migrateProjectManifest(raw: unknown): MfProjManifestV1 {
       throw new ProjectArchiveError(
         "MISSING_LOCAL_ASSET",
         `Entry file "${entryFile}" is missing from manifest content hash table`
+      );
+    }
+
+    cumulativeDeclaredFiles += Object.keys(verifiedMap).length;
+    if (cumulativeDeclaredFiles > MAX_PROJECT_FILES - 1) {
+      throw new ProjectArchiveError(
+        "PROJECT_CONTENT_LIMIT_EXCEEDED",
+        `Cumulative declared files across project (${cumulativeDeclaredFiles}) exceed archive capacity (${MAX_PROJECT_FILES - 1})`
       );
     }
 
@@ -422,78 +483,156 @@ export function collectCompositionContentForSave(params: {
 }
 
 /**
- * Saves the active session + export settings as an atomic, portable `.mfproj` archive
- * without modifying any original source files on disk.
+ * Saves 1..N compositions + per-composition export settings as an atomic, portable `.mfproj` archive
+ * (schemaVersion 1) while enforcing cumulative entry and uncompressed byte budgets across the whole project.
  */
-export async function saveProjectArchive(input: SaveProjectInput): Promise<SaveProjectOutcome> {
-  const safeCompId = input.compositionId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48) || "comp_1";
-  const contentRoot = `content/${safeCompId}`;
-  const entryNorm = assertSafePosixRelative(input.entryFile, "entryFile");
+export async function saveProjectArchive(
+  rawInput: SaveProjectInput | SaveMultiProjectInput
+): Promise<SaveProjectOutcome> {
+  const compInputs: SaveCompositionInputItem[] =
+    "compositions" in rawInput
+      ? rawInput.compositions
+      : [
+          {
+            compositionId: rawInput.compositionId,
+            compositionTitle: rawInput.compositionTitle,
+            importKind: rawInput.importKind,
+            sourceMode: rawInput.sourceMode,
+            stageDir: rawInput.stageDir,
+            entryFile: rawInput.entryFile,
+            workingCopyModified: rawInput.workingCopyModified,
+            sourceDigestSha256: rawInput.sourceDigestSha256,
+            preflight: rawInput.preflight,
+            exportSettings: rawInput.exportSettings,
+          },
+        ];
 
-  const collected = collectCompositionContentForSave({
-    sourceMode: input.sourceMode,
-    stageDir: input.stageDir,
-    entryFile: entryNorm,
-    contentRoot,
-    preflight: input.preflight,
-  });
-
-  const fileSha256ByRelPath: Record<string, string> = {};
-  for (const f of collected.files) {
-    fileSha256ByRelPath[f.relInComp] = f.sha256;
+  if (compInputs.length === 0) {
+    throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", "Cannot save empty project without compositions");
+  }
+  if (compInputs.length > MAX_COMPOSITIONS_PER_PROJECT) {
+    throw new ProjectArchiveError(
+      "PROJECT_TOO_MANY_COMPOSITIONS",
+      `Project contains ${compInputs.length} compositions, exceeding limit of ${MAX_COMPOSITIONS_PER_PROJECT}`
+    );
   }
 
-  if (!fileSha256ByRelPath[entryNorm]) {
-    throw new ProjectArchiveError("MISSING_LOCAL_ASSET", `Entry HTML "${entryNorm}" missing from collected save payload`);
+  const usedIdsLower = new Set<string>();
+  const compositionRecords: ProjectCompositionRecord[] = [];
+  const allCollectedFiles: CollectedSaveFile[] = [];
+  const allWarnings: string[] = [];
+  let cumulativeFileCount = 0;
+  let cumulativeBytes = 0;
+
+  for (const item of compInputs) {
+    const safeCompId = item.compositionId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48) || "comp_1";
+    const idLower = safeCompId.toLowerCase();
+    if (usedIdsLower.has(idLower)) {
+      throw new ProjectArchiveError(
+        "PROJECT_INVALID_MANIFEST",
+        `Duplicate compositionId during project save: "${safeCompId}"`
+      );
+    }
+    usedIdsLower.add(idLower);
+
+    const contentRoot = `content/${safeCompId}`;
+    const entryNorm = assertSafePosixRelative(item.entryFile, "entryFile");
+
+    const collected = collectCompositionContentForSave({
+      sourceMode: item.sourceMode,
+      stageDir: item.stageDir,
+      entryFile: entryNorm,
+      contentRoot,
+      preflight: item.preflight,
+    });
+
+    cumulativeFileCount += collected.files.length;
+    if (cumulativeFileCount > MAX_PROJECT_FILES - 1) {
+      throw new ProjectArchiveError(
+        "PROJECT_CONTENT_LIMIT_EXCEEDED",
+        `Total project archive content files (${cumulativeFileCount}) exceed maximum limit (${MAX_PROJECT_FILES - 1})`
+      );
+    }
+    for (const f of collected.files) {
+      cumulativeBytes += f.sizeBytes;
+      if (cumulativeBytes > MAX_PROJECT_BYTES) {
+        throw new ProjectArchiveError(
+          "PROJECT_CONTENT_LIMIT_EXCEEDED",
+          `Total project uncompressed content size (${cumulativeBytes} bytes) exceeds maximum limit (${MAX_PROJECT_BYTES} bytes)`
+        );
+      }
+    }
+
+    const fileSha256ByRelPath: Record<string, string> = {};
+    for (const f of collected.files) {
+      fileSha256ByRelPath[f.relInComp] = f.sha256;
+    }
+
+    if (!fileSha256ByRelPath[entryNorm]) {
+      throw new ProjectArchiveError("MISSING_LOCAL_ASSET", `Entry HTML "${entryNorm}" missing from collected save payload`);
+    }
+
+    allCollectedFiles.push(...collected.files);
+    for (const w of collected.warnings) {
+      allWarnings.push(`[${item.compositionTitle || safeCompId}] ${w}`);
+    }
+
+    compositionRecords.push({
+      compositionId: safeCompId,
+      title: item.compositionTitle.trim() || rawInput.projectTitle.trim() || entryNorm,
+      importKind: item.importKind,
+      entryFile: entryNorm,
+      contentRoot,
+      workingCopyModified: item.workingCopyModified,
+      sourceDigestSha256: item.sourceDigestSha256,
+      fileSha256ByRelPath,
+      exportSettings: item.exportSettings,
+    });
   }
+
+  const desiredActiveId =
+    "activeCompositionId" in rawInput
+      ? rawInput.activeCompositionId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48)
+      : compositionRecords[0].compositionId;
+  const activeId = compositionRecords.some((c) => c.compositionId === desiredActiveId)
+    ? desiredActiveId
+    : compositionRecords[0].compositionId;
 
   const nowIso = new Date().toISOString();
   const manifest: MfProjManifestV1 = {
     schemaVersion: 1,
-    appVersion: input.appVersion,
-    createdAtIso: input.createdAtIso ?? nowIso,
+    appVersion: rawInput.appVersion,
+    createdAtIso: rawInput.createdAtIso ?? nowIso,
     updatedAtIso: nowIso,
-    projectTitle: input.projectTitle.trim() || "MF Motion Project",
-    activeCompositionId: safeCompId,
-    compositions: [
-      {
-        compositionId: safeCompId,
-        title: input.compositionTitle.trim() || input.projectTitle.trim() || entryNorm,
-        importKind: input.importKind,
-        entryFile: entryNorm,
-        contentRoot,
-        workingCopyModified: input.workingCopyModified,
-        sourceDigestSha256: input.sourceDigestSha256,
-        fileSha256ByRelPath,
-        exportSettings: input.exportSettings,
-      },
-    ],
+    projectTitle: rawInput.projectTitle.trim() || "MF Motion Project",
+    activeCompositionId: activeId,
+    compositions: compositionRecords,
   };
 
   const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2), "utf8");
   const zipEntries: ZipWriterSourceEntry[] = [
     { archiveRelPath: MFPROJ_MANIFEST_FILENAME, buffer: manifestBuf },
-    ...collected.files.map((f) => ({
+    ...allCollectedFiles.map((f) => ({
       archiveRelPath: f.archiveRelPath,
       sourcePath: f.sourcePath,
     })),
   ];
 
-  const writeRes = await atomicWriteZipArchive(zipEntries, input.targetMfprojPath, input.atomicHooks);
+  const writeRes = await atomicWriteZipArchive(zipEntries, rawInput.targetMfprojPath, rawInput.atomicHooks);
 
   return {
     manifest,
-    savedFileCount: collected.files.length,
+    savedFileCount: allCollectedFiles.length,
     totalContentBytes: writeRes.totalUncompressedBytes,
     zipSizeBytes: writeRes.zipSizeBytes,
-    warnings: collected.warnings,
+    warnings: allWarnings,
   };
 }
 
 /**
  * Opens an untrusted `.mfproj` archive exclusively through `extractZipSecurely()`,
- * validates/migrates the manifest, enforces exact file-set equality + SHA-256 content
- * verification + realpath containment, and returns the isolated extracted workspace
+ * validates/migrates the manifest (1..50 compositions), enforces exact file-set equality + SHA-256 content
+ * verification + realpath containment per composition, and returns isolated extracted directories
  * ready for fresh preflight and static analysis.
  */
 export async function openProjectArchive(
@@ -519,74 +658,111 @@ export async function openProjectArchive(
     }
 
     const manifest = migrateProjectManifest(rawManifest);
-    const activeComp = manifest.compositions[0];
-    const expectedPrefix = `${activeComp.contentRoot}/`;
 
-    // Build map of actual extracted content files (excluding manifest)
-    const actualRelMap = new Map<string, string>();
+    // Map every extracted non-manifest file exclusively into its declared composition root
+    const actualByCompId = new Map<string, Map<string, string>>();
+    for (const comp of manifest.compositions) {
+      actualByCompId.set(comp.compositionId, new Map<string, string>());
+    }
+
     for (const [archiveRel, actualSha] of Object.entries(extracted.fileSha256ByRelPath)) {
       if (archiveRel === MFPROJ_MANIFEST_FILENAME) continue;
-      if (!archiveRel.startsWith(expectedPrefix)) {
+      let matchedComp: ProjectCompositionRecord | null = null;
+      for (const comp of manifest.compositions) {
+        if (archiveRel.startsWith(`${comp.contentRoot}/`)) {
+          matchedComp = comp;
+          break;
+        }
+      }
+      if (!matchedComp) {
         throw new ProjectArchiveError(
           "PROJECT_INVALID_MANIFEST",
-          `Unexpected file outside declared contentRoot "${activeComp.contentRoot}": "${archiveRel}"`
+          `Unexpected file outside declared composition contentRoots: "${archiveRel}"`
         );
       }
-      const relInComp = archiveRel.slice(expectedPrefix.length);
+      const relInComp = archiveRel.slice(`${matchedComp.contentRoot}/`.length);
       if (!relInComp) {
-        throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", `Invalid empty path under "${activeComp.contentRoot}"`);
+        throw new ProjectArchiveError(
+          "PROJECT_INVALID_MANIFEST",
+          `Invalid empty path under "${matchedComp.contentRoot}"`
+        );
       }
-      actualRelMap.set(relInComp, actualSha);
+      actualByCompId.get(matchedComp.compositionId)!.set(relInComp, actualSha);
     }
 
-    // Strict set equality + SHA-256 verification between manifest and extracted disk payload
-    for (const [declaredRel, expectedSha] of Object.entries(activeComp.fileSha256ByRelPath)) {
-      const actualSha = actualRelMap.get(declaredRel);
-      if (!actualSha) {
+    const openedCompositions: OpenedCompositionEntry[] = [];
+    for (const comp of manifest.compositions) {
+      const actualRelMap = actualByCompId.get(comp.compositionId)!;
+
+      // Strict set equality + SHA-256 verification between manifest and extracted disk payload
+      for (const [declaredRel, expectedSha] of Object.entries(comp.fileSha256ByRelPath)) {
+        const actualSha = actualRelMap.get(declaredRel);
+        if (!actualSha) {
+          throw new ProjectArchiveError(
+            "MISSING_LOCAL_ASSET",
+            `Manifest declares content file missing from archive (${comp.compositionId}): "${declaredRel}"`
+          );
+        }
+        if (actualSha !== expectedSha) {
+          throw new ProjectArchiveError(
+            "PROJECT_INTEGRITY_MISMATCH",
+            `SHA-256 mismatch detected for "${comp.contentRoot}/${declaredRel}" (content modified or corrupted relative to manifest)`
+          );
+        }
+      }
+
+      for (const actualRel of actualRelMap.keys()) {
+        if (!comp.fileSha256ByRelPath[actualRel]) {
+          throw new ProjectArchiveError(
+            "PROJECT_INVALID_MANIFEST",
+            `Unlisted file found inside archive content directory "${comp.contentRoot}": "${actualRel}"`
+          );
+        }
+      }
+
+      const contentDirCandidate = path.join(extracted.targetDir, ...comp.contentRoot.split("/"));
+      if (!fs.existsSync(contentDirCandidate)) {
         throw new ProjectArchiveError(
           "MISSING_LOCAL_ASSET",
-          `Manifest declares content file missing from archive: "${declaredRel}"`
+          `Missing contentRoot directory "${comp.contentRoot}" on disk`
         );
       }
-      if (actualSha !== expectedSha) {
+      const lstatContent = fs.lstatSync(contentDirCandidate);
+      if (lstatContent.isSymbolicLink() || !lstatContent.isDirectory()) {
         throw new ProjectArchiveError(
-          "PROJECT_INTEGRITY_MISMATCH",
-          `SHA-256 mismatch detected for "${declaredRel}" (content modified or corrupted relative to manifest)`
+          "PROJECT_UNSAFE_PATH",
+          `Extracted contentRoot "${comp.contentRoot}" is not a valid non-symlink directory`
         );
       }
-    }
-
-    for (const actualRel of actualRelMap.keys()) {
-      if (!activeComp.fileSha256ByRelPath[actualRel]) {
+      const realContentDir = fs.realpathSync(contentDirCandidate);
+      const relContent = path.relative(extracted.targetDir, realContentDir);
+      if (!relContent || relContent.startsWith("..") || path.isAbsolute(relContent)) {
         throw new ProjectArchiveError(
-          "PROJECT_INVALID_MANIFEST",
-          `Unlisted file found inside archive content directory: "${actualRel}"`
+          "PROJECT_UNSAFE_PATH",
+          `Extracted contentRoot "${comp.contentRoot}" escapes session root`
         );
       }
+
+      const workingManifestDigest = computeManifestDigestSha256(Object.entries(comp.fileSha256ByRelPath));
+      openedCompositions.push({
+        record: comp,
+        contentDir: realContentDir,
+        sourceDigestSha256: comp.sourceDigestSha256 ?? workingManifestDigest,
+      });
     }
 
-    const contentDirCandidate = path.join(extracted.targetDir, ...activeComp.contentRoot.split("/"));
-    const lstatContent = fs.lstatSync(contentDirCandidate);
-    if (lstatContent.isSymbolicLink() || !lstatContent.isDirectory()) {
-      throw new ProjectArchiveError("PROJECT_UNSAFE_PATH", "Extracted contentRoot is not a valid non-symlink directory");
-    }
-    const realContentDir = fs.realpathSync(contentDirCandidate);
-    const relContent = path.relative(extracted.targetDir, realContentDir);
-    if (!relContent || relContent.startsWith("..") || path.isAbsolute(relContent)) {
-      throw new ProjectArchiveError("PROJECT_UNSAFE_PATH", "Extracted contentRoot escapes session root");
-    }
-
-    // Compute clean digest of the extracted content tree
-    const digestEntries: Array<[string, string]> = Object.entries(activeComp.fileSha256ByRelPath);
-    const workingManifestDigest = computeManifestDigestSha256(digestEntries);
+    const activeEntry =
+      openedCompositions.find((c) => c.record.compositionId === manifest.activeCompositionId) ??
+      openedCompositions[0];
 
     return {
       extractedRootDir: extracted.targetDir,
-      contentDir: realContentDir,
+      contentDir: activeEntry.contentDir,
       manifest,
-      activeComposition: activeComp,
+      activeComposition: activeEntry.record,
+      compositions: openedCompositions,
       archiveSha256: extracted.zipSha256,
-      sourceDigestSha256: activeComp.sourceDigestSha256 ?? workingManifestDigest,
+      sourceDigestSha256: activeEntry.sourceDigestSha256,
     };
   } catch (err) {
     purgeSessionDirectorySync(extracted.targetDir);
