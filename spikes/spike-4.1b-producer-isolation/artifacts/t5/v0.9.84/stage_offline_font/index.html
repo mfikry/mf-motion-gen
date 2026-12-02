@@ -1,0 +1,10 @@
+<!DOCTYPE html><html><head>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=MissingOfflineFontTest123&display=swap" />
+    <script src="./assets/gsap.min.js"></script>
+    </head>
+    <body style="font-family: 'MissingOfflineFontTest123', sans-serif;">
+      <div id="root" data-composition-id="main" data-start="0" data-duration="1.5" data-width="640" data-height="360" data-fps="30">
+        <div id="txt" style="color:#fff;font-size:32px;">FONT TEST</div>
+      </div>
+      <script>window.__timelines = { main: gsap.timeline({ paused: true }).to("#txt", { x: 50, duration: 1.5 }) };</script>
+    </body></html>

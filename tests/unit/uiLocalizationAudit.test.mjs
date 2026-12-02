@@ -1,0 +1,201 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { UI_STRINGS } from "../../dist/shared/uiStrings.js";
+
+const REPO_ROOT = process.cwd();
+
+test("Indonesian UI Glossary document exists and matches refined PO terminology", () => {
+  const glossaryPath = path.join(REPO_ROOT, "docs", "INDONESIAN_UI_GLOSSARY.md");
+  assert.equal(fs.existsSync(glossaryPath), true, "docs/INDONESIAN_UI_GLOSSARY.md must exist");
+  const glossary = fs.readFileSync(glossaryPath, "utf8");
+
+  const mandatoryRefinedTerms = [
+    "Project",
+    "File",
+    "Working Copy",
+    "Aset Lokal",
+    "Export Settings",
+    "Code Analyzer",
+    "Zoom",
+    "Fit",
+    "Preview Siap",
+    "Export FPS",
+    "Quality Preset",
+    "Output",
+    "Render & Export",
+    "Render Queue",
+    "Render Progress",
+    "Dependencies",
+    "Resolve Offline",
+    "Apply Changes",
+    "Review Changes",
+    "Approve & Download",
+    "Dependency Berhasil Diterapkan",
+    "Verify Export Parity",
+    "Preview",
+    "Export",
+    "Unsupported for Export",
+    "Render Ready",
+    "Unsaved Changes",
+    "Saved",
+    "No Composition",
+    "No Dependencies Detected",
+  ];
+
+  for (const term of mandatoryRefinedTerms) {
+    assert.ok(glossary.includes(term), `Glossary doc missing refined PO term: ${term}`);
+  }
+});
+
+test("Centralized UI_STRINGS matches PO revised hybrid Natural Indonesian + Technical English copy", () => {
+  assert.equal(UI_STRINGS.topBar.openProjectBtn, "Buka Project...");
+  assert.equal(UI_STRINGS.topBar.saveBtn, "Simpan Project");
+  assert.equal(UI_STRINGS.topBar.saveAsBtn, "Save Project As...");
+  assert.equal(UI_STRINGS.topBar.openHtmlBtn, "Buka HTML...");
+  assert.equal(UI_STRINGS.topBar.importFolderBtn, "Import Folder...");
+  assert.equal(UI_STRINGS.topBar.importZipBtn, "Import ZIP...");
+  assert.equal(UI_STRINGS.topBar.addToProjectBtn, "+ Tambahkan ke Project ▾");
+  assert.equal(UI_STRINGS.topBar.statusUnsavedProject, "● Unsaved Project");
+  assert.equal(UI_STRINGS.topBar.statusUnsavedChanges, "● Unsaved Changes");
+  assert.equal(UI_STRINGS.topBar.statusSaved, "✓ Saved");
+  assert.equal(UI_STRINGS.topBar.sourceOriginalFile, "Original File");
+  assert.equal(UI_STRINGS.topBar.sourceWorkingCopy, "Working Copy");
+  assert.equal(UI_STRINGS.topBar.noComposition, "No Composition");
+
+  assert.equal(UI_STRINGS.leftPanel.assetTreeTitle, "Aset Lokal");
+  assert.equal(UI_STRINGS.deps.title, "Dependencies");
+  assert.equal(UI_STRINGS.deps.noDepsScanned, "No Dependencies Detected");
+  assert.equal(UI_STRINGS.deps.verifyParityBtn, "Verify Export Parity");
+  assert.equal(UI_STRINGS.deps.consentApproveBtn, "Approve & Download");
+  assert.equal(UI_STRINGS.deps.readinessLabels.render_ready.text, "Render Ready");
+  assert.equal(
+    UI_STRINGS.deps.readinessLabels.preview_available_export_not_verified.text,
+    "Preview Tersedia — Export Belum Diverifikasi"
+  );
+  assert.equal(
+    UI_STRINGS.deps.readinessLabels.unsupported_for_export.text,
+    "Unsupported for Export"
+  );
+
+  assert.equal(UI_STRINGS.analyzer.title, "Code Analyzer");
+  assert.equal(UI_STRINGS.analyzer.filterAll, "All");
+  assert.equal(UI_STRINGS.analyzer.filterPersistent, "Persistent");
+  assert.equal(UI_STRINGS.analyzer.filterTransient, "Transient");
+  assert.equal(UI_STRINGS.analyzer.filterTimeline, "Timeline Controlled");
+  assert.equal(UI_STRINGS.analyzer.filterMedia, "Media");
+  assert.equal(UI_STRINGS.analyzer.filterWarning, "Warning / Ambiguous");
+  assert.equal(UI_STRINGS.analyzer.inspectElementBtn, "Inspect Element");
+  assert.equal(UI_STRINGS.analyzer.inspectDiffBtn, "Inspect & Diff");
+
+  assert.equal(UI_STRINGS.preview.scaleLabel, "Zoom:");
+  assert.equal(UI_STRINGS.preview.scaleFit, "Fit");
+  assert.equal(UI_STRINGS.preview.seekReady, "Preview Siap");
+
+  assert.equal(UI_STRINGS.exportPanel.title, "Export Settings");
+  assert.equal(UI_STRINGS.exportPanel.qualityLabel, "Quality Preset");
+  assert.equal(UI_STRINGS.exportPanel.fpsLabel, "Export FPS");
+  assert.equal(UI_STRINGS.exportPanel.outputDestLabel, "Folder Output");
+  assert.equal(UI_STRINGS.exportPanel.chooseFolderBtn, "Pilih Folder...");
+  assert.equal(UI_STRINGS.exportPanel.changeFolderBtn, "Ganti Folder...");
+  assert.equal(UI_STRINGS.exportPanel.renderExportBtn, "Render & Export");
+
+  assert.equal(UI_STRINGS.renderProgress.title, "Render Progress");
+  assert.equal(UI_STRINGS.renderQueue.title, "Render Queue");
+  assert.equal(UI_STRINGS.renderQueue.statusLabels.queued, "Queued");
+  assert.equal(UI_STRINGS.renderQueue.statusLabels.complete, "Completed");
+  assert.equal(UI_STRINGS.renderQueue.statusLabels.failed, "Failed");
+  assert.equal(UI_STRINGS.renderQueue.statusLabels.cancelled, "Cancelled");
+});
+
+test("Renderer HTML uses lang='id', includes all refined PO copy, and drops overly literal terms", () => {
+  const htmlPath = path.join(REPO_ROOT, "src", "renderer", "index.html");
+  const html = fs.readFileSync(htmlPath, "utf8");
+
+  assert.match(html, /<html\s+lang="id"\s*>/i, "HTML root element must declare lang='id'");
+
+  const requiredHtmlLabels = [
+    "Buka Project...",
+    "Simpan Project",
+    "Save Project As...",
+    "Buka HTML...",
+    "Import Folder...",
+    "Import ZIP...",
+    "+ Tambahkan ke Project",
+    "Aset Lokal",
+    "Dependencies",
+    "No Dependencies Detected",
+    "Code Analyzer",
+    "Export Settings",
+    "Quality Preset",
+    "Export FPS",
+    "Folder Output",
+    "Pilih Folder...",
+    "Folder sementara bawaan",
+    "Render &amp; Export",
+    "Render Progress",
+    "Render Queue",
+    "Verify Export Parity",
+    "Inspect Element",
+    "Inspect &amp; Diff",
+    "Approve &amp; Download",
+    "Apply Changes (Working Copy)",
+  ];
+  for (const lbl of requiredHtmlLabels) {
+    assert.ok(html.includes(lbl), `index.html missing refined PO label: ${lbl}`);
+  }
+
+  const visibleMarkup = html
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "");
+
+  // Neither leftover English-only UI labels NOR rejected overly literal translations should remain in visible HTML
+  const rejectedPhrases = [
+    "Pohon Aset Lokal",
+    "Inspektor Ekspor",
+    "Penganalisis Statis Cerdas",
+    "Progres Render",
+    "Antrean Render",
+    "Siapkan untuk Penggunaan Offline",
+    "Verifikasi Kesetaraan Pratinjau dan Ekspor",
+    "Preset Kualitas",
+    "FPS Ekspor",
+    "Tujuan Output",
+    "Salinan Kerja",
+    "Tinjau Perubahan",
+    "Terapkan Perubahan",
+    "Setujui &amp; Unduh",
+    "Tempel HTML",
+    "Impor Folder",
+    "Impor ZIP",
+    "Render Export",
+    "Clear Completed",
+  ];
+  for (const phrase of rejectedPhrases) {
+    assert.equal(
+      visibleMarkup.includes(phrase),
+      false,
+      `Found rejected literal/stale UI phrase in index.html: "${phrase}"`
+    );
+  }
+});
+
+test("Renderer & Main handlers keep internal machine error codes intact and centralize user strings", () => {
+  const studioTs = fs.readFileSync(path.join(REPO_ROOT, "src", "renderer", "studioApp.ts"), "utf8");
+  assert.equal(studioTs.includes('"Terjadi kesalahan."'), false);
+  assert.equal(studioTs.includes('"MANDIRI"'), false);
+
+  const workspaceTs = fs.readFileSync(
+    path.join(REPO_ROOT, "src", "main", "project", "projectWorkspaceManager.ts"),
+    "utf8"
+  );
+  const ipcTs = fs.readFileSync(path.join(REPO_ROOT, "src", "main", "ipc", "studioIpcHandler.ts"), "utf8");
+  const uiStringsTs = fs.readFileSync(path.join(REPO_ROOT, "src", "shared", "uiStrings.ts"), "utf8");
+
+  assert.ok(workspaceTs.includes("PARITY_EVIDENCE_INVALID"));
+  assert.ok(uiStringsTs.includes("UNSUPPORTED_FOR_EXPORT"));
+  assert.ok(
+    uiStringsTs.includes("MANUAL_PARITY_OVERRIDE_FORBIDDEN") || ipcTs.includes("MANUAL_PARITY_OVERRIDE_FORBIDDEN")
+  );
+});

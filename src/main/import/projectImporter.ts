@@ -202,55 +202,159 @@ export function stageIsolatedFolderCopy(
   }
 }
 
-/**
- * Builds a hierarchical Local Asset Tree for LeftPanel diagnostics:
- * shows directories/files, size, MIME/ext, entry indicator, verified/unused status,
- * unsupported extensions, and missing/blocked preflight diagnostics.
- */
-export function buildLocalAssetTree(
+export const DEFAULT_EXCLUDED_ASSET_DIRS = new Set([
+  "node_modules",
+  ".git",
+  ".hg",
+  ".svn",
+  ".cache",
+  "export-stage",
+  ".mf-temp",
+  "dist",
+  "build",
+  "__pycache__",
+  "$recycle.bin",
+  "system volume information",
+  ".vs",
+  ".idea",
+]);
+
+export interface LocalAssetTreeOptions {
+  maxDepth?: number;
+  maxEntries?: number;
+  sourceMode?: "original_file" | "working_copy";
+  excludedDirNames?: ReadonlySet<string>;
+}
+
+export interface LocalAssetTreeMetrics {
+  discoveredFileCount: number;
+  ignoredDirectoryCount: number;
+  ignoredFileCount: number;
+  truncatedByLimit: boolean;
+  scanDurationMs: number;
+}
+
+export function buildLocalAssetTreeWithMetrics(
   stageDir: string,
   entryFile: string,
   preflight: PreflightResult,
-  hashesByRelPath?: Record<string, string>
-): AssetTreeNode[] {
+  hashesByRelPath?: Record<string, string>,
+  options: LocalAssetTreeOptions = {}
+): { nodes: AssetTreeNode[]; metrics: LocalAssetTreeMetrics } {
+  const t0 = Date.now();
   const realRoot = fs.realpathSync(stageDir);
   const normEntry = entryFile.replace(/\\/g, "/");
   const verifiedSet = new Set(
     preflight.checkedLocalAssets.map((abs) => path.relative(realRoot, abs).replace(/\\/g, "/"))
   );
+  const stylesheetSet = new Set(
+    preflight.checkedStylesheets.map((abs) => path.relative(realRoot, abs).replace(/\\/g, "/"))
+  );
 
-  const walk = (dir: string, parts: string[]): AssetTreeNode[] => {
-    const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => {
-      if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
+  // Build required paths + ancestor prefixes so valid referenced assets are NEVER dropped by depth/exclusion bounds.
+  const requiredRelSet = new Set<string>([normEntry, ...verifiedSet, ...stylesheetSet]);
+  const requiredAncestorDirs = new Set<string>();
+  for (const rel of requiredRelSet) {
+    const segs = rel.split("/").filter(Boolean);
+    for (let i = 1; i < segs.length; i++) {
+      requiredAncestorDirs.add(segs.slice(0, i).join("/"));
+    }
+  }
+
+  const maxDepth = options.maxDepth ?? 6;
+  const maxEntries =
+    options.maxEntries ?? (options.sourceMode === "working_copy" ? 1500 : 250);
+  const excludedDirs = options.excludedDirNames ?? DEFAULT_EXCLUDED_ASSET_DIRS;
+
+  let discoveredFileCount = 0;
+  let ignoredDirectoryCount = 0;
+  let ignoredFileCount = 0;
+  let truncatedByLimit = false;
+  let visitedEntries = 0;
+
+  const walk = (dir: string, parts: string[], depth: number, referencedOnlySubtree: boolean): AssetTreeNode[] => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => {
+        if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+    } catch {
+      return [];
+    }
 
     const nodes: AssetTreeNode[] = [];
     for (const ent of entries) {
       const nextParts = [...parts, ent.name];
       const relPosix = nextParts.join("/");
       const full = path.join(dir, ent.name);
+      const isRequiredFile = requiredRelSet.has(relPosix);
+      const isRequiredAncestor = requiredAncestorDirs.has(relPosix);
 
       if (ent.isSymbolicLink()) {
-        nodes.push({
-          name: ent.name,
-          relativePath: relPosix,
-          kind: "file",
-          validationStatus: "blocked",
-          diagnosticMessage: "Symbolic link / junction prohibited",
-        });
+        if (isRequiredFile || !referencedOnlySubtree) {
+          nodes.push({
+            name: ent.name,
+            relativePath: relPosix,
+            kind: "file",
+            validationStatus: "blocked",
+            diagnosticMessage: "Symbolic link / junction prohibited",
+          });
+        }
         continue;
       }
 
       if (ent.isDirectory()) {
+        const dirLower = ent.name.toLowerCase();
+        const isExcluded = excludedDirs.has(dirLower);
+        const overDepth = depth >= maxDepth;
+        const overCap = visitedEntries >= maxEntries;
+
+        if (isExcluded || overDepth || overCap || referencedOnlySubtree) {
+          if (isRequiredAncestor) {
+            // Always traverse strictly along required asset ancestor paths even inside excluded/deep folders.
+            if (isExcluded || overDepth || overCap) {
+              ignoredDirectoryCount += 1;
+            }
+            const children = walk(full, nextParts, depth + 1, true);
+            if (children.length > 0) {
+              nodes.push({
+                name: ent.name,
+                relativePath: relPosix,
+                kind: "directory",
+                children,
+              });
+            }
+          } else {
+            ignoredDirectoryCount += 1;
+            if (overCap) truncatedByLimit = true;
+          }
+          continue;
+        }
+
+        visitedEntries += 1;
         nodes.push({
           name: ent.name,
           relativePath: relPosix,
           kind: "directory",
-          children: walk(full, nextParts),
+          children: walk(full, nextParts, depth + 1, false),
         });
       } else if (ent.isFile()) {
-        const stat = fs.statSync(full);
+        const overCap = visitedEntries >= maxEntries;
+        if (!isRequiredFile && (referencedOnlySubtree || overCap)) {
+          ignoredFileCount += 1;
+          if (overCap) truncatedByLimit = true;
+          continue;
+        }
+
+        visitedEntries += 1;
+        discoveredFileCount += 1;
+        let sizeBytes = 0;
+        try {
+          sizeBytes = fs.statSync(full).size;
+        } catch {
+          sizeBytes = 0;
+        }
         const ext = path.extname(ent.name).toLowerCase();
         const mimeType = PREVIEW_ASSET_MIME_MAP[ext] ?? null;
 
@@ -262,7 +366,7 @@ export function buildLocalAssetTree(
         } else if (!mimeType) {
           validationStatus = "unsupported";
           diagnosticMessage = `Unsupported extension "${ext || "(none)"}" rejected by mf-asset://`;
-        } else if (verifiedSet.has(relPosix)) {
+        } else if (verifiedSet.has(relPosix) || stylesheetSet.has(relPosix)) {
           validationStatus = "verified";
         } else {
           validationStatus = "unused";
@@ -274,7 +378,7 @@ export function buildLocalAssetTree(
           kind: "file",
           extension: ext,
           mimeType,
-          sizeBytes: stat.size,
+          sizeBytes,
           validationStatus,
           diagnosticMessage,
           sha256: hashesByRelPath?.[relPosix],
@@ -284,7 +388,19 @@ export function buildLocalAssetTree(
     return nodes;
   };
 
-  const treeNodes = walk(realRoot, []);
+  const treeNodes = walk(realRoot, [], 0, false);
+
+  if (ignoredDirectoryCount > 0 || ignoredFileCount > 0 || truncatedByLimit) {
+    treeNodes.push({
+      name: "Item non-referensi diabaikan",
+      relativePath: "__mf_ignored_summary__",
+      kind: "file",
+      validationStatus: "ignored",
+      diagnosticMessage:
+        `Sebagian folder cache/sistem atau file yang tidak direferensikan HTML dilewati ` +
+        `(${ignoredDirectoryCount} folder, ${ignoredFileCount} file${truncatedByLimit ? "; batas tampilan tercapai" : ""}). Aset HTML valid tetap dimuat.`,
+    });
+  }
 
   // Append synthetic diagnostic items for preflight-missing or blocked references so UI surfaces them cleanly
   for (const blocker of preflight.blockers) {
@@ -298,5 +414,29 @@ export function buildLocalAssetTree(
     });
   }
 
-  return treeNodes;
+  return {
+    nodes: treeNodes,
+    metrics: {
+      discoveredFileCount,
+      ignoredDirectoryCount,
+      ignoredFileCount,
+      truncatedByLimit,
+      scanDurationMs: Date.now() - t0,
+    },
+  };
+}
+
+/**
+ * Builds a hierarchical Local Asset Tree for LeftPanel diagnostics:
+ * shows directories/files, size, MIME/ext, entry indicator, verified/unused status,
+ * unsupported extensions, ignored non-referenced folders, and missing/blocked preflight diagnostics.
+ */
+export function buildLocalAssetTree(
+  stageDir: string,
+  entryFile: string,
+  preflight: PreflightResult,
+  hashesByRelPath?: Record<string, string>,
+  options?: LocalAssetTreeOptions
+): AssetTreeNode[] {
+  return buildLocalAssetTreeWithMetrics(stageDir, entryFile, preflight, hashesByRelPath, options).nodes;
 }

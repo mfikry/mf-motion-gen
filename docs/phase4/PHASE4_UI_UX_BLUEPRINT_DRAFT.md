@@ -1,7 +1,7 @@
 # MF Motion Gen 2.0 — UI/UX Studio Blueprint
-## Phase 4: Desktop Studio Layout & Interaction Specification (Final Validation Draft)
+## Phase 4: Desktop Studio Layout & Interaction Specification (Final Polish Draft)
 
-**Dokumen:** Cetak Biru Antarmuka Pengguna & Pengalaman Pengguna (UI/UX Blueprint Final Validation Draft)  
+**Dokumen:** Cetak Biru Antarmuka Pengguna & Pengalaman Pengguna (UI/UX Blueprint Final Polish Draft)  
 **Tahap:** Phase 4 — Architecture & Design  
 **Tanggal:** 24 November 2026  
 **Penulis:** Antigravity (Implementation Engineer & Technical Researcher)  
@@ -11,21 +11,20 @@
 
 ---
 
-## Bagian Khusus: PM Review Corrections & Decision Status
+## Bagian Khusus: PM Final Polish Corrections & Decision Status
 
-Revisi ini menyelesaikan seluruh temuan akhir dari Project Manager (PM):
+Revisi ini menyelesaikan seluruh temuan residual akhir dari Project Manager (PM):
 1. **Koreksi Pemetaan Profil Codec Apple ProRes (`prores_ks`):**
-   - Mengoreksi mapping nilai profil FFmpeg `prores_ks` agar tidak ada duplikasi Profile 4:
-     - **`profile:v 3`**: Apple ProRes 422 HQ (Broadcast standard, tanpa alpha).
-     - **`profile:v 4`**: Apple ProRes 4444 (Master mezzanine dengan transparansi alpha channel).
-     - **`profile:v 5`**: Apple ProRes 4444 XQ (Kualitas mastering visual tertinggi dengan alpha channel).
+   - Menetapkan pemetaan nilai profil FFmpeg `prores_ks` secara presisi tanpa ambiguitas duplikasi:
+     - **`profile:v 3`**: Apple ProRes 422 HQ (Broadcast delivery standard, 10-bit, tanpa alpha channel).
+     - **`profile:v 4`**: Apple ProRes 4444 (Master mezzanine motion graphics dengan transparansi alpha channel. Format **`yuva444p12le`** via custom FFmpeg telah teruji pada Phase 3 untuk preservasi true alpha; sedangkan format **`yuva444p10le`** via `@hyperframes/producer` masih merupakan target validasi Spike 4.1-B dan belum dijanjikan bit-exact).
+     - **`profile:v 5`**: Apple ProRes 4444 XQ (Kualitas mastering visual tertinggi dengan alpha channel; target dukungan preset `prores_ks`, belum diuji secara empiris pada Phase 3).
    - *Status: Proposed (Menunggu Persetujuan PM & PO).*
 2. **Definisi Presisi Frame Boundary & Integer Frame Stepping:**
-   - Menetapkan **integer frame index sebagai sumber kebenaran utama (*primary source of truth*)** untuk seluruh operasi seeking dan playback transport bar:
+   - Menetapkan **integer frame index $i \in \{0, 1, 2, \dots, N - 1\}$ sebagai sumber kebenaran utama (*primary source of truth*)** untuk seluruh operasi transport bar, stepping tombol panah, dan rendering pipeline:
      $$i_{\text{new}} = \text{clamp}(i \pm 1, \ 0, \ N - 1)$$
      $$t_{\text{seek}} = \frac{i_{\text{new}}}{\text{FPS}}$$
    - Menegaskan batas-batas matematis:
-     - Frame Index (Zero-based): $i \in \{0, 1, 2, \dots, N - 1\}$.
      - Index frame terakhir yang valid: $i_{\text{last}} = N - 1$.
      - Timestamp frame terakhir: $t_{\text{last}} = (N - 1) / \text{FPS}$.
      - Durasi komposisi ($t_{\text{duration}}$) adalah **exclusive end boundary**, bukan timestamp frame terakhir.
@@ -41,6 +40,7 @@ Revisi ini menyelesaikan seluruh temuan akhir dari Project Manager (PM):
    - Mengganti angka status dummy prematur pada StatusBar dengan slot metrik telemetri yang akan dihubungkan ke `app.getAppMetrics()` dan event runtime worker.
    - Menetapkan bahwa *snap-to-keyframe* hanya aktif jika keyframe/marker durasi benar-benar terdeteksi dari metadata timeline GSAP.
    - Mendukung alur kerja impor batch HTML dan folder proyek dengan aset tertaut (*linked asset folders*).
+   - Menetapkan bahwa seluruh kondisi ambigu pada Static Analyzer wajib berstatus no-auto-fix.
    - *Status: Proposed (Menunggu Persetujuan PM & PO).*
 
 ---
@@ -49,7 +49,7 @@ Revisi ini menyelesaikan seluruh temuan akhir dari Project Manager (PM):
 
 MF Motion Gen 2.0 dirancang sebagai studio desktop motion graphics broadcast yang menggabungkan kemudahan alur kerja berbasis web dengan ketepatan teknis perangkat lunak video editing profesional:
 - **Tema Gelap Sinematik (*Cinematic Dark Theme*):** Memanfaatkan palet warna Slate-900 (`#0f172a`) dan Slate-950 (`#020617`) dengan aksen Cyan Neon (`#00f0ff`), Amber Warning (`#f59e0b`), dan Emerald Success (`#10b981`).
-- **Determinisme Visual Mutlak:** Setiap perubahan nilai playhead waktu pada viewport studio mencerminkan frame animasi secara tepat tanpa jeda interpolasi atau pergeseran geometri teks.
+- **Determinisme Frame-Seek Terbatas (*Scoped Frame-Seek Determinism*):** Perubahan playhead waktu di viewport studio berupaya menampilkan frame animasi yang akurat sesuai timestamp seek, dalam batas kontrak authoring GSAP yang didukung dan kesesuaian environment renderer tervalidasi.
 - **Transparansi Non-Destruktif:** Berkas asli dari Gemini AI Studio tidak pernah dimodifikasi di disk. Seluruh penyesuaian durasi atau lokalisasi aset hanya diaplikasikan pada salinan kerja terisolasi (*isolated working copy*).
 
 ---
@@ -111,7 +111,7 @@ Antarmuka pengguna dibagi menjadi lima panel visual utama yang terintegrasi rapi
     - `[TIMELINE-CONTROLLED]` (Kuning): Elemen dengan `data-duration` pendek namun tween GSAP mempertahankan visibilitas hingga akhir video (kandidat diskrepansi visual).
     - `[MEDIA]` (Ungu): Elemen audio/video lokal.
     - `[WARNING / AMBIGUOUS]` (Merah): Elemen dengan script inline tidak lazim, timer independen (`setInterval`), atau event listener interaktif.
-  - **Aksi "Inspect & Auto-Fix":** Membuka modal **Side-by-Side Interactive Code Diff** sebelum perubahan diterapkan ke salinan kerja.
+  - **Aksi "Inspect & Auto-Fix":** Membuka modal **Side-by-Side Interactive Code Diff** sebelum perubahan diterapkan ke salinan kerja. Jika status ambigu, aksi auto-fix dinonaktifkan (*no-auto-fix*).
 - **Tab 3 — Local Asset Tree:**
   - Menampilkan daftar seluruh berkas lokal (gambar SVG, PNG, font WOFF2) yang berhasil dipetakan ke skema `mf-asset://<sessionId>/...`.
   - Memberikan indikator peringatan merah jika terdapat URL eksternal (CDN) yang diblokir oleh kebijakan keamanan offline.
@@ -164,8 +164,8 @@ Operasi stepping digerakkan oleh **integer frame index $i$** sebagai sumber kebe
 2. **Apple ProRes MOV (Master Mezzanine Broadcast via FFmpeg `prores_ks`):**
    - Slider CRF dinonaktifkan secara otomatis; kontrol kualitas beralih ke seleksi profil `prores_ks` resmi:
      - **`Profile 3 (ProRes 422 HQ)`**: Format piksel `yuv422p10le`, tanpa alpha channel (standar broadcast delivery).
-     - **`Profile 4 (ProRes 4444)`**: Format piksel `yuva444p12le`, **dengan kanal alpha 100% bit-exact** (standar master mezzanine motion graphics).
-     - **`Profile 5 (ProRes 4444 XQ)`**: Format piksel `yuva444p12le`, **kualitas mastering visual tertinggi** dengan throughput bitrate ekstra tinggi.
+     - **`Profile 4 (ProRes 4444)`**: Format piksel **`yuva444p12le`** (jalur custom FFmpeg teruji di Phase 3 untuk preservasi true alpha channel) atau **`yuva444p10le`** (kandidat `@hyperframes/producer` yang **wajib divalidasi pada Spike 4.1-B**, belum dijanjikan alpha bit-exact sebelum diuji).
+     - **`Profile 5 (ProRes 4444 XQ)`**: Format piksel `yuva444p12le` (kualitas mastering visual tertinggi dengan bitrate ekstra tinggi; belum diuji pada Phase 3).
 
 #### Resolusi & Framerate Luaran:
 - Resolusi: `Source Native`, `Full HD 1080p (1920×1080)`, `4K UHD (3840×2160)`.
@@ -193,9 +193,9 @@ stateDiagram-v2
     EmptyState --> ImportingState: Drag-Drop HTML / Paste / Batch Import
     ImportingState --> StaticAuditState: Parsing DOM & Klasifikasi 5 Kategori
     
-    StaticAuditState --> AuditDiffModalState: Terdeteksi Elemen Timeline-Controlled
+    StaticAuditState --> AuditDiffModalState: Terdeteksi Elemen Timeline-Controlled (High-Confidence)
     AuditDiffModalState --> PreviewReadyState: User Klik "Terapkan Koreksi" / "Abaikan"
-    StaticAuditState --> PreviewReadyState: Audit Bersih (100% Clear)
+    StaticAuditState --> PreviewReadyState: Audit Bersih atau Kondisi Ambigu (No-Auto-Fix Warning)
     
     state PreviewReadyState {
         [*] --> Paused
@@ -263,7 +263,7 @@ Saat render berlangsung, modal progres menampilkan informasi teknis dinamis yang
 +---------------------------------------------------------------------------------------------------+
 | MODAL: Rendering Video Sedang Berlangsung...                                                      |
 +---------------------------------------------------------------------------------------------------+
-| [ Live Frame Thumbnail ]          |  Profil: Apple ProRes 4444 (Profile 4, yuva444p12le)           |
+| [ Live Frame Thumbnail ]          |  Profil: Apple ProRes 4444 (Profile 4, yuva444p12le / 10le)    |
 | [      (640x360 Proxy) ]          |  Status Worker: AKTIF (Detak Jantung: 1 detik lalu)           |
 |                                   |  Frame: 184 / 300 (61.3%) | Zero-based Index: 183 / 299       |
 |                                   |  Throughput: 14.8 FPS (0.49x realtime)                        |

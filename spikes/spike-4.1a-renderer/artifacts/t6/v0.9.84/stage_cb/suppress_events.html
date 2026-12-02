@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <script src="./gsap.min.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; width: 1280px; height: 720px; background: #000; }
+    #root { position: relative; width: 1280px; height: 720px; background: #101828; }
+    #dom-indicator { color: #fff; font-size: 28px; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="4" data-width="1280" data-height="720" data-fps="30">
+    <div id="dom-indicator">INIT</div>
+  </div>
+  <script>
+    window.__cbLog = [];
+    window.__resetCbLog = () => {
+      window.__cbLog = [];
+      document.getElementById("dom-indicator").textContent = "RESET";
+    };
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({
+      paused: true,
+      onUpdate() {
+        window.__cbLog.push({ type: "onUpdate", t: Number(this.time().toFixed(4)) });
+        document.getElementById("dom-indicator").setAttribute("data-onupdate", String(window.__cbLog.length));
+      },
+      onComplete() {
+        window.__cbLog.push({ type: "onComplete", t: Number(this.time().toFixed(4)) });
+        document.getElementById("dom-indicator").textContent = "COMPLETED";
+      }
+    });
+    tl.to("#dom-indicator", { opacity: 0.9, duration: 2 });
+    tl.call(() => {
+      window.__cbLog.push({ type: "call_mid", t: Number(tl.time().toFixed(4)) });
+      document.getElementById("dom-indicator").setAttribute("data-called", "mid");
+    }, [], 1.5);
+    tl.to("#dom-indicator", { opacity: 1.0, duration: 2 });
+    window.__timelines["main"] = tl;
+  </script>
+</body>
+</html>

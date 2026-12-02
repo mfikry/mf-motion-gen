@@ -13,8 +13,8 @@ import type { RenderLogStore } from "../logging/renderLogStore.js";
 import type { CoordinatedRenderHooks, CoordinatedRenderOutcome } from "./renderCoordinator.js";
 
 /**
- * Default maximum number of pending + active render jobs allowed in the queue simultaneously.
- * Chosen to prevent unbounded memory/disk commitments from queued export requests.
+ * Default maximum number of pending render jobs allowed in the queue simultaneously
+ * (excluding the 1 active rendering job). Chosen as the safe minimum baseline.
  */
 export const DEFAULT_MAX_RENDER_QUEUE_CAPACITY = 16;
 export const MAX_ALLOWED_RENDER_QUEUE_CAPACITY = 100;
@@ -108,6 +108,8 @@ export class RenderQueueManager {
   private concurrentWorkers = 0;
   private peakConcurrentWorkers = 0;
   private snapshotVersion = 0;
+  private snapshotSuppressDepth = 0;
+  private pendingSuppressedSnapshotEmit = false;
 
   constructor(options: RenderQueueManagerOptions) {
     const cap = options.maxQueueCapacity ?? DEFAULT_MAX_RENDER_QUEUE_CAPACITY;
@@ -127,6 +129,17 @@ export class RenderQueueManager {
 
   private static scopeKey(projectId: string, compositionId: string): string {
     return `${projectId}::${compositionId}`;
+  }
+
+  hasLiveJob(jobId: string): boolean {
+    if (
+      this.activeEntry?.snapshot.jobId === jobId &&
+      (this.activeEntry.snapshot.status === "rendering" ||
+        this.activeEntry.snapshot.status === "queued")
+    ) {
+      return true;
+    }
+    return this.pendingQueue.some((e) => e.snapshot.jobId === jobId);
   }
 
   hasPendingOrActiveForScope(projectId: string, compositionId: string): boolean {
@@ -207,8 +220,29 @@ export class RenderQueueManager {
     };
   }
 
+  /**
+   * Coalesces rapid synchronous queue snapshot broadcasts (e.g. multi-slot batch refills)
+   * into a single trailing snapshot once the callback returns.
+   */
+  runWithCoalescedQueueSnapshots<T>(fn: () => T): T {
+    this.snapshotSuppressDepth += 1;
+    try {
+      return fn();
+    } finally {
+      this.snapshotSuppressDepth -= 1;
+      if (this.snapshotSuppressDepth === 0 && this.pendingSuppressedSnapshotEmit) {
+        this.pendingSuppressedSnapshotEmit = false;
+        this.emitQueueSnapshot();
+      }
+    }
+  }
+
   private emitQueueSnapshot(): void {
     this.snapshotVersion += 1;
+    if (this.snapshotSuppressDepth > 0) {
+      this.pendingSuppressedSnapshotEmit = true;
+      return;
+    }
     this.onQueueChanged?.(this.getSnapshot());
   }
 
@@ -299,11 +333,11 @@ export class RenderQueueManager {
       );
     }
 
-    const activeAndPending = (this.activeEntry ? 1 : 0) + this.pendingQueue.length;
-    if (activeAndPending >= this.maxQueueCapacity) {
+    const pendingCount = this.pendingQueue.length;
+    if (pendingCount >= this.maxQueueCapacity) {
       throw new RenderQueueError(
         "RENDER_QUEUE_FULL",
-        `Render queue is full (${activeAndPending}/${this.maxQueueCapacity} pending/active jobs)`
+        `Render queue pending capacity is full (${pendingCount}/${this.maxQueueCapacity} pending jobs; active=${this.activeEntry ? 1 : 0})`
       );
     }
 
@@ -494,14 +528,14 @@ export class RenderQueueManager {
       next.snapshot.status = "rendering";
       next.snapshot.startedAtMs = Date.now();
       this.activeEntry = next;
-      this.activeStage = "starting";
+      this.activeStage = "worker_starting";
       this.activeFramesRendered = null;
       this.activeTotalFrames = null;
       this.logStore?.updateStatus(next.snapshot.jobId, "rendering");
       this.logStore?.appendEvent(next.snapshot.jobId, {
         level: "info",
         event: "job_started",
-        stage: "starting",
+        stage: "worker_starting",
         message: `Execution started for job "${next.snapshot.jobId}"`,
       });
       this.emitQueueSnapshot();
@@ -515,6 +549,9 @@ export class RenderQueueManager {
               this.logStore?.recordPreflight(next.snapshot.jobId, preflight);
             },
             onDiagnostic: (signal) => {
+              if (signal.stage && (signal.event === "stage_transition" || signal.event === "worker_ready")) {
+                this.activeStage = signal.stage;
+              }
               this.logStore?.appendEvent(signal.jobId, signal);
             },
             onProgress: (ev) => {
@@ -564,6 +601,7 @@ export class RenderQueueManager {
             wallMs: res.wallMs,
             framesRendered: res.framesRendered,
             totalFrames: res.totalFrames,
+            assetMetrics: res.assetMetrics ?? null,
           });
 
           const endEvent =

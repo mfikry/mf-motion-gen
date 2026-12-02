@@ -99,7 +99,7 @@ test("classifyHtmlCandidates statically classifies standalone vs partial vs bloc
   });
 });
 
-test("saveProjectArchive enforces cumulative file (<=999) and >50 composition limits across multiple compositions", async () => {
+test("saveProjectArchive enforces cumulative file (<=999) and >100 composition limits across multiple compositions", async () => {
   await withTempDir(async (dir) => {
     const compADir = path.join(dir, "compA");
     const compBDir = path.join(dir, "compB");
@@ -164,17 +164,17 @@ test("saveProjectArchive enforces cumulative file (<=999) and >50 composition li
       computeFileSha256Sync(path.join(opened.compositions[1].contentDir, "assets", "logo.svg"))
     );
 
-    // 51 compositions rejected cleanly
-    const fiftyOneDir = path.join(dir, "single");
-    fs.mkdirSync(fiftyOneDir, { recursive: true });
-    fs.writeFileSync(path.join(fiftyOneDir, "index.html"), makeStandaloneHtml());
-    const preSingle = validateCompositionPreflight(fiftyOneDir, { entryFile: "index.html" });
+    // 101 compositions rejected cleanly
+    const overLimitDir = path.join(dir, "single");
+    fs.mkdirSync(overLimitDir, { recursive: true });
+    fs.writeFileSync(path.join(overLimitDir, "index.html"), makeStandaloneHtml());
+    const preSingle = validateCompositionPreflight(overLimitDir, { entryFile: "index.html" });
     const tooManyItems = Array.from({ length: MAX_COMPOSITIONS_PER_PROJECT + 1 }, (_, idx) => ({
       compositionId: `comp_${idx + 1}`,
       compositionTitle: `C${idx + 1}`,
       importKind: "paste",
       sourceMode: "working_copy",
-      stageDir: fiftyOneDir,
+      stageDir: overLimitDir,
       entryFile: "index.html",
       workingCopyModified: false,
       sourceDigestSha256: null,
@@ -340,7 +340,7 @@ test("RenderQueueManager scope invalidation isolates composition removal from si
   });
 });
 
-test("ProjectWorkspaceManager enforces 50-comp quota, partial batch reporting, and synthetic ZIP candidate prep", async () => {
+test("ProjectWorkspaceManager enforces 100-comp quota, Add-to-Project limit, 100-comp Save/Reopen, renderStatus lifecycle & partial batch reporting", async () => {
   await withTempDir(async (dir) => {
     const mgr = new ProjectWorkspaceManager(path.join(dir, "ws_base"));
 
@@ -361,14 +361,14 @@ test("ProjectWorkspaceManager enforces 50-comp quota, partial batch reporting, a
     assert.equal(detailsByRel.get("partials/widget.html").classification, "partial_review");
     assert.equal(detailsByRel.get("partials/widget.html").defaultSelected, false);
 
-    // Build 50 trivial HTML files to verify composition quota enforcement
-    const fiftyDir = path.join(dir, "fifty");
-    fs.mkdirSync(fiftyDir, { recursive: true });
-    const fiftyPaths = [];
-    for (let i = 0; i < 51; i++) {
-      const fPath = path.join(fiftyDir, `comp_${i}.html`);
-      fs.writeFileSync(fPath, makeStandaloneHtml({ id: `c_${i}` }));
-      fiftyPaths.push(fPath);
+    // Build 101 HTML files to test 10/50/70/100/101 composition quota enforcement
+    const batchDir = path.join(dir, "batch101");
+    fs.mkdirSync(batchDir, { recursive: true });
+    const allPaths = [];
+    for (let i = 0; i < 101; i++) {
+      const fPath = path.join(batchDir, `comp_${String(i + 1).padStart(3, "0")}.html`);
+      fs.writeFileSync(fPath, makeStandaloneHtml({ id: `c_${i + 1}` }));
+      allPaths.push(fPath);
     }
 
     // Minimal fake previewManager stub checking lifecycle isolation without Electron BrowserWindow
@@ -380,7 +380,7 @@ test("ProjectWorkspaceManager enforces 50-comp quota, partial batch reporting, a
         const preflight = validateCompositionPreflight(stageDir, { entryFile: opts.entryFile });
         if (!preflight.ok) return { ok: false, preflight };
         activeMount = {
-          sessionId: "mock-sess",
+          sessionId: `mock-sess-${opts.compositionId}`,
           projectId: opts.projectId,
           compositionId: opts.compositionId,
           origin: "mf-asset://mock-sess",
@@ -404,15 +404,119 @@ test("ProjectWorkspaceManager enforces 50-comp quota, partial batch reporting, a
       },
     };
 
-    const batchRes = await mgr.importBatchHtmlFiles(fiftyPaths, {
+    // 1. Replace with 10, 50, 70, and Add-to-Project approaching 100
+    const res10 = await mgr.importBatchHtmlFiles(allPaths.slice(0, 10), {
+      addToCurrent: false,
+      previewManager: fakePreviewManager,
+      invalidateProjectFn: async () => {},
+    });
+    assert.equal(res10.ok, true);
+    assert.equal(res10.workspace.compositions.length, 10);
+
+    const res70 = await mgr.importBatchHtmlFiles(allPaths.slice(0, 70), {
+      addToCurrent: false,
+      previewManager: fakePreviewManager,
+      invalidateProjectFn: async () => {},
+    });
+    assert.equal(res70.ok, true);
+    assert.equal(res70.workspace.compositions.length, 70);
+
+    // Add 31 more (70 + 30 = 100 succeed, 101st fails cleanly with quota_exceeded)
+    const addNear100 = await mgr.importBatchHtmlFiles(allPaths.slice(70, 101), {
+      addToCurrent: true,
+      previewManager: fakePreviewManager,
+      invalidateProjectFn: async () => {},
+    });
+    assert.equal(addNear100.ok, true);
+    assert.equal(addNear100.workspace.compositions.length, MAX_COMPOSITIONS_PER_PROJECT);
+    assert.equal(addNear100.batchReport.length, 31);
+    assert.equal(addNear100.batchReport.filter((r) => r.ok).length, 30);
+    assert.equal(addNear100.batchReport[30].status, "quota_exceeded");
+    assert.equal(addNear100.batchReport[30].errorCode, "PROJECT_TOO_MANY_COMPOSITIONS");
+
+    // 2. Replace with 101 files at once -> 100 accepted, 101st explicitly rejected
+    const batchRes = await mgr.importBatchHtmlFiles(allPaths, {
       addToCurrent: false,
       previewManager: fakePreviewManager,
       invalidateProjectFn: async () => {},
     });
     assert.equal(batchRes.ok, true);
     assert.equal(batchRes.workspace.compositions.length, MAX_COMPOSITIONS_PER_PROJECT);
-    assert.equal(batchRes.batchReport[50].status, "quota_exceeded");
-    assert.equal(batchRes.batchReport[50].errorCode, "PROJECT_TOO_MANY_COMPOSITIONS");
+    assert.equal(batchRes.batchReport[100].status, "quota_exceeded");
+    assert.equal(batchRes.batchReport[100].errorCode, "PROJECT_TOO_MANY_COMPOSITIONS");
+    assert.ok(batchRes.workspace.compositions.every((c) => c.renderStatus === "ready"));
+
+    // 3. Composition RenderStatus verification lifecycle & output verification rule
+    const comp1 = batchRes.workspace.compositions[0];
+    const comp2 = batchRes.workspace.compositions[1];
+    const projectId = batchRes.workspace.projectId;
+    const dummyOut = path.join(dir, "verified-output.mp4");
+    fs.writeFileSync(dummyOut, "MP4-BYTES", "utf8");
+
+    // Waiting in BatchOrchestrator -> "queued"
+    mgr.syncQueueSnapshot(
+      { version: 1, maxCapacity: 16, activeCount: 0, queuedCount: 0, counts: { queued: 0, rendering: 0, complete: 0, cancelled: 0, failed: 0 }, items: [] },
+      {
+        batchId: "b1", status: "running", totalRequested: 1, enqueuedCount: 0, renderingCount: 0, queuedCount: 0,
+        waitingForCapacityCount: 1, activeOrQueuedInQueueCount: 0, maxQueueCapacity: 16,
+        completedCount: 0, failedCount: 0, cancelledCount: 0, skippedCount: 0, lastTransitionNote: null,
+        startedAtMs: Date.now(), finishedAtMs: null,
+        jobs: [{ jobId: "j1", compositionId: comp1.compositionId, compositionTitle: comp1.title, format: "mp4", status: "waiting_submission", outputPath: dummyOut }],
+        skippedItems: [],
+      }
+    );
+    assert.equal(mgr.getSnapshot().compositions[0].renderStatus, "queued");
+    assert.equal(mgr.getSnapshot().compositions[1].renderStatus, "ready", "Unrelated comp stays Siap");
+
+    // Rendering -> "rendering"
+    const baseItem = {
+      jobId: "j1", sessionId: "s", projectId, compositionId: comp1.compositionId, title: comp1.title,
+      format: "mp4", fps: { num: 30, den: 1 }, outputPath: dummyOut, boundStageDir: batchDir,
+      status: "rendering", enqueuedAtMs: 1, startedAtMs: 2, finishedAtMs: null,
+    };
+    mgr.syncQueueSnapshot({ version: 2, maxCapacity: 16, activeCount: 1, queuedCount: 0, counts: { queued: 0, rendering: 1, complete: 0, cancelled: 0, failed: 0 }, items: [baseItem] });
+    assert.equal(mgr.getSnapshot().compositions[0].renderStatus, "rendering");
+
+    // Finalized verified output -> "rendered"
+    mgr.recordJobOutcomeForComposition(baseItem, { jobId: "j1", status: "complete", outcome: "complete", outputPath: dummyOut, wallMs: 5, framesRendered: 3, totalFrames: 3, warnings: [] });
+    mgr.syncQueueSnapshot({ version: 3, maxCapacity: 16, activeCount: 0, queuedCount: 0, counts: { queued: 0, rendering: 0, complete: 1, cancelled: 0, failed: 0 }, items: [] });
+    assert.equal(mgr.getSnapshot().compositions[0].renderStatus, "rendered");
+
+    // Missing output file must NEVER falsely mark "rendered" (becomes "failed")
+    const missingItem = { ...baseItem, jobId: "j2", compositionId: comp2.compositionId, outputPath: path.join(dir, "missing.mp4") };
+    mgr.recordJobOutcomeForComposition(missingItem, { jobId: "j2", status: "complete", outcome: "complete", outputPath: path.join(dir, "missing.mp4"), wallMs: 5, framesRendered: 3, totalFrames: 3, warnings: [] });
+    mgr.syncQueueSnapshot({ version: 4, maxCapacity: 16, activeCount: 0, queuedCount: 0, counts: { queued: 0, rendering: 0, complete: 1, cancelled: 0, failed: 0 }, items: [] });
+    assert.equal(mgr.getSnapshot().compositions[1].renderStatus, "failed");
+
+    // Re-rendering previously failed comp2 -> queued -> rendering -> rendered without altering comp1 ("rendered")
+    const rerenderItem = { ...baseItem, jobId: "j2-retry", compositionId: comp2.compositionId, status: "queued" };
+    mgr.syncQueueSnapshot({ version: 5, maxCapacity: 16, activeCount: 0, queuedCount: 1, counts: { queued: 1, rendering: 0, complete: 1, cancelled: 0, failed: 0 }, items: [rerenderItem] });
+    assert.equal(mgr.getSnapshot().compositions[1].renderStatus, "queued");
+    assert.equal(mgr.getSnapshot().compositions[0].renderStatus, "rendered");
+    mgr.recordJobOutcomeForComposition(rerenderItem, { jobId: "j2-retry", status: "complete", outcome: "complete", outputPath: dummyOut, wallMs: 5, framesRendered: 3, totalFrames: 3, warnings: [] });
+    mgr.syncQueueSnapshot({ version: 6, maxCapacity: 16, activeCount: 0, queuedCount: 0, counts: { queued: 0, rendering: 0, complete: 2, cancelled: 0, failed: 0 }, items: [] });
+    assert.equal(mgr.getSnapshot().compositions[1].renderStatus, "rendered");
+
+    // 4. Save and Reopen 100-composition .mfproj (schemaVersion stays 1, session status resets to "ready")
+    const proj100Path = path.join(dir, "project_100.mfproj");
+    const saved100 = await mgr.saveWorkspaceToPath({
+      targetMfprojPath: proj100Path,
+      appVersion: "2.0.0-alpha.1",
+      projectTitle: "Batch 100",
+      activeExportSettingsOverride: comp1.exportSettings,
+    });
+    assert.equal(saved100.outcome.manifest.compositions.length, 100);
+    await mgr.closeWorkspace(async () => {}, fakePreviewManager);
+
+    const reopened100 = await mgr.openWorkspaceFromPath({
+      mfprojPath: proj100Path,
+      previewManager: fakePreviewManager,
+      invalidateProjectFn: async () => {},
+    });
+    assert.equal(reopened100.ok, true);
+    assert.equal(reopened100.workspace.schemaVersion, 1);
+    assert.equal(reopened100.workspace.compositions.length, 100);
+    assert.ok(reopened100.workspace.compositions.every((c) => c.renderStatus === "ready"));
 
     // Clean up staged pending scan dir & workspace
     await mgr.closeWorkspace(async () => {}, fakePreviewManager);

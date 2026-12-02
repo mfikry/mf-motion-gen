@@ -3,14 +3,23 @@ import {
   type MainToWorkerMessage,
   type WorkerToMainMessage,
 } from "../shared/renderContracts.js";
-import { HyperFramesProducerAdapter } from "./adapters/hyperFramesProducerAdapter.js";
+import type { HyperFramesProducerAdapter as HyperFramesProducerAdapterType } from "./adapters/hyperFramesProducerAdapter.js";
 
 interface ActiveJobEntry {
   controller: AbortController;
   cancelled: boolean;
+  lastStage: string | null;
 }
 
-const adapter = new HyperFramesProducerAdapter();
+let adapterPromise: Promise<HyperFramesProducerAdapterType> | null = null;
+function getAdapter(): Promise<HyperFramesProducerAdapterType> {
+  if (!adapterPromise) {
+    adapterPromise = import("./adapters/hyperFramesProducerAdapter.js").then(
+      (mod) => new mod.HyperFramesProducerAdapter()
+    );
+  }
+  return adapterPromise;
+}
 const activeJobs = new Map<string, ActiveJobEntry>();
 
 let channelPort: Electron.MessagePortMain | null = null;
@@ -35,11 +44,15 @@ async function handleHostMessage(msg: MainToWorkerMessage): Promise<void> {
   if (!msg || typeof msg !== "object") return;
 
   if (msg.type === "ping") {
+    const now = Date.now();
+    const activeEntry = activeJobs.values().next().value as ActiveJobEntry | undefined;
     sendToHost({
       type: "pong",
       seq: msg.seq,
       pid: process.pid,
-      receivedAtMs: Date.now(),
+      receivedAtMs: now,
+      stage: activeEntry?.lastStage ?? null,
+      eventLoopLagMs: Math.max(0, now - msg.sentAtMs),
     });
     return;
   }
@@ -75,13 +88,27 @@ async function handleHostMessage(msg: MainToWorkerMessage): Promise<void> {
     }
 
     const controller = new AbortController();
-    activeJobs.set(request.jobId, { controller, cancelled: false });
+    const jobEntry: ActiveJobEntry = { controller, cancelled: false, lastStage: "producer_init" };
+    activeJobs.set(request.jobId, jobEntry);
 
     try {
+      const adapter = await getAdapter();
       const result = await adapter.render(request, controller.signal, {
         assertWorkerJobActive,
         onProgress: (event) => {
+          jobEntry.lastStage = event.stageCode || event.currentStage || jobEntry.lastStage;
           sendToHost({ type: "progress", event });
+        },
+        onDiagnosticLog: (level, line, stageHint) => {
+          if (stageHint) jobEntry.lastStage = stageHint;
+          sendToHost({
+            type: "workerDiagnosticLog",
+            jobId: request.jobId,
+            level,
+            line,
+            stageHint: stageHint ?? jobEntry.lastStage,
+            timestampMs: Date.now(),
+          });
         },
         onChildProcessTracked: (childPid, command) => {
           sendToHost({

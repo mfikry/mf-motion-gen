@@ -41,7 +41,7 @@ function makeValidHtml(extra = "") {
 </html>`;
 }
 
-test("migrateProjectManifest supports 1..50 schema v1 compositions and rejects >50, duplicates, & unsafe versions/paths", () => {
+test("migrateProjectManifest supports 1..100 schema v1 compositions (incl. <=50 legacy) and rejects >100, duplicates, & unsafe versions/paths", () => {
   const valid = migrateProjectManifest({
     schemaVersion: 1,
     appVersion: "2.0.0-alpha.1",
@@ -121,8 +121,34 @@ test("migrateProjectManifest supports 1..50 schema v1 compositions and rejects >
     (err) => err instanceof ProjectArchiveError && err.code === "PROJECT_INVALID_MANIFEST"
   );
 
-  // >50 compositions must fail with PROJECT_TOO_MANY_COMPOSITIONS
-  const fiftyOne = Array.from({ length: 51 }, (_, idx) => ({
+  // Legacy <=50 and expanded 51..100 compositions must succeed cleanly under schemaVersion 1
+  const fiftyLegacy = Array.from({ length: 50 }, (_, idx) => ({
+    ...compStub,
+    compositionId: `comp-${idx + 1}`,
+    contentRoot: `content/comp-${idx + 1}`,
+  }));
+  const migrated50 = migrateProjectManifest({
+    ...multi,
+    activeCompositionId: "comp-1",
+    compositions: fiftyLegacy,
+  });
+  assert.equal(migrated50.compositions.length, 50);
+
+  const hundredExact = Array.from({ length: 100 }, (_, idx) => ({
+    ...compStub,
+    compositionId: `comp-${idx + 1}`,
+    contentRoot: `content/comp-${idx + 1}`,
+  }));
+  const migrated100 = migrateProjectManifest({
+    ...multi,
+    activeCompositionId: "comp-100",
+    compositions: hundredExact,
+  });
+  assert.equal(migrated100.compositions.length, 100);
+  assert.equal(migrated100.schemaVersion, 1);
+
+  // >100 compositions must fail with PROJECT_TOO_MANY_COMPOSITIONS
+  const oneHundredOne = Array.from({ length: 101 }, (_, idx) => ({
     ...compStub,
     compositionId: `comp-${idx + 1}`,
     contentRoot: `content/comp-${idx + 1}`,
@@ -132,7 +158,7 @@ test("migrateProjectManifest supports 1..50 schema v1 compositions and rejects >
       migrateProjectManifest({
         ...multi,
         activeCompositionId: "comp-1",
-        compositions: fiftyOne,
+        compositions: oneHundredOne,
       }),
     (err) => err instanceof ProjectArchiveError && err.code === "PROJECT_TOO_MANY_COMPOSITIONS"
   );

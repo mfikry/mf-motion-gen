@@ -1,4 +1,8 @@
 import type {
+  CompositionDependencyStatus,
+  DependencyConsentRequest,
+} from "./dependencyContracts.js";
+import type {
   BatchImportItemResult,
   HtmlCandidateEntry,
   ProjectExportSettings,
@@ -6,9 +10,11 @@ import type {
   ProjectWorkspaceSnapshot,
 } from "./projectContracts.js";
 import type {
+  BatchRenderStateSnapshot,
   FpsFraction,
   PINNED_RUNTIME,
   PreflightResult,
+  QueueCapacityDecisionSnapshot,
   RenderFormat,
   RenderQuality,
   RenderQueueItemSnapshot,
@@ -35,6 +41,7 @@ export const IPC_CHANNELS = {
   previewSeek: "studio:previewSeek",
   previewSetBounds: "studio:previewSetBounds",
   previewSetViewport: "studio:previewSetViewport",
+  previewSetOverlayVisibility: "studio:previewSetOverlayVisibility",
   previewGetTimelineInfo: "studio:previewGetTimelineInfo",
   chooseExportPath: "studio:chooseExportPath",
   startSessionRender: "studio:startSessionRender",
@@ -58,7 +65,18 @@ export const IPC_CHANNELS = {
   removeComposition: "studio:removeComposition",
   updateCompositionExportSettings: "studio:updateCompositionExportSettings",
   enqueueBatchRender: "studio:enqueueBatchRender",
+  cancelBatchRender: "studio:cancelBatchRender",
+  getBatchRenderState: "studio:getBatchRenderState",
   getWorkspaceSnapshot: "studio:getWorkspaceSnapshot",
+  getDependencyStatus: "studio:deps:getStatus",
+  previewDependencyResolution: "studio:deps:previewResolve",
+  applyDependencyResolution: "studio:deps:applyResolve",
+  attachUserPackageDialog: "studio:deps:attachUserPackageDialog",
+  previewUserPackageAttachment: "studio:deps:previewAttachUserPackage",
+  applyUserPackageAttachment: "studio:deps:applyAttachUserPackage",
+  runParityVerification: "studio:deps:runParityVerification",
+  markParityVerified: "studio:deps:markParityVerified",
+  cancelDependencyDiff: "studio:deps:cancelDiff",
   eventPreviewStatus: "studio:eventPreviewStatus",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
@@ -68,7 +86,25 @@ export const IPC_CHANNELS = {
   eventRenderLogUpdated: "studio:eventRenderLogUpdated",
   eventWorkspaceUpdated: "studio:eventWorkspaceUpdated",
   eventBatchImportProgress: "studio:eventBatchImportProgress",
+  eventBatchRenderUpdated: "studio:eventBatchRenderUpdated",
+  eventParityProgress: "studio:eventParityProgress",
 } as const;
+
+export type ParityVerificationStage =
+  | "preparing"
+  | "rendering_export"
+  | "capturing_preview"
+  | "comparing_frames"
+  | "verified"
+  | "failed";
+
+export interface ParityVerificationProgressEvent {
+  compositionId: string;
+  stage: ParityVerificationStage;
+  message: string;
+  sampleLabel?: "first" | "middle" | "last";
+  timestampMs: number;
+}
 
 export interface PreviewBounds {
   x: number;
@@ -90,6 +126,48 @@ export interface PreviewViewportState {
   bounds: PreviewBounds;
 }
 
+export interface PreviewOverlayVisibilityResult {
+  suspended: boolean;
+  snapshotDataUrl: string | null;
+  bounds: PreviewBounds | null;
+  panelRect: PreviewBounds;
+}
+
+export function computePreviewViewportGeometry(input: {
+  panelRect: PreviewBounds;
+  mode: ViewportScaleMode;
+  compWidth: number | null;
+  compHeight: number | null;
+}): PreviewViewportState {
+  const safePanelW = Math.max(100, Math.round(input.panelRect.width));
+  const safePanelH = Math.max(100, Math.round(input.panelRect.height));
+  const compW = Math.max(1, input.compWidth ?? safePanelW);
+  const compH = Math.max(1, input.compHeight ?? safePanelH);
+
+  let rawScale: number;
+  if (input.mode === "50") rawScale = 0.5;
+  else if (input.mode === "100") rawScale = 1.0;
+  else if (input.mode === "200") rawScale = 2.0;
+  else {
+    rawScale = Math.min(safePanelW / compW, safePanelH / compH);
+  }
+
+  const clampedRaw = Math.max(0.02, Math.min(3.0, rawScale));
+  const scaleFactor = Number(clampedRaw.toFixed(4));
+  const desiredW = Math.max(1, Math.floor(compW * clampedRaw + 1e-6));
+  const desiredH = Math.max(1, Math.floor(compH * clampedRaw + 1e-6));
+
+  const boundedW = Math.max(1, Math.min(safePanelW, desiredW));
+  const boundedH = Math.max(1, Math.min(safePanelH, desiredH));
+  const x = Math.max(0, Math.round(input.panelRect.x)) + Math.floor((safePanelW - boundedW) / 2);
+  const y = Math.max(0, Math.round(input.panelRect.y)) + Math.floor((safePanelH - boundedH) / 2);
+
+  return {
+    scaleFactor,
+    bounds: { x, y, width: boundedW, height: boundedH },
+  };
+}
+
 export type CompositionSourceMode = "original_file" | "working_copy";
 
 export type AssetValidationState =
@@ -98,7 +176,8 @@ export type AssetValidationState =
   | "missing"
   | "blocked"
   | "unsupported"
-  | "unused";
+  | "unused"
+  | "ignored";
 
 export interface AssetTreeNode {
   name: string;
@@ -217,6 +296,7 @@ export interface ImportProjectPromptResult {
   project?: ProjectSessionSummary;
   batchReport?: BatchImportItemResult[];
   restoredExportSettings?: ProjectExportSettings;
+  dependencyStatus?: CompositionDependencyStatus;
   error?: string;
 }
 
@@ -227,6 +307,7 @@ export interface RuntimeInfoSnapshot {
   supportedFormats: readonly RenderFormat[];
   crfSupportedFormats: readonly RenderFormat[];
   proresValidatedProfile: "4444";
+  queueCapacityPolicy?: QueueCapacityDecisionSnapshot;
 }
 
 export interface PreviewSessionInfo {
@@ -275,13 +356,17 @@ export interface SecurityViolationEvent {
 
 export interface ChooseExportPathPayload {
   sessionId: string;
-  format: RenderFormat;
+  format?: RenderFormat;
 }
 
 export interface ChooseExportPathResult {
   canceled: boolean;
+  ok?: boolean;
   exportTicketId?: string;
+  outputDir?: string;
   displayFileName?: string;
+  errorCode?: string;
+  error?: string;
 }
 
 export interface SessionRenderRequestPayload {
@@ -348,6 +433,8 @@ export interface BatchQueueEnqueueResult {
     title: string;
     reason: string;
   }>;
+  batchId?: string;
+  batchState?: BatchRenderStateSnapshot | null;
 }
 
 export interface SwitchCompositionResult {
@@ -375,4 +462,33 @@ export interface ConfirmReplaceSessionPayload {
 
 export interface ConfirmReplaceSessionResult {
   action: "proceed" | "save_and_proceed" | "cancel";
+}
+
+export interface PreviewDependencyResolveResult {
+  ok: boolean;
+  consentRequired?: boolean;
+  consentRequest?: DependencyConsentRequest;
+  preview?: DiagnosticCodeDiffPreview;
+  dependencyStatus?: CompositionDependencyStatus;
+  error?: string;
+}
+
+export interface ApplyDependencyResolveResult {
+  ok: boolean;
+  promotedToWorkingCopy?: boolean;
+  modifiedFile?: string;
+  preflightOk?: boolean;
+  session?: PreviewSessionInfo;
+  preflight?: PreflightResult;
+  workspace?: ProjectWorkspaceSnapshot;
+  dependencyStatus?: CompositionDependencyStatus;
+  error?: string;
+}
+
+export interface AttachUserPackagePromptResult {
+  canceled: boolean;
+  ok?: boolean;
+  preview?: DiagnosticCodeDiffPreview;
+  dependencyStatus?: CompositionDependencyStatus;
+  error?: string;
 }

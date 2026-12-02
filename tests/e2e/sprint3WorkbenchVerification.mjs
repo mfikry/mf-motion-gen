@@ -163,10 +163,10 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
       sessionId: window.__mfWorkbenchUi.getState().sessionId
     })`);
     assert.equal(insp.source, "Working Copy");
-    assert.equal(insp.dims, "Unknown");
-    assert.equal(insp.fps, "Unknown");
-    assert.equal(insp.duration, "Unknown");
-    assert.equal(insp.frames, "Unknown");
+    assert.equal(insp.dims, "Tidak Diketahui");
+    assert.equal(insp.fps, "Tidak Diketahui");
+    assert.equal(insp.duration, "Tidak Diketahui");
+    assert.equal(insp.frames, "Tidak Diketahui");
     assert.equal(insp.snapDisabled, true);
     assert.equal(insp.renderDisabled, true, "Export must be blocked before user picks FPS");
     assert.equal(insp.exportFpsValue, "");
@@ -206,7 +206,7 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
       inspFps: document.getElementById("inspFps").textContent,
       renderDisabled: document.getElementById("btnRender").disabled
     })`);
-    assert.equal(beforePick.inspFps, "Unknown");
+    assert.equal(beforePick.inspFps, "Tidak Diketahui");
     assert.equal(beforePick.renderDisabled, true);
 
     async function renderAndProbeWithExportFps(fpsOptionVal) {
@@ -331,7 +331,7 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
     assert.equal(insp.fps, "30000/1001 (29.970 fps)");
     assert.equal(insp.frames, "60");
     assert.equal(insp.exportFpsValue, "source");
-    assert.ok(insp.exportFpsLabel.includes("Source FPS (30000/1001"));
+    assert.ok(insp.exportFpsLabel.includes("Sesuai Source (30000/1001"));
     assert.equal(insp.snapDisabled, true);
     assert.equal(insp.state.totalFrames, 60);
 
@@ -404,7 +404,7 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
     })()`);
     await sleep(100);
     const valErr = await studioWin.webContents.executeJavaScript(`document.getElementById("lblExportValidation").textContent`);
-    assert.ok(valErr.includes("0 and 51"));
+    assert.ok(valErr.includes("0 sampai 51"));
 
     // Valid Draft MP4 (CRF 22) export through full Workbench UI
     await studioWin.webContents.executeJavaScript(`(() => {

@@ -1,0 +1,7 @@
+{
+  "headline": "UAT 08 · Local fetch(\"./data.json\") Offline Verified",
+  "subtitle": "Loaded from active composition origin via safe local fetch CSP without internet access",
+  "badge": "JSON OK",
+  "accentColor": "#f472b6",
+  "travelPx": 880
+}

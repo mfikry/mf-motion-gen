@@ -1,0 +1,12 @@
+{
+  "name": "spike-engine-0-9-84",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hyperframes/core": "0.9.84",
+    "@hyperframes/engine": "0.9.84",
+    "@hyperframes/producer": "0.9.84",
+    "hyperframes": "0.9.84"
+  }
+}

@@ -140,21 +140,27 @@ describe("Workstream A — Sequential RenderQueueManager & Session Binding", () 
     };
 
     const queue = new RenderQueueManager({ runner, maxQueueCapacity: 2 });
+    // b-1 starts rendering synchronously (1 active, 0 pending)
     const a = queue.enqueue({ sessionId: "s-cap", title: "A", request: makeRequest("b-1", stageDir) });
+    // b-2 & b-3 occupy both pending slots (1 active, 2/2 pending)
     const b = queue.enqueue({ sessionId: "s-cap", title: "B", request: makeRequest("b-2", stageDir) });
+    const c = queue.enqueue({ sessionId: "s-cap", title: "C", request: makeRequest("b-3", stageDir) });
+
+    assert.equal(queue.getSnapshot().activeCount, 1);
+    assert.equal(queue.getSnapshot().queuedCount, 2);
 
     assert.throws(
-      () => queue.enqueue({ sessionId: "s-cap", title: "C", request: makeRequest("b-3", stageDir) }),
+      () => queue.enqueue({ sessionId: "s-cap", title: "D", request: makeRequest("b-4", stageDir) }),
       (err) => err instanceof RenderQueueError && err.code === "RENDER_QUEUE_FULL"
     );
 
     releaseFirst();
-    await Promise.all([a.completion, b.completion]);
+    await Promise.all([a.completion, b.completion, c.completion]);
 
     // Capacity frees cleanly after completion
-    const d = queue.enqueue({ sessionId: "s-cap", title: "D", request: makeRequest("b-4", stageDir) });
-    const dRes = await d.completion;
-    assert.equal(dRes.status, "complete");
+    const e = queue.enqueue({ sessionId: "s-cap", title: "E", request: makeRequest("b-5", stageDir) });
+    const eRes = await e.completion;
+    assert.equal(eRes.status, "complete");
   });
 
   it("3. supports selective cancellation (queued without stopping active, active cancel with tree cleanup + queue advance, and auto-advance after failure)", async () => {
@@ -323,5 +329,90 @@ describe("Workstream A — Sequential RenderQueueManager & Session Binding", () 
     const rb = await jobB.completion;
     assert.equal(rb.status, "cancelled");
     purgeSessionDirectorySync(dirB);
+  });
+
+  it("5. supports dynamic pending capacities 16/24/32/48 (excluding active) with sequential concurrency=1 and coalesced snapshots", async () => {
+    const stageDir = makeStageDir("session-dyncap");
+    for (const cap of [16, 24, 32, 48]) {
+      let releaseFirst;
+      const holdFirst = new Promise((resolve) => {
+        releaseFirst = resolve;
+      });
+      const runner = {
+        async render(req) {
+          if (req.jobId.endsWith("-1")) {
+            await holdFirst;
+          }
+          return {
+            preflight: { ok: true, blockers: [], warnings: [] },
+            execution: {
+              result: {
+                jobId: req.jobId,
+                status: "complete",
+                outcome: "completed",
+                outputPath: req.outputPath,
+                wallMs: 5,
+                framesRendered: 5,
+                totalFrames: 5,
+                warnings: [],
+              },
+              workerPid: 2001,
+              trackedChildPids: [],
+              cleanupActions: [],
+              survivingOrphans: 0,
+            },
+          };
+        },
+        cancel() {
+          return false;
+        },
+      };
+
+      let queueChangedCount = 0;
+      const queue = new RenderQueueManager({
+        runner,
+        maxQueueCapacity: cap,
+        onQueueChanged: () => {
+          queueChangedCount += 1;
+        },
+      });
+
+      const items = [];
+      queue.runWithCoalescedQueueSnapshots(() => {
+        for (let i = 1; i <= cap + 1; i += 1) {
+          items.push(
+            queue.enqueue({
+              sessionId: `sess-tier-${cap}`,
+              title: `T${cap}-${i}`,
+              request: makeRequest(`t${cap}-${i}`, stageDir),
+            })
+          );
+        }
+      });
+
+      // Coalesced fill must emit exactly 1 trailing snapshot across cap+1 enqueues
+      assert.equal(queueChangedCount, 1);
+      const snap = queue.getSnapshot();
+      assert.equal(snap.maxCapacity, cap);
+      assert.equal(snap.activeCount, 1);
+      assert.equal(snap.queuedCount, cap);
+
+      // Next pending job beyond cap must fail with RENDER_QUEUE_FULL
+      assert.throws(
+        () =>
+          queue.enqueue({
+            sessionId: `sess-tier-${cap}`,
+            title: "Overflow",
+            request: makeRequest(`t${cap}-overflow`, stageDir),
+          }),
+        (err) => err instanceof RenderQueueError && err.code === "RENDER_QUEUE_FULL"
+      );
+
+      releaseFirst();
+      const results = await Promise.all(items.map((x) => x.completion));
+      assert.ok(results.every((r) => r.status === "complete"));
+      assert.equal(queue.getMaxObservedConcurrency(), 1);
+      await queue.shutdown();
+    }
   });
 });

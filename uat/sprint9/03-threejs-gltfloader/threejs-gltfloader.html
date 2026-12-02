@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>UAT 03 — Three.js 0.187.0 + GLTFLoader (.glb)</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      background: #09111f;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    #root {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+    }
+    #hud {
+      position: absolute;
+      left: 32px;
+      top: 24px;
+      z-index: 2;
+      color: #64748b;
+      font-size: 14px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="1280" data-height="720" data-fps="30">
+    <div id="hud">UAT 03 · Three.js + GLB</div>
+  </div>
+  <script type="module">
+    import * as THREE from "three";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+    const root = document.getElementById("root");
+    const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+    renderer.setSize(1280, 720, false);
+    root.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x09111f);
+    scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+
+    const camera = new THREE.OrthographicCamera(-3.2, 3.2, 1.8, -1.8, 0.1, 20);
+    camera.position.z = 5;
+
+    const loader = new GLTFLoader();
+    const gltfReady = fetch("./models/triangle.glb")
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to fetch local ./models/triangle.glb: HTTP " + res.status);
+        return res.arrayBuffer();
+      })
+      .then((buffer) => new Promise((resolve, reject) => loader.parse(buffer, "", resolve, reject)))
+      .then((gltf) => {
+        scene.add(gltf.scene);
+        renderer.render(scene, camera);
+        return gltf.scene;
+      });
+
+    window.__hf = window.__hf || {};
+    window.__hf.buildReady = window.__hf.buildReady || {};
+    window.__hf.buildReady.gltf = gltfReady;
+
+    window.renderFrame = async function (tSec) {
+      const model = await gltfReady;
+      const p = Math.max(0, Math.min(1, Number(tSec || 0) / 2));
+      model.position.x = -1.8 + p * 3.6;
+      model.rotation.z = p * Math.PI * 2;
+      renderer.render(scene, camera);
+    };
+
+    window.__timelines = {
+      main: {
+        duration: function () { return 2; },
+        seek: function (tSec) { return window.renderFrame(tSec); }
+      }
+    };
+  </script>
+</body>
+</html>

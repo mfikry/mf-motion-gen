@@ -19,6 +19,7 @@ const CHANNELS = {
   previewSeek: "studio:previewSeek",
   previewSetBounds: "studio:previewSetBounds",
   previewSetViewport: "studio:previewSetViewport",
+  previewSetOverlayVisibility: "studio:previewSetOverlayVisibility",
   previewGetTimelineInfo: "studio:previewGetTimelineInfo",
   chooseExportPath: "studio:chooseExportPath",
   startSessionRender: "studio:startSessionRender",
@@ -42,7 +43,18 @@ const CHANNELS = {
   removeComposition: "studio:removeComposition",
   updateCompositionExportSettings: "studio:updateCompositionExportSettings",
   enqueueBatchRender: "studio:enqueueBatchRender",
+  cancelBatchRender: "studio:cancelBatchRender",
+  getBatchRenderState: "studio:getBatchRenderState",
   getWorkspaceSnapshot: "studio:getWorkspaceSnapshot",
+  getDependencyStatus: "studio:deps:getStatus",
+  previewDependencyResolution: "studio:deps:previewResolve",
+  applyDependencyResolution: "studio:deps:applyResolve",
+  attachUserPackageDialog: "studio:deps:attachUserPackageDialog",
+  previewUserPackageAttachment: "studio:deps:previewAttachUserPackage",
+  applyUserPackageAttachment: "studio:deps:applyAttachUserPackage",
+  runParityVerification: "studio:deps:runParityVerification",
+  markParityVerified: "studio:deps:markParityVerified",
+  cancelDependencyDiff: "studio:deps:cancelDiff",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
   eventRenderComplete: "studio:eventRenderComplete",
@@ -51,6 +63,8 @@ const CHANNELS = {
   eventRenderLogUpdated: "studio:eventRenderLogUpdated",
   eventWorkspaceUpdated: "studio:eventWorkspaceUpdated",
   eventBatchImportProgress: "studio:eventBatchImportProgress",
+  eventBatchRenderUpdated: "studio:eventBatchRenderUpdated",
+  eventParityProgress: "studio:eventParityProgress",
 };
 
 function subscribe(channel: string, listener: (payload: unknown) => void): () => void {
@@ -93,11 +107,13 @@ contextBridge.exposeInMainWorld("mfStudio", {
     mode: "fit" | "50" | "100" | "200";
     panelRect: { x: number; y: number; width: number; height: number };
   }) => ipcRenderer.invoke(CHANNELS.previewSetViewport, payload),
+  setPreviewOverlayVisibility: (payload: { suspended: boolean; captureOnly?: boolean }) =>
+    ipcRenderer.invoke(CHANNELS.previewSetOverlayVisibility, payload),
   seekPreview: (sessionId: string, timeSec: number) =>
     ipcRenderer.invoke(CHANNELS.previewSeek, { sessionId, timeSec }),
   getTimelineInfo: (sessionId: string) =>
     ipcRenderer.invoke(CHANNELS.previewGetTimelineInfo, { sessionId }),
-  chooseExportPath: (payload: { sessionId: string; format: "mp4" | "mov" }) =>
+  chooseExportPath: (payload: { sessionId: string; format?: "mp4" | "mov" }) =>
     ipcRenderer.invoke(CHANNELS.chooseExportPath, payload),
   startSessionRender: (payload: {
     sessionId: string;
@@ -184,12 +200,36 @@ contextBridge.exposeInMainWorld("mfStudio", {
   ) => ipcRenderer.invoke(CHANNELS.updateCompositionExportSettings, { compositionId, exportSettings }),
   enqueueBatchRender: (mode: "selected" | "all_valid", compositionIds?: string[]) =>
     ipcRenderer.invoke(CHANNELS.enqueueBatchRender, { mode, compositionIds }),
+  cancelBatchRender: (batchId?: string) =>
+    ipcRenderer.invoke(CHANNELS.cancelBatchRender, { batchId }),
+  getBatchRenderState: () =>
+    ipcRenderer.invoke(CHANNELS.getBatchRenderState),
   getWorkspaceSnapshot: () =>
     ipcRenderer.invoke(CHANNELS.getWorkspaceSnapshot),
+  getDependencyStatus: (compositionId?: string) =>
+    ipcRenderer.invoke(CHANNELS.getDependencyStatus, { compositionId }),
+  previewDependencyResolution: (compositionId: string, findingId: string, userApproved = false) =>
+    ipcRenderer.invoke(CHANNELS.previewDependencyResolution, { compositionId, findingId, userApproved }),
+  applyDependencyResolution: (proposalId: string) =>
+    ipcRenderer.invoke(CHANNELS.applyDependencyResolution, { proposalId }),
+  attachUserPackageDialog: (compositionId: string, targetPackageName?: string) =>
+    ipcRenderer.invoke(CHANNELS.attachUserPackageDialog, { compositionId, targetPackageName }),
+  applyUserPackageAttachment: (proposalId: string) =>
+    ipcRenderer.invoke(CHANNELS.applyUserPackageAttachment, { proposalId }),
+  runWebGlParityVerification: (compositionId: string) =>
+    ipcRenderer.invoke(CHANNELS.runParityVerification, { compositionId }),
+  markParityVerified: (compositionId: string, verified = true) =>
+    ipcRenderer.invoke(CHANNELS.markParityVerified, { compositionId, verified }),
+  cancelDependencyDiff: (proposalId?: string) =>
+    ipcRenderer.invoke(CHANNELS.cancelDependencyDiff, { proposalId }),
   onWorkspaceUpdated: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventWorkspaceUpdated, cb),
   onBatchImportProgress: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventBatchImportProgress, cb),
+  onBatchRenderUpdated: (cb: (ev: unknown) => void) =>
+    subscribe(CHANNELS.eventBatchRenderUpdated, cb),
+  onParityProgress: (cb: (ev: unknown) => void) =>
+    subscribe(CHANNELS.eventParityProgress, cb),
   onSecurityViolation: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventSecurityViolation, cb),
   onRenderProgress: (cb: (ev: unknown) => void) =>

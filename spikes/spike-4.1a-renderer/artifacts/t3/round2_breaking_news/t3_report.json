@@ -1,0 +1,835 @@
+{
+  "benchId": "round2_breaking_news",
+  "electronVersion": "45.4.1",
+  "chromeVersion": "156.0.8078.100",
+  "nodeVersion": "24.22.3",
+  "preflight": {
+    "ok": true,
+    "hasWindowHf": false,
+    "duration": 10
+  },
+  "t3a": {
+    "initialStartupPaintsCount": 1,
+    "orphanPaintEventsOutsideWindowCount": 18,
+    "orphanPaintEventsOutsideWindow": [
+      {
+        "arrivalMs": 1795585072499,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "c21fa48a39f2a7dd63cf7f104b8a0ab628a6e8b8105131ca4175632e9a97dca5",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585072925,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "394caff3b7457ae2cff4751496eb4750775c9c98c0c8982559161f269faacaa6",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585073744,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "394caff3b7457ae2cff4751496eb4750775c9c98c0c8982559161f269faacaa6",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585074174,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "a997edb43b94140e402a265fc0d8c0f7834cb0f0e4c7a3c3fb490faa8a7be8d4",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585075046,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "a997edb43b94140e402a265fc0d8c0f7834cb0f0e4c7a3c3fb490faa8a7be8d4",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585075443,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "97c1f5aea935b2be052172d37196ba314678fed51c1bf5b885d26a6a9fb84d0f",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585076205,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "97c1f5aea935b2be052172d37196ba314678fed51c1bf5b885d26a6a9fb84d0f",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585076604,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "ccee705a86bc732323f6c28da7f3605583bf38809e4134a71f98364ed1948228",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585077548,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "ccee705a86bc732323f6c28da7f3605583bf38809e4134a71f98364ed1948228",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585077986,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "5a928af503ec557bd30ddbc8c15d1632d770b52c0a0aa4947a84ffaa1aab1d2b",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585078876,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "5a928af503ec557bd30ddbc8c15d1632d770b52c0a0aa4947a84ffaa1aab1d2b",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585079316,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "7c9ce904995d09ea3c14583d2e38daa601311902a018552d85ec6463f766abdf",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585080145,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "7c9ce904995d09ea3c14583d2e38daa601311902a018552d85ec6463f766abdf",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585080574,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "394caff3b7457ae2cff4751496eb4750775c9c98c0c8982559161f269faacaa6",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585081464,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "394caff3b7457ae2cff4751496eb4750775c9c98c0c8982559161f269faacaa6",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585081875,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "de16215aa1a1e70f66abef28ccdc97f2b0c68197650395e75a44ed47dab3e122",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585082665,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "de16215aa1a1e70f66abef28ccdc97f2b0c68197650395e75a44ed47dab3e122",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      },
+      {
+        "arrivalMs": 1795585083059,
+        "dirty": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "width": 1920,
+        "height": 1080,
+        "pngSha256": "0aa92c0d376e3f19ead32e70a389eab9ba5f4b08b89fe4f755559473d98f67e0",
+        "reason": "arrived_after_window_closed_belonging_to_prior_or_orphan",
+        "lastClosedSeekId": "t3a_8_rand_F270"
+      }
+    ],
+    "frameDropCount": 0,
+    "staleOrMultiPaintInWindowCount": 8,
+    "duplicateAcrossDistinctTimestampCount": 0,
+    "unmatchedOrphanCount": 0,
+    "matchedExpectedCount": 9,
+    "samples": [
+      {
+        "label": "fwd_F0",
+        "frameIndex": 0,
+        "t": 0,
+        "paintCountInWindow": 1,
+        "earlierInWindowPaintsCount": 0,
+        "identicalToPrevDistinctTimestamp": false,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "3f74f5460f7eb22ba0007c86420334594fde4b76593fc54a0755d2fa6868af35",
+        "status": "MATCHED_EXPECTED_REFERENCE",
+        "refMatch": {
+          "refPath": "artifacts\\t2\\c1_near_version_156_0_8078_80\\fwd_F0.png",
+          "rgbaCmp": {
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 505024,
+            "totalPixels": 2073600,
+            "exactPct": 24.3549,
+            "withinLe5Pct": 98.9985,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 44,
+            "meanRgbDiff": 0.7138,
+            "psnrRgb": 45.4526
+          },
+          "ffmpeg": {
+            "psnr": 45.452624,
+            "ssim": 0.986946,
+            "psnrExit": 0,
+            "ssimExit": 0
+          }
+        }
+      },
+      {
+        "label": "fwd_F30",
+        "frameIndex": 30,
+        "t": 1,
+        "paintCountInWindow": 2,
+        "earlierInWindowPaintsCount": 1,
+        "identicalToPrevDistinctTimestamp": false,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "75ade1fbabfb0a14b311fce585a8fa085895815430076fd4c3a4a7f311b6d3b9",
+        "status": "MATCHED_EXPECTED_REFERENCE",
+        "refMatch": {
+          "refPath": "artifacts\\t2\\c1_near_version_156_0_8078_80\\fwd_F30.png",
+          "rgbaCmp": {
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 423504,
+            "totalPixels": 2073600,
+            "exactPct": 20.4236,
+            "withinLe5Pct": 99.2027,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 45,
+            "meanRgbDiff": 0.7514,
+            "psnrRgb": 45.8267
+          },
+          "ffmpeg": {
+            "psnr": 45.82672,
+            "ssim": 0.988876,
+            "psnrExit": 0,
+            "ssimExit": 0
+          }
+        }
+      },
+      {
+        "label": "fwd_F150",
+        "frameIndex": 150,
+        "t": 5,
+        "paintCountInWindow": 2,
+        "earlierInWindowPaintsCount": 1,
+        "identicalToPrevDistinctTimestamp": false,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "2cc5a1af1ae80bf3f7ec230a2657c665a375199abd3f770fd03c01a6d3936c07",
+        "status": "MATCHED_EXPECTED_REFERENCE",
+        "refMatch": {
+          "refPath": "artifacts\\t2\\c1_near_version_156_0_8078_80\\fwd_F150.png",
+          "rgbaCmp": {
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 476435,
+            "totalPixels": 2073600,
+            "exactPct": 22.9762,
+            "withinLe5Pct": 98.8999,
+            "gt50Pixels": 1383,
+            "maxChannelDiff": 244,
+            "meanRgbDiff": 0.8333,
+            "psnrRgb": 39.0338
+          },
+          "ffmpeg": {
+            "psnr": 39.033846,
+            "ssim": 0.987922,
+            "psnrExit": 0,
+            "ssimExit": 0
+          }
+        }
+      },
+      {
+        "label": "fwd_F270",
+        "frameIndex": 270,
+        "t": 9,
+        "paintCountInWindow": 2,
+        "earlierInWindowPaintsCount": 1,
+        "identicalToPrevDistinctTimestamp": false,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "36efca242ed85aa9894feb3a06206c3caa4f28144dbb3b968a12a094f7f292f0",
+        "status": "MATCHED_EXPECTED_REFERENCE",
+        "refMatch": {
+          "refPath": "artifacts\\t2\\c1_near_version_156_0_8078_80\\fwd_F270.png",
+          "rgbaCmp": {
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 420554,
+            "totalPixels": 2073600,
+            "exactPct": 20.2813,
+            "withinLe5Pct": 98.9556,
+            "gt50Pixels": 4,
+            "maxChannelDiff": 66,
+            "meanRgbDiff": 0.7627,
+            "psnrRgb": 45.1642
+          },
+          "ffmpeg": {
+            "psnr": 45.164229,
+            "ssim": 0.988193,
+            "psnrExit": 0,
+            "ssimExit": 0
+          }
+        }
+      },
+      {
+        "label": "fwd_F299",
+        "frameIndex": 299,
+        "t": 9.966666666666667,
+        "paintCountInWindow": 2,
+        "earlierInWindowPaintsCount": 1,
+        "identicalToPrevDistinctTimestamp": false,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "aa0a9110c1df6ca412beb2c1290005c1b37c8cac3cd2a9beb75971efaef04fbe",
+        "status": "MATCHED_EXPECTED_REFERENCE",
+        "refMatch": {
+          "refPath": "artifacts\\t2\\c1_near_version_156_0_8078_80\\fwd_F299.png",
+          "rgbaCmp": {
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 421326,
+            "totalPixels": 2073600,
+            "exactPct": 20.3186,
+            "withinLe5Pct": 98.9544,
+            "gt50Pixels": 4,
+            "maxChannelDiff": 66,
+            "meanRgbDiff": 0.7625,
+            "psnrRgb": 45.1644
+          },
+          "ffmpeg": {
+            "psnr": 45.164351,
+            "ssim": 0.988194,
+            "psnrExit": 0,
+            "ssimExit": 0
+          }
+        }
+      },
+      {
+        "label": "repeat_F150",
+        "frameIndex": 150,
+        "t": 5,
+        "paintCountInWindow": 2,
+        "earlierInWindowPaintsCount": 1,
+        "identicalToPrevDistinctTimestamp": false,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "fcaaae4fdb1cd4811eb876f19a022b10285429d95b6097b9eb358c2b60c209e2",
+        "status": "MATCHED_EXPECTED_REFERENCE",
+        "refMatch": {
+          "refPath": "artifacts\\t2\\c1_near_version_156_0_8078_80\\repeat_F150.png",
+          "rgbaCmp": {
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 476503,
+            "totalPixels": 2073600,
+            "exactPct": 22.9795,
+            "withinLe5Pct": 98.9257,
+            "gt50Pixels": 1383,
+            "maxChannelDiff": 244,
+            "meanRgbDiff": 0.8309,
+            "psnrRgb": 39.0487
+          },
+          "ffmpeg": {
+            "psnr": 39.048663,
+            "ssim": 0.988056,
+            "psnrExit": 0,
+            "ssimExit": 0
+          }
+        }
+      },
+      {
+        "label": "bwd_F0",
+        "frameIndex": 0,
+        "t": 0,
+        "paintCountInWindow": 2,
+        "earlierInWindowPaintsCount": 1,
+        "identicalToPrevDistinctTimestamp": false,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "3f74f5460f7eb22ba0007c86420334594fde4b76593fc54a0755d2fa6868af35",
+        "status": "MATCHED_EXPECTED_REFERENCE",
+        "refMatch": {
+          "refPath": "artifacts\\t2\\c1_near_version_156_0_8078_80\\bwd_F0.png",
+          "rgbaCmp": {
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 505024,
+            "totalPixels": 2073600,
+            "exactPct": 24.3549,
+            "withinLe5Pct": 98.9985,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 44,
+            "meanRgbDiff": 0.7138,
+            "psnrRgb": 45.4526
+          },
+          "ffmpeg": {
+            "psnr": 45.452624,
+            "ssim": 0.986946,
+            "psnrExit": 0,
+            "ssimExit": 0
+          }
+        }
+      },
+      {
+        "label": "bwd_F30",
+        "frameIndex": 30,
+        "t": 1,
+        "paintCountInWindow": 2,
+        "earlierInWindowPaintsCount": 1,
+        "identicalToPrevDistinctTimestamp": false,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "f4ed0dfa8f71a45081871e2015c47856a48e38d56bf2802254621418be4e7619",
+        "status": "MATCHED_EXPECTED_REFERENCE",
+        "refMatch": {
+          "refPath": "artifacts\\t2\\c1_near_version_156_0_8078_80\\bwd_F30.png",
+          "rgbaCmp": {
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 423504,
+            "totalPixels": 2073600,
+            "exactPct": 20.4236,
+            "withinLe5Pct": 99.2027,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 45,
+            "meanRgbDiff": 0.7514,
+            "psnrRgb": 45.8267
+          },
+          "ffmpeg": {
+            "psnr": 45.826718,
+            "ssim": 0.988876,
+            "psnrExit": 0,
+            "ssimExit": 0
+          }
+        }
+      },
+      {
+        "label": "rand_F270",
+        "frameIndex": 270,
+        "t": 9,
+        "paintCountInWindow": 2,
+        "earlierInWindowPaintsCount": 1,
+        "identicalToPrevDistinctTimestamp": false,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "36fe72ca575e87615960a0a3863fd326e4211195c0c8eb81faf75abde270f552",
+        "status": "MATCHED_EXPECTED_REFERENCE",
+        "refMatch": {
+          "refPath": "artifacts\\t2\\c1_near_version_156_0_8078_80\\rand_F270.png",
+          "rgbaCmp": {
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 420564,
+            "totalPixels": 2073600,
+            "exactPct": 20.2818,
+            "withinLe5Pct": 98.9141,
+            "gt50Pixels": 4,
+            "maxChannelDiff": 66,
+            "meanRgbDiff": 0.7662,
+            "psnrRgb": 45.0754
+          },
+          "ffmpeg": {
+            "psnr": 45.075415,
+            "ssim": 0.987974,
+            "psnrExit": 0,
+            "ssimExit": 0
+          }
+        }
+      }
+    ],
+    "determinism": [
+      {
+        "frameIndex": 0,
+        "baseLabel": "fwd_F0",
+        "compareLabel": "bwd_F0",
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf"
+      },
+      {
+        "frameIndex": 30,
+        "baseLabel": "fwd_F30",
+        "compareLabel": "bwd_F30",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2073596,
+        "totalPixels": 2073600,
+        "exactPct": 99.9998,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 1,
+        "meanRgbDiff": 0,
+        "psnrRgb": 110.0487
+      },
+      {
+        "frameIndex": 150,
+        "baseLabel": "fwd_F150",
+        "compareLabel": "repeat_F150",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2067722,
+        "totalPixels": 2073600,
+        "exactPct": 99.7165,
+        "withinLe5Pct": 99.9817,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 10,
+        "meanRgbDiff": 0.0044,
+        "psnrRgb": 66.0941
+      },
+      {
+        "frameIndex": 270,
+        "baseLabel": "fwd_F270",
+        "compareLabel": "rand_F270",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2064902,
+        "totalPixels": 2073600,
+        "exactPct": 99.5805,
+        "withinLe5Pct": 99.9701,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 10,
+        "meanRgbDiff": 0.0071,
+        "psnrRgb": 64.0038
+      }
+    ]
+  },
+  "t3b": {
+    "samples": [
+      {
+        "label": "fwd_F0",
+        "frameIndex": 0,
+        "t": 0,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "3f74f5460f7eb22ba0007c86420334594fde4b76593fc54a0755d2fa6868af35",
+        "vsReference": {
+          "psnr": 45.452624,
+          "ssim": 0.986946,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "fwd_F30",
+        "frameIndex": 30,
+        "t": 1,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "75ade1fbabfb0a14b311fce585a8fa085895815430076fd4c3a4a7f311b6d3b9",
+        "vsReference": {
+          "psnr": 45.82672,
+          "ssim": 0.988876,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "fwd_F150",
+        "frameIndex": 150,
+        "t": 5,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "2cc5a1af1ae80bf3f7ec230a2657c665a375199abd3f770fd03c01a6d3936c07",
+        "vsReference": {
+          "psnr": 39.033846,
+          "ssim": 0.987922,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "fwd_F270",
+        "frameIndex": 270,
+        "t": 9,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "36efca242ed85aa9894feb3a06206c3caa4f28144dbb3b968a12a094f7f292f0",
+        "vsReference": {
+          "psnr": 45.164229,
+          "ssim": 0.988193,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "fwd_F299",
+        "frameIndex": 299,
+        "t": 9.966666666666667,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "aa0a9110c1df6ca412beb2c1290005c1b37c8cac3cd2a9beb75971efaef04fbe",
+        "vsReference": {
+          "psnr": 45.164351,
+          "ssim": 0.988194,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "repeat_F150",
+        "frameIndex": 150,
+        "t": 5,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "90f8fa4403820cec8947f6d2a63c53c2f1a3fdd6f3d7605b802117fe606f8f99",
+        "vsReference": {
+          "psnr": 39.048622,
+          "ssim": 0.988056,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "bwd_F0",
+        "frameIndex": 0,
+        "t": 0,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "3f74f5460f7eb22ba0007c86420334594fde4b76593fc54a0755d2fa6868af35",
+        "vsReference": {
+          "psnr": 45.452624,
+          "ssim": 0.986946,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "bwd_F30",
+        "frameIndex": 30,
+        "t": 1,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "f4ed0dfa8f71a45081871e2015c47856a48e38d56bf2802254621418be4e7619",
+        "vsReference": {
+          "psnr": 45.826718,
+          "ssim": 0.988876,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "rand_F270",
+        "frameIndex": 270,
+        "t": 9,
+        "width": 1920,
+        "height": 1080,
+        "rgbaSha256": "c14e5cd93aa833668de8318134a6b02b8a7a03b3b4102835baaa9eb1038fff57",
+        "vsReference": {
+          "psnr": 45.075423,
+          "ssim": 0.987974,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      }
+    ],
+    "determinism": [
+      {
+        "frameIndex": 0,
+        "baseLabel": "fwd_F0",
+        "compareLabel": "bwd_F0",
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf"
+      },
+      {
+        "frameIndex": 30,
+        "baseLabel": "fwd_F30",
+        "compareLabel": "bwd_F30",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2073596,
+        "totalPixels": 2073600,
+        "exactPct": 99.9998,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 1,
+        "meanRgbDiff": 0,
+        "psnrRgb": 110.0487
+      },
+      {
+        "frameIndex": 150,
+        "baseLabel": "fwd_F150",
+        "compareLabel": "repeat_F150",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2067703,
+        "totalPixels": 2073600,
+        "exactPct": 99.7156,
+        "withinLe5Pct": 99.9817,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 10,
+        "meanRgbDiff": 0.0044,
+        "psnrRgb": 66.0932
+      },
+      {
+        "frameIndex": 270,
+        "baseLabel": "fwd_F270",
+        "compareLabel": "rand_F270",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2064899,
+        "totalPixels": 2073600,
+        "exactPct": 99.5804,
+        "withinLe5Pct": 99.9701,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 10,
+        "meanRgbDiff": 0.0071,
+        "psnrRgb": 64.0037
+      }
+    ]
+  }
+}

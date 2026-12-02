@@ -15,6 +15,14 @@ const targetMap = {
   sprint6d: "sprint6WorkstreamDParityAndBenchmark.mjs",
   sprint7: "sprint7ProjectPersistenceVerification.mjs",
   sprint8: "sprint8BatchAndWorkspaceVerification.mjs",
+  sprint9: "sprint9HybridDepsAndParityVerification.mjs",
+  outputdir: "outputDirectoryPickerVerification.mjs",
+  stabilization: "stabilizationVerification.mjs",
+  largefolder: "largeFolderAssetBoundaryVerification.mjs",
+  batch23: "batch23CompositionsVerification.mjs",
+  batch100: "projectAndBatch100Verification.mjs",
+  dyncap: "dynamicQueueCapacityVerification.mjs",
+  dropdown: "dropdownOverlayVerification.mjs",
 };
 const target = targetMap[process.argv[2]] || "sprint1Verification.mjs";
 const electronExe = path.join(repoRoot, "node_modules", "electron", "dist", "electron.exe");

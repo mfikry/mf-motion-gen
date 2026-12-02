@@ -18,6 +18,7 @@ import {
   computeManifestDigestSha256,
   purgeSessionDirectorySync,
 } from "../import/sessionFsUtils.js";
+import { verifyCompositionDepsIntegrity } from "../dependencies/mainDependencyCache.js";
 import { atomicWriteZipArchive, type AtomicWriteHooks, type ZipWriterSourceEntry } from "./projectZipWriter.js";
 
 const RESERVED_WIN_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
@@ -740,6 +741,14 @@ export async function openProjectArchive(
         throw new ProjectArchiveError(
           "PROJECT_UNSAFE_PATH",
           `Extracted contentRoot "${comp.contentRoot}" escapes session root`
+        );
+      }
+
+      const depsIntegrity = verifyCompositionDepsIntegrity(realContentDir);
+      if (!depsIntegrity.ok) {
+        throw new ProjectArchiveError(
+          "PROJECT_INTEGRITY_MISMATCH",
+          `Dependency lockfile integrity failed (${comp.compositionId}): ${depsIntegrity.errors.join("; ")}`
         );
       }
 

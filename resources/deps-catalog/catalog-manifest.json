@@ -1,0 +1,240 @@
+{
+  "manifestVersion": 1,
+  "generatedAtIso": "2026-11-28T05:02:35.006Z",
+  "packages": [
+    {
+      "id": "animejs@3.2.2",
+      "packageName": "animejs",
+      "version": "3.2.2",
+      "displayName": "Anime.js v3",
+      "license": "MIT",
+      "transitiveLicenses": [],
+      "distributionMode": "bundled",
+      "parityStatus": "verified",
+      "defaultEntrySubpath": "lib/anime.min.js",
+      "esmEntrySubpath": "lib/anime.es.js",
+      "umdEntrySubpath": "lib/anime.min.js",
+      "files": [
+        {
+          "sourceRelPath": "animejs/3.2.2/lib/anime.min.js",
+          "targetRelPath": "lib/anime.min.js",
+          "sha256": "b5ce1be3c3f530f192e0f2571d1942846096d66119cbada34bfdc912c4873f35",
+          "sizeBytes": 17384,
+          "role": "umd"
+        },
+        {
+          "sourceRelPath": "animejs/3.2.2/lib/anime.es.js",
+          "targetRelPath": "lib/anime.es.js",
+          "sha256": "9af7145849f6676b6dd06ba8918dc180f156d09229177f94b2823a6ef8c56864",
+          "sizeBytes": 42124,
+          "role": "esm"
+        },
+        {
+          "sourceRelPath": "animejs/3.2.2/LICENSE.md",
+          "targetRelPath": "LICENSE.md",
+          "sha256": "f825f5c75974fda9ae806de442770f3d7686cf86245e78fa0c3c39913184af95",
+          "sizeBytes": 1075,
+          "role": "license"
+        }
+      ],
+      "sourceUrl": "https://registry.npmjs.org/animejs/-/animejs-3.2.2.tgz",
+      "sha256Summary": "f7d034425377ea0b00e70caa6907f07bf8c5a24f0ae1917c744a5ead72d3d25e"
+    },
+    {
+      "id": "animejs@4.5.0",
+      "packageName": "animejs",
+      "version": "4.5.0",
+      "displayName": "Anime.js v4",
+      "license": "MIT",
+      "transitiveLicenses": [],
+      "distributionMode": "bundled",
+      "parityStatus": "verified",
+      "defaultEntrySubpath": "dist/bundles/anime.umd.min.js",
+      "esmEntrySubpath": "dist/bundles/anime.esm.min.js",
+      "umdEntrySubpath": "dist/bundles/anime.umd.min.js",
+      "files": [
+        {
+          "sourceRelPath": "animejs/4.5.0/dist/bundles/anime.umd.min.js",
+          "targetRelPath": "dist/bundles/anime.umd.min.js",
+          "sha256": "8d5b3a58a1f64023a04a4cedeef135a2263b18da04b35177ac13438a0bad033b",
+          "sizeBytes": 118043,
+          "role": "umd"
+        },
+        {
+          "sourceRelPath": "animejs/4.5.0/dist/bundles/anime.esm.min.js",
+          "targetRelPath": "dist/bundles/anime.esm.min.js",
+          "sha256": "a19015a1a92d52025a2fb6703b6d67eadd1cc2aeaf880770e96e04cf6aa07be1",
+          "sizeBytes": 118678,
+          "role": "esm"
+        },
+        {
+          "sourceRelPath": "animejs/4.5.0/LICENSE.md",
+          "targetRelPath": "LICENSE.md",
+          "sha256": "3f3e835a9952cfc2a6ca836fb95b3257c981f24fa3ef51249055acb09931897b",
+          "sizeBytes": 1075,
+          "role": "license"
+        }
+      ],
+      "sourceUrl": "https://registry.npmjs.org/animejs/-/animejs-4.5.0.tgz",
+      "sha256Summary": "e57d7c6d4c083e5c7fe62c8baab6b5b024abd0324ff317a900ec761bedbf434e"
+    },
+    {
+      "id": "three@0.187.0",
+      "packageName": "three",
+      "version": "0.187.0",
+      "displayName": "Three.js Core",
+      "license": "MIT",
+      "transitiveLicenses": [],
+      "distributionMode": "bundled",
+      "parityStatus": "requires_parity_gate",
+      "defaultEntrySubpath": "build/three.module.js",
+      "esmEntrySubpath": "build/three.module.js",
+      "files": [
+        {
+          "sourceRelPath": "three/0.187.0/build/three.module.js",
+          "targetRelPath": "build/three.module.js",
+          "sha256": "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341",
+          "sizeBytes": 658900,
+          "role": "esm"
+        },
+        {
+          "sourceRelPath": "three/0.187.0/build/three.core.js",
+          "targetRelPath": "build/three.core.js",
+          "sha256": "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578",
+          "sizeBytes": 1474799,
+          "role": "core"
+        },
+        {
+          "sourceRelPath": "three/0.187.0/LICENSE",
+          "targetRelPath": "LICENSE",
+          "sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+          "sizeBytes": 1081,
+          "role": "license"
+        }
+      ],
+      "sourceUrl": "https://registry.npmjs.org/three/-/three-0.187.0.tgz",
+      "sha256Summary": "671ee1b7e9c53b631095ee025d3149e91b7e8316a8b04e331199fa24f17bd13b"
+    },
+    {
+      "id": "lottie-web@5.13.0",
+      "packageName": "lottie-web",
+      "version": "5.13.0",
+      "displayName": "Lottie-web (lottie_light)",
+      "license": "MIT",
+      "transitiveLicenses": [],
+      "distributionMode": "bundled",
+      "parityStatus": "verified",
+      "defaultEntrySubpath": "build/player/lottie_light.min.js",
+      "umdEntrySubpath": "build/player/lottie_light.min.js",
+      "files": [
+        {
+          "sourceRelPath": "lottie-web/5.13.0/build/player/lottie_light.min.js",
+          "targetRelPath": "build/player/lottie_light.min.js",
+          "sha256": "9588432bec30c8ef8200bac4a67d8aaad881047bc2a6c9fa624d90ec96402410",
+          "sizeBytes": 168394,
+          "role": "umd"
+        },
+        {
+          "sourceRelPath": "lottie-web/5.13.0/LICENSE.md",
+          "targetRelPath": "LICENSE.md",
+          "sha256": "9d8d4d8b4bb99572ee8b51025a30b8493d949798cac465c6c15b1b29420bcb06",
+          "sizeBytes": 1075,
+          "role": "license"
+        }
+      ],
+      "sourceUrl": "https://registry.npmjs.org/lottie-web/-/lottie-web-5.13.0.tgz",
+      "sha256Summary": "d56b9f62653a2ad7bf6a4bed93fa2303fcd0ed78551c8be76d699ca58f39728a"
+    },
+    {
+      "id": "pixi.js@8.23.0",
+      "packageName": "pixi.js",
+      "version": "8.23.0",
+      "displayName": "PixiJS v8",
+      "license": "MIT",
+      "transitiveLicenses": [
+        "@xmldom/xmldom@0.8.15 (MIT)",
+        "colord@2.11.0 (MIT)",
+        "earcut@3.0.2 (ISC)",
+        "eventemitter3@5.0.1 (MIT)",
+        "gifuct-js@2.1.2 (MIT)",
+        "ismobilejs@1.1.1 (MIT)",
+        "parse-svg-path@0.2.0 (MIT)",
+        "tiny-lru@11.4.7 (BSD-3-Clause)"
+      ],
+      "distributionMode": "bundled",
+      "parityStatus": "requires_parity_gate",
+      "defaultEntrySubpath": "dist/pixi.min.js",
+      "esmEntrySubpath": "dist/pixi.min.mjs",
+      "umdEntrySubpath": "dist/pixi.min.js",
+      "files": [
+        {
+          "sourceRelPath": "pixi.js/8.23.0/dist/pixi.min.js",
+          "targetRelPath": "dist/pixi.min.js",
+          "sha256": "a2c8ff6d25df3c712e87c7e4a2ddd9e2e2387e2fba01ee9f26d935ed183c0a3b",
+          "sizeBytes": 912519,
+          "role": "umd"
+        },
+        {
+          "sourceRelPath": "pixi.js/8.23.0/dist/pixi.min.mjs",
+          "targetRelPath": "dist/pixi.min.mjs",
+          "sha256": "80c1bfa29b207c611b66551f92de5b368b7c0e457b835682907dec274af21bd9",
+          "sizeBytes": 913218,
+          "role": "esm"
+        },
+        {
+          "sourceRelPath": "pixi.js/8.23.0/LICENSE",
+          "targetRelPath": "LICENSE",
+          "sha256": "5ce7447bc57f7349ffc48338782fbcabe613696e00712b20d66bc58e780f9473",
+          "sizeBytes": 1092,
+          "role": "license"
+        },
+        {
+          "sourceRelPath": "pixi.js/8.23.0/dist/packages/unsafe-eval.min.js",
+          "targetRelPath": "dist/packages/unsafe-eval.min.js",
+          "sha256": "810d09c20fa7f3c2e09c45519a40d36ca90f96ba14cd5707b0e98c4427f664ad",
+          "sizeBytes": 15901,
+          "role": "core"
+        }
+      ],
+      "sourceUrl": "https://registry.npmjs.org/pixi.js/-/pixi.js-8.23.0.tgz",
+      "sha256Summary": "e9932363130470f78d3d48c1b3e6c43c6dac8c7639cb9e80da81599cbeb58ea9"
+    },
+    {
+      "id": "three@0.187.0#GLTFLoader",
+      "packageName": "three",
+      "version": "0.187.0",
+      "displayName": "Three.js GLTFLoader (Curated On-Demand Addon)",
+      "license": "MIT",
+      "transitiveLicenses": [],
+      "distributionMode": "curated_on_demand",
+      "parityStatus": "requires_parity_gate",
+      "defaultEntrySubpath": "examples/jsm/loaders/GLTFLoader.js",
+      "esmEntrySubpath": "examples/jsm/loaders/GLTFLoader.js",
+      "files": [
+        {
+          "sourceRelPath": "examples/jsm/loaders/GLTFLoader.js",
+          "targetRelPath": "examples/jsm/loaders/GLTFLoader.js",
+          "sha256": "532ac726e120039acbcd6cf54328c57acbf7b438176afaa6951257126d11bff1",
+          "sizeBytes": 119861,
+          "role": "addon"
+        },
+        {
+          "sourceRelPath": "examples/jsm/utils/BufferGeometryUtils.js",
+          "targetRelPath": "examples/jsm/utils/BufferGeometryUtils.js",
+          "sha256": "7bda2a8ba836b2bcf67cb938d4b9e1bb5d1b1bc616817103ed858c0b58296ce7",
+          "sizeBytes": 39153,
+          "role": "addon"
+        },
+        {
+          "sourceRelPath": "examples/jsm/utils/SkeletonUtils.js",
+          "targetRelPath": "examples/jsm/utils/SkeletonUtils.js",
+          "sha256": "b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f",
+          "sizeBytes": 11535,
+          "role": "addon"
+        }
+      ],
+      "sourceUrl": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/loaders/GLTFLoader.js",
+      "sha256Summary": "a7b01c962457d5021e1d398c9e0bb0aef2b6f9a0d564a0ab6fc3b675c114f738"
+    }
+  ]
+}

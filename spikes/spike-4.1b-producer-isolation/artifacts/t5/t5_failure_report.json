@@ -1,0 +1,162 @@
+{
+  "v0_9_84": {
+    "engineVersion": "0.9.84",
+    "verifiedPublicExports": {
+      "CaptureFailure": "function",
+      "classifyCaptureFailure": "function",
+      "isFatalCaptureFailure": "function",
+      "RenderCancelledError": "function",
+      "RenderQualityError": "function"
+    },
+    "tests": {
+      "missingImage_strict": {
+        "threw": true,
+        "errorName": "RenderQualityError",
+        "isRenderQualityError": true,
+        "isCaptureFailure": false,
+        "classifiedKind": "unknown",
+        "isFatal": true,
+        "message": "Render blocked by 1 correctness warning:\n- media_load_failed: image media failed to load before capture",
+        "jobOutcome": "failed",
+        "jobFailedStage": "Encoding frame 60/60",
+        "warnings": [
+          {
+            "code": "media_load_failed",
+            "message": "image media failed to load before capture",
+            "details": {
+              "mediaType": "image",
+              "sources": [
+                "http://localhost:64173/does_not_exist_12345.png"
+              ],
+              "timeoutMs": 45000
+            },
+            "stage": "capture-readiness"
+          }
+        ]
+      },
+      "missingImage_best-effort": {
+        "threw": false,
+        "outcome": "completed_with_warnings",
+        "warnings": [
+          {
+            "code": "media_load_failed",
+            "message": "image media failed to load before capture",
+            "details": {
+              "mediaType": "image",
+              "sources": [
+                "http://localhost:62061/does_not_exist_12345.png"
+              ],
+              "timeoutMs": 45000
+            },
+            "stage": "capture-readiness"
+          }
+        ],
+        "fileExists": true
+      },
+      "offlineFont_inProcessDefaultProducer": {
+        "threw": false,
+        "note": "In-process executeRenderJob omits failClosedFontFetch from RenderConfig; falls back to system font even under strictness=strict",
+        "outcome": "completed",
+        "warnings": []
+      },
+      "offlineFont_hostSidePreflightWatchdog": {
+        "label": "HOST_SIDE_PREFLIGHT_WATCHDOG",
+        "blockedBeforeRender": true,
+        "ok": false,
+        "missingLocalAssets": [],
+        "externalFontRefs": [
+          "https://fonts.googleapis.com/css2?family=MissingOfflineFontTest123&display=swap"
+        ]
+      },
+      "maxRenderMsExceeded": {
+        "threw": true,
+        "elapsedMs": 1436,
+        "errorName": "RenderTooSlowError",
+        "classifiedKind": "unknown",
+        "isFatal": true,
+        "failedStage": "Starting frame capture",
+        "message": "render too slow: stage capture_calibration, 0/150 frames, 13 ms/frame, ETA 3380 ms exceeds maxRenderMs 500"
+      }
+    }
+  },
+  "v0_9_93": {
+    "engineVersion": "0.9.93",
+    "verifiedPublicExports": {
+      "CaptureFailure": "function",
+      "classifyCaptureFailure": "function",
+      "isFatalCaptureFailure": "function",
+      "RenderCancelledError": "function",
+      "RenderQualityError": "function"
+    },
+    "tests": {
+      "missingImage_strict": {
+        "threw": true,
+        "errorName": "RenderQualityError",
+        "isRenderQualityError": true,
+        "isCaptureFailure": false,
+        "classifiedKind": "unknown",
+        "isFatal": true,
+        "message": "Render blocked by 1 correctness warning:\n- media_load_failed: image media failed to load before capture",
+        "jobOutcome": "failed",
+        "jobFailedStage": "Encoding frame 60/60",
+        "warnings": [
+          {
+            "code": "media_load_failed",
+            "message": "image media failed to load before capture",
+            "details": {
+              "mediaType": "image",
+              "sources": [
+                "http://localhost:63816/does_not_exist_12345.png"
+              ],
+              "timeoutMs": 45000
+            },
+            "stage": "capture-readiness"
+          }
+        ]
+      },
+      "missingImage_best-effort": {
+        "threw": false,
+        "outcome": "completed_with_warnings",
+        "warnings": [
+          {
+            "code": "media_load_failed",
+            "message": "image media failed to load before capture",
+            "details": {
+              "mediaType": "image",
+              "sources": [
+                "http://localhost:61201/does_not_exist_12345.png"
+              ],
+              "timeoutMs": 45000
+            },
+            "stage": "capture-readiness"
+          }
+        ],
+        "fileExists": true
+      },
+      "offlineFont_inProcessDefaultProducer": {
+        "threw": false,
+        "note": "In-process executeRenderJob omits failClosedFontFetch from RenderConfig; falls back to system font even under strictness=strict",
+        "outcome": "completed",
+        "warnings": []
+      },
+      "offlineFont_hostSidePreflightWatchdog": {
+        "label": "HOST_SIDE_PREFLIGHT_WATCHDOG",
+        "blockedBeforeRender": true,
+        "ok": false,
+        "missingLocalAssets": [],
+        "externalFontRefs": [
+          "https://fonts.googleapis.com/css2?family=MissingOfflineFontTest123&display=swap"
+        ]
+      },
+      "maxRenderMsExceeded": {
+        "threw": true,
+        "elapsedMs": 3143,
+        "errorName": "RenderTooSlowError",
+        "classifiedKind": "unknown",
+        "isFatal": true,
+        "failedStage": "Starting frame capture",
+        "message": "render too slow: stage capture_calibration, 0/150 frames, 14 ms/frame, ETA 5284 ms exceeds maxRenderMs 500"
+      }
+    }
+  }
+}

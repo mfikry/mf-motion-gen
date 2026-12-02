@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>UAT 05B — PixiJS v8.23.0 Local ESM (Unsupported for Export)</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "pixi.js": "./pixi.min.mjs"
+      }
+    }
+  </script>
+  <style>
+    body {
+      margin: 0;
+      width: 1280px;
+      height: 720px;
+      background: #1a1025;
+      color: #fbbf24;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .banner {
+      border: 2px solid #f59e0b;
+      border-radius: 16px;
+      padding: 32px 48px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="1280" data-height="720" data-fps="30" class="banner">
+    <h1>UAT 05B · PixiJS Local ESM (pixi.min.mjs)</h1>
+    <p style="margin-top:12px;color:#e2e8f0;">Expected status in MF Motion Gen: Unsupported for Export (Render Ready disabled)</p>
+  </div>
+  <script type="module">
+    import { Application, Graphics } from "pixi.js";
+    window.__pixiEsmLoaded = Boolean(Application && Graphics);
+    window.renderFrame = function () {};
+    window.__timelines = {
+      main: {
+        duration: () => 2,
+        seek: (t) => window.renderFrame(t)
+      }
+    };
+  </script>
+</body>
+</html>

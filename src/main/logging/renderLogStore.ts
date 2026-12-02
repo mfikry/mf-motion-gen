@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import type {
+  AssetProcessingMetrics,
   FpsFraction,
   PreflightResult,
   RenderFormat,
@@ -17,6 +18,7 @@ import {
   sanitizeLogString,
   sanitizeLogValue,
 } from "./logSanitizer.js";
+import { UI_STRINGS } from "../../shared/uiStrings.js";
 
 /**
  * Explicit bounded memory & retention limits for structured render logs.
@@ -43,6 +45,7 @@ const CRITICAL_EVENTS = new Set<RenderLifecycleEventName>([
   "process_tree_cleanup",
   "worker_exit",
   "worker_stderr",
+  "asset_staging_summary",
   "final_render_summary",
 ]);
 
@@ -170,6 +173,8 @@ export interface RenderLogStoreOptions {
   maxRetainedJobs?: number;
   maxStderrChars?: number;
   onLogUpdated?: (jobId: string, entry: RenderLogEntry) => void;
+  /** Optional predicate identifying live jobs whose logs must never be evicted. */
+  isJobProtected?: (jobId: string) => boolean;
 }
 
 /**
@@ -184,12 +189,58 @@ export class RenderLogStore {
 
   private readonly jobs = new Map<string, InternalJobLogRecord>();
   private readonly insertionOrder: string[] = [];
+  private readonly isJobProtected?: (jobId: string) => boolean;
 
   constructor(options: RenderLogStoreOptions = {}) {
     this.maxEntriesPerJob = Math.max(10, options.maxEntriesPerJob ?? DEFAULT_MAX_LOG_ENTRIES_PER_JOB);
     this.maxRetainedJobs = Math.max(2, options.maxRetainedJobs ?? DEFAULT_MAX_RETAINED_JOB_LOGS);
     this.maxStderrChars = Math.max(256, options.maxStderrChars ?? DEFAULT_MAX_STDERR_CHARS);
     this.onLogUpdated = options.onLogUpdated;
+    this.isJobProtected = options.isJobProtected;
+  }
+
+  private isEntryProtected(id: string, rec: InternalJobLogRecord): boolean {
+    if (rec.summary.status === "rendering" || rec.summary.status === "queued") {
+      return true;
+    }
+    return Boolean(this.isJobProtected?.(id));
+  }
+
+  /**
+   * Evict oldest unprotected terminal job logs whenever terminal count exceeds `maxRetainedJobs`.
+   * Active ("rendering"), pending ("queued"), and externally protected jobs are NEVER evicted.
+   */
+  private evictExcessTerminalJobs(): void {
+    const evictableIndices: number[] = [];
+    for (let i = 0; i < this.insertionOrder.length; i += 1) {
+      const id = this.insertionOrder[i];
+      const rec = this.jobs.get(id);
+      if (rec && !this.isEntryProtected(id, rec)) {
+        evictableIndices.push(i);
+      }
+    }
+
+    let excess = evictableIndices.length - this.maxRetainedJobs;
+    if (excess <= 0) return;
+
+    // Delete from highest removed index downward? No, delete oldest (lowest index),
+    // tracking removed offset or collecting IDs to delete cleanly.
+    const evictedIds = new Set<string>();
+    for (let k = 0; k < excess; k += 1) {
+      const idx = evictableIndices[k];
+      const id = this.insertionOrder[idx];
+      if (id) {
+        evictedIds.add(id);
+        this.jobs.delete(id);
+      }
+    }
+    if (evictedIds.size > 0) {
+      for (let i = this.insertionOrder.length - 1; i >= 0; i -= 1) {
+        if (evictedIds.has(this.insertionOrder[i])) {
+          this.insertionOrder.splice(i, 1);
+        }
+      }
+    }
   }
 
   getRetainedJobCount(): number {
@@ -205,16 +256,7 @@ export class RenderLogStore {
   }): void {
     if (this.jobs.has(params.jobId)) return;
 
-    while (this.jobs.size >= this.maxRetainedJobs && this.insertionOrder.length > 0) {
-      // Evict oldest terminal job first; if none terminal, evict oldest
-      const evictIdx = this.insertionOrder.findIndex((id) => {
-        const rec = this.jobs.get(id);
-        return rec && rec.summary.status !== "rendering" && rec.summary.status !== "queued";
-      });
-      const idx = evictIdx !== -1 ? evictIdx : 0;
-      const [evictedId] = this.insertionOrder.splice(idx, 1);
-      if (evictedId) this.jobs.delete(evictedId);
-    }
+    this.evictExcessTerminalJobs();
 
     const nowIso = new Date().toISOString();
     const record: InternalJobLogRecord = {
@@ -229,6 +271,7 @@ export class RenderLogStore {
         startedAt: null,
         finishedAt: null,
         preflightSummary: null,
+        assetMetrics: null,
         stageHistory: [],
         workerPid: null,
         workerExitCode: null,
@@ -323,6 +366,19 @@ export class RenderLogStore {
   ): RenderLogEntry | null {
     const rec = this.jobs.get(jobId);
     if (!rec) return null;
+    if (
+      (params.event === "stage_transition" || params.event === "worker_ready") &&
+      params.stage &&
+      params.stage !== rec.lastLoggedStage
+    ) {
+      const tsMs = params.timestampMs ?? Date.now();
+      rec.lastLoggedStage = params.stage;
+      rec.summary.stageHistory.push({
+        stage: params.stage,
+        timestamp: new Date(tsMs).toISOString(),
+        elapsedMs: rec.startedAtMs !== null ? Math.max(0, tsMs - rec.startedAtMs) : 0,
+      });
+    }
     return this.pushEntry(rec, params);
   }
 
@@ -336,6 +392,7 @@ export class RenderLogStore {
       rec.summary.startedAt = new Date(nowMs).toISOString();
     } else if (status === "complete" || status === "cancelled" || status === "failed") {
       rec.summary.finishedAt = new Date(nowMs).toISOString();
+      this.evictExcessTerminalJobs();
     }
   }
 
@@ -349,6 +406,9 @@ export class RenderLogStore {
       checkedAssetCount: preflight.checkedLocalAssets.length,
       elapsedMs: typeof preflight.elapsedMs === "number" ? preflight.elapsedMs : null,
     };
+    if (preflight.assetMetrics) {
+      rec.summary.assetMetrics = { ...preflight.assetMetrics };
+    }
     this.pushEntry(rec, {
       level: preflight.ok ? "info" : "error",
       event: preflight.ok ? "preflight_validation" : "job_rejected_preflight",
@@ -356,7 +416,10 @@ export class RenderLogStore {
       message: preflight.ok
         ? `Preflight validation passed (${preflight.checkedLocalAssets.length} local assets, ${preflight.warnings.length} warnings)`
         : `Preflight rejected composition: ${preflight.blockers.map((b) => b.code).join(", ")}`,
-      metadata: rec.summary.preflightSummary,
+      metadata: {
+        ...rec.summary.preflightSummary,
+        ...(preflight.assetMetrics ? { scanDurationMs: preflight.assetMetrics.scanDurationMs } : {}),
+      },
     });
   }
 
@@ -461,9 +524,39 @@ export class RenderLogStore {
     wallMs: number | null;
     framesRendered: number | null;
     totalFrames: number | null;
+    assetMetrics?: AssetProcessingMetrics | null;
   }): void {
     const rec = this.jobs.get(params.jobId);
     if (!rec) return;
+
+    if (params.assetMetrics) {
+      const prev = rec.summary.assetMetrics;
+      const incoming = params.assetMetrics;
+      rec.summary.assetMetrics = {
+        sourceDirSizeBytesEstimate: incoming.sourceDirSizeBytesEstimate ?? prev?.sourceDirSizeBytesEstimate ?? null,
+        discoveredFileCount: prev?.discoveredFileCount ?? incoming.discoveredFileCount,
+        referencedAssetCount: prev?.referencedAssetCount ?? incoming.referencedAssetCount,
+        scannedFileCount: prev?.scannedFileCount ?? incoming.scannedFileCount,
+        hashedFileCount: Math.max(prev?.hashedFileCount ?? 0, incoming.hashedFileCount),
+        stagedFileCount: incoming.stagedFileCount,
+        totalStagedBytes: incoming.totalStagedBytes,
+        ignoredDirectoryCount: Math.max(prev?.ignoredDirectoryCount ?? 0, incoming.ignoredDirectoryCount),
+        ignoredFileCount: Math.max(prev?.ignoredFileCount ?? 0, incoming.ignoredFileCount),
+        scanDurationMs: prev?.scanDurationMs ?? incoming.scanDurationMs,
+        hashDurationMs: prev?.hashDurationMs ?? incoming.hashDurationMs,
+        stagingDurationMs: incoming.stagingDurationMs,
+        largestProcessedAssetBytes: Math.max(prev?.largestProcessedAssetBytes ?? 0, incoming.largestProcessedAssetBytes),
+        largestProcessedAssetRelPath: incoming.largestProcessedAssetRelPath ?? prev?.largestProcessedAssetRelPath ?? null,
+        lastCompletedStage: incoming.lastCompletedStage ?? rec.lastLoggedStage,
+      };
+      this.pushEntry(rec, {
+        level: "info",
+        event: "asset_staging_summary",
+        stage: rec.lastLoggedStage,
+        message: `Staged ${incoming.stagedFileCount} file(s), ${incoming.totalStagedBytes} bytes in ${incoming.stagingDurationMs}ms`,
+        metadata: rec.summary.assetMetrics as unknown as Record<string, unknown>,
+      });
+    }
 
     rec.summary.workerPid = params.workerPid;
     rec.summary.workerExitCode = params.workerExitCode;
@@ -657,14 +750,14 @@ export async function exportRenderLogWithSaveDialog(options: {
 }): Promise<{ canceled: boolean; ok: boolean; exportedFileName?: string; error?: string }> {
   const jobId = validateRenderJobId(options.rawJobId);
   if (!options.logStore.hasJob(jobId)) {
-    return { canceled: false, ok: false, error: `No render log available for job "${jobId}"` };
+    return { canceled: false, ok: false, error: UI_STRINGS.mainMessages.noRenderLogForJob(jobId) };
   }
 
   const defaultPath = path.join(options.defaultDir, options.logStore.suggestExportFilename(jobId));
   const picked = await options.showSaveDialog({
-    title: "Export Sanitized Render Diagnostic Log",
+    title: UI_STRINGS.dialogs.exportDiagLogTitle,
     defaultPath,
-    filters: [{ name: "JSON Diagnostic Logs (*.json)", extensions: ["json"] }],
+    filters: [{ name: UI_STRINGS.dialogs.filterJson, extensions: ["json"] }],
   });
 
   if (picked.canceled || !picked.filePath) {

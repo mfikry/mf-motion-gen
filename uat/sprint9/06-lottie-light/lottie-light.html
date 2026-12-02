@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>UAT 06 — Lottie-web 5.13.0 (lottie_light) + Local JSON</title>
+  <script src="https://cdn.jsdelivr.net/npm/lottie-web@5.13.0/build/player/lottie_light.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      background: #0b1120;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    #stage {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+    }
+    #hud {
+      position: absolute;
+      left: 40px;
+      top: 32px;
+      z-index: 2;
+      color: #a78bfa;
+      font-size: 24px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" data-composition-id="main" data-start="0" data-duration="2" data-width="1280" data-height="720" data-fps="30">
+    <div id="hud">UAT 06 · Lottie-light 5.13.0 + Local ./anim.json</div>
+  </div>
+  <script>
+    const ready = fetch("./anim.json")
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to load ./anim.json: HTTP " + res.status);
+        return res.json();
+      })
+      .then((animationData) => {
+        if (!window.lottie || typeof window.lottie.loadAnimation !== "function") {
+          throw new Error("window.lottie.loadAnimation is unavailable");
+        }
+        return new Promise((resolve, reject) => {
+          const anim = window.lottie.loadAnimation({
+            container: document.getElementById("stage"),
+            renderer: "svg",
+            loop: false,
+            autoplay: false,
+            animationData: animationData
+          });
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            anim.goToAndStop(0, true);
+            resolve(anim);
+          };
+          anim.addEventListener("DOMLoaded", finish);
+          anim.addEventListener("data_failed", () => {
+            if (!settled) {
+              settled = true;
+              reject(new Error("Lottie data_failed while loading ./anim.json"));
+            }
+          });
+          if (anim.isLoaded) {
+            finish();
+          } else {
+            setTimeout(() => {
+              if (!settled && anim.totalFrames > 0) finish();
+            }, 300);
+          }
+        });
+      });
+
+    window.__hf = window.__hf || {};
+    window.__hf.buildReady = window.__hf.buildReady || {};
+    window.__hf.buildReady.lottie = ready;
+
+    window.renderFrame = async function (tSec) {
+      const anim = await ready;
+      const frame = Math.max(0, Math.min(Math.max(0, anim.totalFrames - 1), Number(tSec || 0) * 30));
+      anim.goToAndStop(frame, true);
+    };
+
+    window.__timelines = {
+      main: {
+        duration: function () { return 2; },
+        seek: function (tSec) { return window.renderFrame(tSec); }
+      }
+    };
+  </script>
+</body>
+</html>

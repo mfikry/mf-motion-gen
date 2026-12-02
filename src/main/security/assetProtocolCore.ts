@@ -24,6 +24,7 @@ export const PREVIEW_ASSET_MIME_MAP: Record<string, string> = {
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
   ".json": "application/json; charset=utf-8",
+  ".glb": "model/gltf-binary",
 };
 
 export interface ParsedAssetUrlResult {
@@ -285,6 +286,13 @@ export function resolveSafeContainedPathSync(
   return { ok: true, canonicalFilePath };
 }
 
+export function stripAuthorCspMetaTags(html: string): string {
+  return html.replace(
+    /<meta\b[^>]*http-equiv\s*=\s*(?:"Content-Security-Policy"|'Content-Security-Policy'|Content-Security-Policy)[^>]*>/gi,
+    ""
+  );
+}
+
 export function buildPreviewEntryCsp(expectedOrigin: string): string {
   return [
     "default-src 'none'",
@@ -293,7 +301,7 @@ export function buildPreviewEntryCsp(expectedOrigin: string): string {
     `img-src data: blob: ${expectedOrigin}`,
     `font-src data: ${expectedOrigin}`,
     `media-src ${expectedOrigin}`,
-    "connect-src 'none'",
+    `connect-src ${expectedOrigin}`,
     "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",
@@ -383,9 +391,17 @@ export async function evaluateAssetProtocolRequest(
     throw err;
   }
 
-  const totalSize = fileStats.size;
   const isEntryDocument =
     normalizedLogicalPath === canonicalExpectedDecodedPath && (ext === ".html" || ext === ".htm");
+
+  let transformedBody: Buffer | null = null;
+  if (isEntryDocument) {
+    const rawHtml = await fileHandle.readFile({ encoding: "utf8" });
+    const sanitizedHtml = stripAuthorCspMetaTags(rawHtml);
+    transformedBody = Buffer.from(sanitizedHtml, "utf8");
+  }
+
+  const totalSize = transformedBody ? transformedBody.length : fileStats.size;
 
   const baseHeaders: Record<string, string> = {
     "Content-Type": mimeType,
@@ -431,6 +447,14 @@ export async function evaluateAssetProtocolRequest(
     baseHeaders["Content-Range"] = `bytes ${start}-${end}/${totalSize}`;
   }
   baseHeaders["Content-Length"] = String(end - start + 1);
+
+  if (transformedBody) {
+    await fileHandle.close();
+    return new Response(new Uint8Array(transformedBody.subarray(start, end + 1)), {
+      status,
+      headers: baseHeaders,
+    });
+  }
 
   const nodeStream = fileHandle.createReadStream({ start, end, autoClose: true });
   const webStream = Readable.toWeb(nodeStream) as unknown as ReadableStream;

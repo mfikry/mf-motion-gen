@@ -5,7 +5,10 @@ import type {
   RenderJobRequest,
   RenderProgressEvent,
 } from "../../shared/renderContracts.js";
-import { validateCompositionPreflight } from "../validation/hostPreflightValidator.js";
+import {
+  collectReferencedRelativePaths,
+  validateCompositionPreflight,
+} from "../validation/hostPreflightValidator.js";
 import {
   RenderWorkerHost,
   type WorkerDiagnosticSignal,
@@ -54,18 +57,75 @@ export class RenderCoordinator {
         ? { onProgress: onProgressOrHooks }
         : (onProgressOrHooks ?? {});
 
+    const entryFile = request.entryFile ?? "index.html";
     const preflight = validateCompositionPreflight(request.stageDir, {
-      entryFile: request.entryFile ?? "index.html",
+      entryFile,
     });
+    if (preflight.assetMetrics && request.initialAssetMetrics) {
+      const init = request.initialAssetMetrics;
+      preflight.assetMetrics.discoveredFileCount = Math.max(
+        preflight.assetMetrics.discoveredFileCount,
+        init.discoveredFileCount ?? 0
+      );
+      preflight.assetMetrics.ignoredDirectoryCount = Math.max(
+        preflight.assetMetrics.ignoredDirectoryCount,
+        init.ignoredDirectoryCount ?? 0
+      );
+      preflight.assetMetrics.ignoredFileCount = Math.max(
+        preflight.assetMetrics.ignoredFileCount,
+        init.ignoredFileCount ?? 0
+      );
+      preflight.assetMetrics.hashedFileCount = Math.max(
+        preflight.assetMetrics.hashedFileCount,
+        init.hashedFileCount ?? 0
+      );
+      preflight.assetMetrics.hashDurationMs = Math.max(
+        preflight.assetMetrics.hashDurationMs,
+        init.hashDurationMs ?? 0
+      );
+      preflight.assetMetrics.sourceDirSizeBytesEstimate =
+        init.sourceDirSizeBytesEstimate ?? preflight.assetMetrics.sourceDirSizeBytesEstimate;
+    }
     hooks.onPreflight?.(preflight);
 
     if (!preflight.ok) {
       throw new RenderPreflightError(preflight);
     }
 
+    let stagedAssetRelPaths = request.stagedAssetRelPaths;
+    if (!stagedAssetRelPaths && request.sourceMode !== "working_copy") {
+      stagedAssetRelPaths = collectReferencedRelativePaths(
+        preflight.stageDir,
+        entryFile,
+        preflight
+      );
+    } else if (!stagedAssetRelPaths && request.sourceMode === "working_copy" && preflight.entryPath) {
+      try {
+        const html = fs.readFileSync(preflight.entryPath, "utf8");
+        const hasDynHint =
+          /document\.createElement\s*\(/i.test(html) ||
+          /\.\s*src\s*=\s*[^"'`\s;]*[+`$]/i.test(html) ||
+          /\bimport\s*\(/i.test(html);
+        if (!hasDynHint) {
+          stagedAssetRelPaths = collectReferencedRelativePaths(
+            preflight.stageDir,
+            entryFile,
+            preflight
+          );
+        }
+      } catch {
+        // Fallback to working_copy copy if unreadable
+      }
+    }
+
     fs.mkdirSync(path.dirname(path.resolve(request.outputPath)), { recursive: true });
     const execution = await this.host.render(
-      { ...request, stageDir: preflight.stageDir },
+      {
+        ...request,
+        stageDir: preflight.stageDir,
+        entryFile,
+        stagedAssetRelPaths,
+      },
       hooks.onProgress,
       hooks.onDiagnostic
     );

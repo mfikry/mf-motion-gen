@@ -9,6 +9,7 @@ import {
 } from "../shared/frameMath.js";
 import {
   formatTelemetryMetric,
+  type BatchRenderStateSnapshot,
   type ExportRenderLogResult,
   type FpsFraction,
   type RenderJobLogSummary,
@@ -20,8 +21,15 @@ import {
   type RuntimeTelemetrySnapshot,
 } from "../shared/renderContracts.js";
 import type {
+  CompositionDependencyStatus,
+  DependencyConsentRequest,
+} from "../shared/dependencyContracts.js";
+import { UI_STRINGS } from "../shared/uiStrings.js";
+import type {
+  ApplyDependencyResolveResult,
   ApplyDiagnosticFixResult,
   AssetTreeNode,
+  AttachUserPackagePromptResult,
   BatchQueueEnqueueResult,
   ChooseExportPathResult,
   CompositionAnalysisReport,
@@ -32,6 +40,10 @@ import type {
   ImportProjectPromptResult,
   InspectElementResult,
   OpenProjectPromptResult,
+  ParityVerificationProgressEvent,
+  PreviewBounds,
+  PreviewDependencyResolveResult,
+  PreviewOverlayVisibilityResult,
   PreviewSessionInfo,
   PreviewViewportState,
   RemoveCompositionResult,
@@ -64,7 +76,23 @@ interface StudioBridge {
   removeComposition(compositionId: string, force?: boolean): Promise<RemoveCompositionResult>;
   updateCompositionExportSettings(compositionId: string, exportSettings: ProjectExportSettings): Promise<ProjectWorkspaceSnapshot>;
   enqueueBatchRender(mode: "selected" | "all_valid", compositionIds?: string[]): Promise<BatchQueueEnqueueResult>;
+  cancelBatchRender(batchId?: string): Promise<{
+    cancelled: boolean;
+    unsubmittedCancelled: number;
+    queuedCancelled: number;
+    activeCancelled: boolean;
+    batchState: BatchRenderStateSnapshot | null;
+  }>;
+  getBatchRenderState(): Promise<BatchRenderStateSnapshot | null>;
   getWorkspaceSnapshot(): Promise<ProjectWorkspaceSnapshot | null>;
+  getDependencyStatus(compositionId?: string): Promise<CompositionDependencyStatus | null>;
+  previewDependencyResolution(compositionId: string, findingId: string, userApproved?: boolean): Promise<PreviewDependencyResolveResult>;
+  applyDependencyResolution(proposalId: string): Promise<ApplyDependencyResolveResult>;
+  attachUserPackageDialog(compositionId: string, targetPackageName?: string): Promise<AttachUserPackagePromptResult>;
+  applyUserPackageAttachment(proposalId: string): Promise<ApplyDependencyResolveResult>;
+  runWebGlParityVerification(compositionId: string): Promise<{ ok: boolean; dependencyStatus: CompositionDependencyStatus | null; error?: string }>;
+  markParityVerified(compositionId: string, verified?: boolean): Promise<{ ok: boolean; dependencyStatus: CompositionDependencyStatus | null }>;
+  cancelDependencyDiff(proposalId?: string): Promise<{ ok: boolean }>;
   refreshAssetTree(sessionId: string): Promise<{ preflight: any; assetTree: AssetTreeNode[]; localAssets: string[]; analysis: CompositionAnalysisReport }>;
   runStaticAnalysis(sessionId: string): Promise<CompositionAnalysisReport>;
   inspectDiagnosticElement(sessionId: string, selector: string): Promise<InspectElementResult>;
@@ -79,6 +107,7 @@ interface StudioBridge {
     mode: ViewportScaleMode;
     panelRect: { x: number; y: number; width: number; height: number };
   }): Promise<PreviewViewportState>;
+  setPreviewOverlayVisibility(payload: { suspended: boolean; captureOnly?: boolean }): Promise<PreviewOverlayVisibilityResult>;
   seekPreview(sessionId: string, timeSec: number): Promise<{
     durationSec: number | null;
     currentTimeSec: number;
@@ -92,7 +121,7 @@ interface StudioBridge {
     seekSupported: boolean;
     markersSec: number[];
   }>;
-  chooseExportPath(payload: { sessionId: string; format: "mp4" | "mov" }): Promise<ChooseExportPathResult>;
+  chooseExportPath(payload: { sessionId: string; format?: "mp4" | "mov" }): Promise<ChooseExportPathResult>;
   startSessionRender(payload: {
     sessionId: string;
     format: "mp4" | "mov";
@@ -136,6 +165,8 @@ interface StudioBridge {
   }): Promise<{ ok: boolean }>;
   onWorkspaceUpdated(cb: (snapshot: ProjectWorkspaceSnapshot | null) => void): () => void;
   onBatchImportProgress(cb: (ev: BatchImportProgressEvent) => void): () => void;
+  onBatchRenderUpdated(cb: (ev: BatchRenderStateSnapshot) => void): () => void;
+  onParityProgress(cb: (ev: ParityVerificationProgressEvent) => void): () => void;
   onSecurityViolation(cb: (ev: any) => void): () => void;
   onRenderProgress(cb: (ev: RenderProgressEvent) => void): () => void;
   onRenderComplete(cb: (ev: RenderJobResult) => void): () => void;
@@ -204,6 +235,26 @@ const btnRefreshAssets = el<HTMLButtonElement>("btnRefreshAssets");
 const inspPreflightStatus = el("inspPreflightStatus");
 const listAssets = el("listAssets");
 const listPreflightIssues = el("listPreflightIssues");
+const depRenderReadinessBadge = el("depRenderReadinessBadge");
+const btnRefreshDeps = el<HTMLButtonElement>("btnRefreshDeps");
+const depPrimaryStateBadge = el("depPrimaryStateBadge");
+const depQuotaInfo = el("depQuotaInfo");
+const depWorkflowBanner = el("depWorkflowBanner");
+const lblDepWorkflowTitle = el("lblDepWorkflowTitle");
+const lblDepWorkflowBody = el("lblDepWorkflowBody");
+const depProgressBar = el("depProgressBar");
+const depWorkflowActions = el("depWorkflowActions");
+const btnReviewPendingDepDiff = el<HTMLButtonElement>("btnReviewPendingDepDiff");
+const depParityNote = el("depParityNote");
+const depPromotionBanner = el("depPromotionBanner");
+const btnAttachLocalPackage = el<HTMLButtonElement>("btnAttachLocalPackage");
+const btnVerifyExportParity = el<HTMLButtonElement>("btnVerifyExportParity");
+const depConsentBox = el("depConsentBox");
+const lblDepConsentText = el("lblDepConsentText");
+const btnCancelDepConsent = el<HTMLButtonElement>("btnCancelDepConsent");
+const btnConfirmDepConsent = el<HTMLButtonElement>("btnConfirmDepConsent");
+const listDependencies = el("listDependencies");
+const listDepLockFiles = el("listDepLockFiles");
 const inspDiagTotal = el("inspDiagTotal");
 const btnRunAnalysis = el<HTMLButtonElement>("btnRunAnalysis");
 const diagFilterButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-diag-cat]"));
@@ -238,6 +289,7 @@ const scaleButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[d
 const lblViewportScale = el("lblViewportScale");
 const lblSeekContract = el("lblSeekContract");
 const viewportStage = el("viewportStage");
+const viewportMenuBackdrop = el<HTMLImageElement>("viewportMenuBackdrop");
 const viewportEmptyNote = el("viewportEmptyNote");
 const btnFirstFrame = el<HTMLButtonElement>("btnFirstFrame");
 const btnPrevFrame = el<HTMLButtonElement>("btnPrevFrame");
@@ -273,6 +325,11 @@ const lblRenderElapsed = el("lblRenderElapsed");
 const lblRenderThroughput = el("lblRenderThroughput");
 const progressFill = el("progressFill");
 const lblRenderBatchCounts = el("lblRenderBatchCounts");
+const batchLiveBox = el("batchLiveBox");
+const lblBatchOverview = el("lblBatchOverview");
+const btnCancelBatch = el<HTMLButtonElement>("btnCancelBatch");
+const lblBatchCapacityLine = el("lblBatchCapacityLine");
+const lblBatchActivityNote = el("lblBatchActivityNote");
 const lblRenderOutcome = el("lblRenderOutcome");
 const btnOpenOutput = el<HTMLButtonElement>("btnOpenOutput");
 const batchSummaryBox = el("batchSummaryBox");
@@ -284,6 +341,7 @@ const lblQueueCountsLine = el("lblQueueCountsLine");
 const listRenderQueue = el("listRenderQueue");
 const lblLogSelectedJob = el("lblLogSelectedJob");
 const btnExportJobLog = el<HTMLButtonElement>("btnExportJobLog");
+const lblLogIdentity = el("lblLogIdentity");
 const lblLogMetaLine = el("lblLogMetaLine");
 const lblLogTruncationWarn = el("lblLogTruncationWarn");
 const listRenderLogs = el("listRenderLogs");
@@ -306,6 +364,7 @@ interface WorkbenchState {
   loopEnabled: boolean;
   snapEnabled: boolean;
   exportTicketId: string | undefined;
+  selectedOutputDir: string | null;
   activeJobId: string | null;
   completedJobId: string | null;
   renderStartedAtMs: number | null;
@@ -315,14 +374,24 @@ interface WorkbenchState {
   activeDiagFilter: "ALL" | DiagnosticCategory;
   selectedDiagId: string | null;
   pendingDiff: DiagnosticCodeDiffPreview | null;
+  pendingDependencyDiff: { mode: "resolve" | "user_package"; proposalId: string; compositionId: string } | null;
+  dependencyStatus: CompositionDependencyStatus | null;
+  pendingConsent: { compositionId: string; consent: DependencyConsentRequest } | null;
+  depResolveBusyLabel: string | null;
+  depAppliedFeedback: { compositionId: string; message: string; nextStep: string } | null;
+  depActionError: { compositionId: string; message: string; pkgLabel?: string } | null;
+  parityProgressState: ParityVerificationProgressEvent | null;
+  parityRunInFlight: boolean;
   queueSnapshot: RenderQueueSnapshot | null;
   lastQueueVersion: number;
   telemetry: RuntimeTelemetrySnapshot | null;
   lastTelemetrySampledAtMs: number;
   selectedLogJobId: string | null;
   selectedJobLog: RenderJobLogSummary | null;
+  logSelectionLockedByUser: boolean;
   activeProgressByJobId: Record<string, { stage: string; framesRendered: number | null; totalFrames: number | null; progress: number }>;
   displayedRenderJobId: string | null;
+  batchRenderState: BatchRenderStateSnapshot | null;
   batchRun: {
     active: boolean;
     startedAtMs: number;
@@ -350,6 +419,7 @@ interface WorkbenchState {
   workspace: ProjectWorkspaceSnapshot | null;
   pendingCandidates: HtmlCandidateEntry[];
   project: ProjectSessionSummary | null;
+  runtimeInfo: RuntimeInfoSnapshot | null;
   isDirty: boolean;
   isDisposed: boolean;
 }
@@ -365,6 +435,7 @@ const state: WorkbenchState = {
   loopEnabled: true,
   snapEnabled: false,
   exportTicketId: undefined,
+  selectedOutputDir: null,
   activeJobId: null,
   completedJobId: null,
   renderStartedAtMs: null,
@@ -374,19 +445,30 @@ const state: WorkbenchState = {
   activeDiagFilter: "ALL",
   selectedDiagId: null,
   pendingDiff: null,
+  pendingDependencyDiff: null,
+  dependencyStatus: null,
+  pendingConsent: null,
+  depResolveBusyLabel: null,
+  depAppliedFeedback: null,
+  depActionError: null,
+  parityProgressState: null,
+  parityRunInFlight: false,
   queueSnapshot: null,
   lastQueueVersion: -1,
   telemetry: null,
   lastTelemetrySampledAtMs: -1,
   selectedLogJobId: null,
   selectedJobLog: null,
+  logSelectionLockedByUser: false,
   activeProgressByJobId: {},
   displayedRenderJobId: null,
+  batchRenderState: null,
   batchRun: null,
   lastBatchSummary: null,
   workspace: null,
   pendingCandidates: [],
   project: null,
+  runtimeInfo: null,
   isDirty: false,
   isDisposed: false,
 };
@@ -397,10 +479,12 @@ let lastFrameTimestampMs = 0;
 let playAccumulatorSec = 0;
 let seekInFlight = false;
 let pendingSeekFrame: number | null = null;
+let projectWorkspaceSyncEpoch = 0;
+const knownQueueJobIds = new Set<string>();
 
 function formatUnknown(val: string | number | null | undefined, suffix = ""): { text: string; isUnknown: boolean } {
   if (val === null || val === undefined || val === "") {
-    return { text: "Unknown", isUnknown: true };
+    return { text: UI_STRINGS.leftPanel.inspUnknown, isUnknown: true };
   }
   return { text: `${val}${suffix}`, isUnknown: false };
 }
@@ -408,6 +492,67 @@ function formatUnknown(val: string | number | null | undefined, suffix = ""): { 
 function setFieldValue(target: HTMLElement, text: string, isUnknown = false): void {
   target.textContent = text;
   target.className = isUnknown ? "kv-val unknown" : "kv-val";
+}
+
+let addProjectMenuOpen = false;
+let menuOverlaySeq = 0;
+
+function positionMenuBackdrop(bounds: PreviewBounds | null): void {
+  if (!bounds) {
+    viewportMenuBackdrop.classList.add("hidden");
+    return;
+  }
+  const stageRect = viewportStage.getBoundingClientRect();
+  viewportMenuBackdrop.style.left = `${Math.max(0, Math.round(bounds.x - stageRect.left))}px`;
+  viewportMenuBackdrop.style.top = `${Math.max(0, Math.round(bounds.y - stageRect.top))}px`;
+  viewportMenuBackdrop.style.width = `${Math.max(1, Math.round(bounds.width))}px`;
+  viewportMenuBackdrop.style.height = `${Math.max(1, Math.round(bounds.height))}px`;
+}
+
+function setAddProjectMenuOpen(open: boolean): void {
+  if (addProjectMenuOpen === open && addProjectMenu.classList.contains("hidden") === !open) {
+    return;
+  }
+  addProjectMenuOpen = open;
+  addProjectMenu.classList.toggle("hidden", !open);
+  btnAddToProject.setAttribute("aria-expanded", open ? "true" : "false");
+  const seq = ++menuOverlaySeq;
+
+  if (!open) {
+    viewportMenuBackdrop.classList.add("hidden");
+    viewportMenuBackdrop.removeAttribute("src");
+    void window.mfStudio.setPreviewOverlayVisibility({ suspended: false }).catch(() => {});
+    return;
+  }
+
+  void window.mfStudio
+    .setPreviewOverlayVisibility({ suspended: true, captureOnly: true })
+    .then(async (res) => {
+      if (state.isDisposed || seq !== menuOverlaySeq || !addProjectMenuOpen) {
+        return;
+      }
+      if (res.snapshotDataUrl && res.bounds) {
+        viewportMenuBackdrop.src = res.snapshotDataUrl;
+        positionMenuBackdrop(res.bounds);
+        viewportMenuBackdrop.classList.remove("hidden");
+        try {
+          await viewportMenuBackdrop.decode();
+        } catch {
+          // Ignore image decode errors; fall back safely
+        }
+      } else {
+        viewportMenuBackdrop.classList.add("hidden");
+      }
+      if (state.isDisposed || seq !== menuOverlaySeq || !addProjectMenuOpen) {
+        viewportMenuBackdrop.classList.add("hidden");
+        viewportMenuBackdrop.removeAttribute("src");
+        return;
+      }
+      await window.mfStudio.setPreviewOverlayVisibility({ suspended: true });
+    })
+    .catch(() => {
+      // Window closing/disposing
+    });
 }
 
 function syncViewportToMain(): void {
@@ -420,8 +565,11 @@ function syncViewportToMain(): void {
     })
     .then((vp) => {
       lblViewportScale.textContent = state.session
-        ? `${state.viewportMode === "fit" ? "Fit" : state.viewportMode + "%"} (${Math.round(vp.scaleFactor * 100)}%)`
+        ? `${state.viewportMode === "fit" ? UI_STRINGS.preview.scaleFit : state.viewportMode + "%"} (${Math.round(vp.scaleFactor * 100)}%)`
         : "-";
+      if (addProjectMenuOpen && !viewportMenuBackdrop.classList.contains("hidden")) {
+        positionMenuBackdrop(vp.bounds);
+      }
     })
     .catch(() => {
       // Window closing/initializing
@@ -438,7 +586,7 @@ function stopPlayback(): void {
     window.clearTimeout(fallbackTimerHandle);
     fallbackTimerHandle = null;
   }
-  btnPlayPause.textContent = "Play";
+  btnPlayPause.textContent = UI_STRINGS.preview.playBtn;
 }
 
 function renderTimeReadout(): void {
@@ -449,7 +597,9 @@ function renderTimeReadout(): void {
   rngFrameScrubber.value = String(clamped);
   lblTimecode.textContent = formatTimecode(clamped, state.effectiveFps);
   lblFrameCounter.textContent =
-    state.totalFrames > 0 ? `Frame ${clamped} / ${maxFrameIdx} (${state.totalFrames}f)` : "Frame 0 / 0";
+    state.totalFrames > 0
+      ? UI_STRINGS.preview.frameCounter(clamped, maxFrameIdx, state.totalFrames)
+      : UI_STRINGS.preview.frameCounterEmpty;
   lblTimeSec.textContent = `${timeSec.toFixed(3)}s`;
 }
 
@@ -473,7 +623,9 @@ async function flushSeekFrame(frameIndex: number): Promise<void> {
       const tSec = frameToTimeSec(nextTarget, state.effectiveFps, maxTotal);
       const res = await window.mfStudio.seekPreview(state.session.sessionId, tSec);
       state.seekSupported = res.seekSupported;
-      lblSeekContract.textContent = res.seekSupported ? "Seek Ready" : "No Seek Contract";
+      lblSeekContract.textContent = res.seekSupported
+        ? UI_STRINGS.preview.seekReady
+        : UI_STRINGS.preview.noSeekContract;
       lblSeekContract.className = res.seekSupported ? "text-ok" : "text-warn";
       nextTarget = pendingSeekFrame;
     }
@@ -560,7 +712,7 @@ function togglePlayback(): void {
   state.playing = true;
   lastFrameTimestampMs = performance.now();
   playAccumulatorSec = 0;
-  btnPlayPause.textContent = "Pause";
+  btnPlayPause.textContent = UI_STRINGS.preview.pauseBtn;
   scheduleNextPlaybackTick();
 }
 
@@ -576,7 +728,7 @@ function populateExportFpsSelector(sourceFps: FpsFraction | null): void {
   if (!state.session) {
     const emptyOpt = document.createElement("option");
     emptyOpt.value = "";
-    emptyOpt.textContent = "-- Select Export FPS --";
+    emptyOpt.textContent = UI_STRINGS.exportPanel.fpsSelectOption;
     selExportFps.appendChild(emptyOpt);
     selExportFps.disabled = true;
     return;
@@ -585,10 +737,10 @@ function populateExportFpsSelector(sourceFps: FpsFraction | null): void {
   const headOpt = document.createElement("option");
   if (sourceFps !== null) {
     headOpt.value = "source";
-    headOpt.textContent = `Source FPS (${formatFpsLabel(sourceFps)})`;
+    headOpt.textContent = UI_STRINGS.exportPanel.fpsSourceOption(formatFpsLabel(sourceFps));
   } else {
     headOpt.value = "";
-    headOpt.textContent = "-- Select Export FPS (Required) --";
+    headOpt.textContent = `-- ${UI_STRINGS.exportPanel.fpsSelectOption.replace(/^-+\s*|\s*-+$/g, "")} (Wajib) --`;
   }
   headOpt.selected = true;
   selExportFps.appendChild(headOpt);
@@ -606,10 +758,10 @@ function updateProjectChipAndButtons(): void {
   const compCount = state.workspace?.compositions.length ?? (state.session ? 1 : 0);
   btnAddToProject.disabled = !state.session && compCount === 0;
   if (!state.session && compCount === 0) {
-    addProjectMenu.classList.add("hidden");
-    chipProjectStatus.textContent = "Project: None";
+    setAddProjectMenuOpen(false);
+    chipProjectStatus.textContent = UI_STRINGS.topBar.noProject;
     chipProjectStatus.className = "chip";
-    chipProjectStatus.title = "No project session active";
+    chipProjectStatus.title = UI_STRINGS.topBar.noProjectTitle;
     btnSaveProject.disabled = true;
     btnSaveProjectAs.disabled = true;
     void window.mfStudio.syncProjectUiState({ isDirty: false, exportSettings: null });
@@ -623,18 +775,22 @@ function updateProjectChipAndButtons(): void {
     state.workspace?.projectTitle ||
     state.project?.projectTitle ||
     state.session?.title ||
-    "Untitled";
-  const compSuffix = compCount > 1 ? ` · ${compCount} comps` : "";
+    "Tanpa Judul";
+  const compSuffix = compCount > 1 ? UI_STRINGS.topBar.compsSuffix(compCount) : "";
   const hasSaved = Boolean(state.project?.hasSavedTarget || state.workspace?.hasSavedTarget);
   const effectiveDirty = state.isDirty || Boolean(state.workspace?.isDirty);
-  const suffix = effectiveDirty ? " · Unsaved*" : hasSaved ? " · Saved" : " · Unsaved";
-  chipProjectStatus.textContent = `Project: ${label}${compSuffix}${suffix}`;
+  const statusLabel = effectiveDirty
+    ? UI_STRINGS.topBar.statusUnsavedChanges
+    : hasSaved
+      ? UI_STRINGS.topBar.statusSaved
+      : UI_STRINGS.topBar.statusUnsavedProject;
+  chipProjectStatus.textContent = `${UI_STRINGS.topBar.projectChipPrefix}: ${label}${compSuffix} · ${statusLabel}`;
   chipProjectStatus.className = effectiveDirty || !hasSaved ? "chip warn" : "chip ok";
   const warningsText =
     state.project?.saveWarnings && state.project.saveWarnings.length > 0
       ? `\n${state.project.saveWarnings.join("\n")}`
       : "";
-  chipProjectStatus.title = `${label}${compSuffix}${warningsText}`;
+  chipProjectStatus.title = `${label}${compSuffix} — ${statusLabel}${warningsText}`;
   void window.mfStudio.syncProjectUiState({
     isDirty: effectiveDirty,
     exportSettings: state.session ? collectCurrentExportSettings() : null,
@@ -708,6 +864,7 @@ function markProjectDirty(): void {
 
 async function triggerSaveProject(saveAs: boolean): Promise<boolean> {
   if (!state.session) return false;
+  const saveStartEpoch = ++projectWorkspaceSyncEpoch;
   const res = await window.mfStudio.saveProject({
     sessionId: state.session.sessionId,
     saveAs,
@@ -718,15 +875,20 @@ async function triggerSaveProject(saveAs: boolean): Promise<boolean> {
     return false;
   }
   if (!res.ok || !res.project) {
-    lblExportValidation.textContent = res.error || "Failed to save project archive.";
+    lblExportValidation.textContent = res.error || UI_STRINGS.mainMessages.failedSaveProject;
     return false;
   }
   state.project = res.project;
-  state.isDirty = false;
-  updateProjectChipAndButtons();
+  if (saveStartEpoch === projectWorkspaceSyncEpoch) {
+    if (res.workspace) {
+      state.workspace = res.workspace;
+    }
+    state.isDirty = false;
+    updateProjectChipAndButtons();
+  }
   if (res.warnings && res.warnings.length > 0) {
-    lblExportValidation.textContent = `Project saved (${res.warnings[0]})`;
-  } else if (!lblExportValidation.textContent.includes("Select Export FPS")) {
+    lblExportValidation.textContent = UI_STRINGS.mainMessages.projectSavedWarning(res.warnings[0]);
+  } else if (lblExportValidation.textContent !== UI_STRINGS.exportPanel.needExportFpsError) {
     lblExportValidation.textContent = "";
   }
   return true;
@@ -768,15 +930,17 @@ function resolveSelectedExportFps(): FpsFraction | null {
 
 function persistActiveCompositionExportSettings(): void {
   if (!state.session || !state.workspace?.activeCompositionId) return;
+  const syncEpoch = ++projectWorkspaceSyncEpoch;
   const settings = collectCurrentExportSettings();
   void window.mfStudio
     .updateCompositionExportSettings(state.workspace.activeCompositionId, settings)
     .then((ws) => {
-      if (!state.isDisposed) {
+      if (!state.isDisposed && syncEpoch === projectWorkspaceSyncEpoch) {
         state.workspace = ws;
         state.isDirty = ws.isDirty;
         updateProjectChipAndButtons();
         renderCompositionList();
+        void refreshActiveDependencyStatus();
       }
     })
     .catch(() => {
@@ -803,13 +967,25 @@ function syncExportReadyState(): void {
   if (!resolved) {
     btnRender.disabled = true;
     btnAddToQueue.disabled = true;
-    lblExportValidation.textContent = "Select Export FPS before rendering (source FPS is Unknown).";
+    lblExportValidation.textContent = UI_STRINGS.exportPanel.needExportFpsError;
   } else {
     btnRender.disabled = activeOrPending;
     btnAddToQueue.disabled = false;
-    if (lblExportValidation.textContent.includes("Select Export FPS")) {
+    if (lblExportValidation.textContent === UI_STRINGS.exportPanel.needExportFpsError) {
       lblExportValidation.textContent = "";
     }
+  }
+}
+
+function renderOutputDirectorySelection(): void {
+  if (state.selectedOutputDir) {
+    btnChooseOutput.textContent = UI_STRINGS.exportPanel.changeFolderBtn;
+    lblExportDest.textContent = state.selectedOutputDir;
+    lblExportDest.title = state.selectedOutputDir;
+  } else {
+    btnChooseOutput.textContent = UI_STRINGS.exportPanel.chooseFolderBtn;
+    lblExportDest.textContent = UI_STRINGS.exportPanel.defaultTempFolder;
+    lblExportDest.title = UI_STRINGS.exportPanel.defaultTempFolder;
   }
 }
 
@@ -824,9 +1000,7 @@ function updateExportInspectorVisibility(): void {
     inpCrf.disabled = true;
     proresInfoBox.classList.remove("hidden");
   }
-  // Changing format invalidates any prior Save dialog ticket for another extension
-  state.exportTicketId = undefined;
-  lblExportDest.textContent = "Default temp folder";
+  renderOutputDirectorySelection();
   lblExportValidation.textContent = "";
   syncExportReadyState();
 }
@@ -874,9 +1048,18 @@ function renderAssetTreeNodes(container: HTMLElement, nodes: AssetTreeNode[], de
     row.appendChild(meta);
     wrap.appendChild(row);
 
-    if (node.diagnosticMessage && (node.validationStatus === "missing" || node.validationStatus === "blocked" || node.validationStatus === "unsupported")) {
+    if (
+      node.diagnosticMessage &&
+      (node.validationStatus === "missing" ||
+        node.validationStatus === "blocked" ||
+        node.validationStatus === "unsupported" ||
+        node.validationStatus === "ignored")
+    ) {
       const diag = document.createElement("div");
-      diag.className = node.validationStatus === "unsupported" ? "text-warn" : "text-err";
+      diag.className =
+        node.validationStatus === "unsupported" || node.validationStatus === "ignored"
+          ? "text-warn"
+          : "text-err";
       diag.style.paddingLeft = `${10 + depth * 12}px`;
       diag.style.fontSize = "10px";
       diag.textContent = node.diagnosticMessage;
@@ -891,18 +1074,495 @@ function renderAssetTreeNodes(container: HTMLElement, nodes: AssetTreeNode[], de
 }
 
 const CATEGORY_LABELS: Record<DiagnosticCategory, string> = {
-  PERSISTENT: "PERSISTENT",
-  TRANSIENT: "TRANSIENT",
-  TIMELINE_CONTROLLED: "TIMELINE-CONTROLLED",
-  MEDIA: "MEDIA",
-  WARNING_AMBIGUOUS: "WARNING / AMBIGUOUS",
+  PERSISTENT: UI_STRINGS.analyzer.filterPersistent,
+  TRANSIENT: UI_STRINGS.analyzer.filterTransient,
+  TIMELINE_CONTROLLED: UI_STRINGS.analyzer.filterTimeline,
+  MEDIA: UI_STRINGS.analyzer.filterMedia,
+  WARNING_AMBIGUOUS: UI_STRINGS.analyzer.filterWarning,
 };
 
 function closeCodeDiffDrawer(): void {
   state.pendingDiff = null;
+  state.pendingDependencyDiff = null;
   codeDiffDrawer.classList.add("hidden");
   diffLinesView.innerHTML = "";
   lblDiffApplyStatus.textContent = "";
+}
+
+const UX_STATE_LABELS = UI_STRINGS.deps.uxStateLabels;
+
+const READINESS_LABELS = UI_STRINGS.deps.readinessLabels;
+
+function openDependencyCodeDiff(
+  diff: DiagnosticCodeDiffPreview,
+  mode: "resolve" | "user_package",
+  compositionId: string
+): void {
+  state.pendingDiff = null;
+  state.pendingDependencyDiff = { mode, proposalId: diff.proposalId, compositionId };
+  lblDiffTargetFile.textContent = diff.targetFile;
+  lblDiffTitle.textContent = diff.title;
+  lblDiffHashNote.textContent = UI_STRINGS.analyzer.hashNoteDep(diff.expectedBeforeSha256.slice(0, 12));
+  lblDiffApplyStatus.textContent = "";
+  diffLinesView.innerHTML = "";
+  for (const line of diff.diffText.split(/\r?\n/)) {
+    const lineDiv = document.createElement("div");
+    if (line.startsWith("+ ")) lineDiv.className = "diff-line-add";
+    else if (line.startsWith("- ")) lineDiv.className = "diff-line-del";
+    else if (line.startsWith("---") || line.startsWith("+++") || line.startsWith("@@")) lineDiv.className = "diff-line-hdr";
+    lineDiv.textContent = line;
+    diffLinesView.appendChild(lineDiv);
+  }
+  btnConfirmApplyDiff.disabled = false;
+  codeDiffDrawer.classList.remove("hidden");
+  renderDependencyStatus(state.dependencyStatus);
+  try {
+    codeDiffDrawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    btnConfirmApplyDiff.focus({ preventScroll: true });
+  } catch {
+    // Ignore focus/scroll errors in headless tests
+  }
+}
+
+const PARITY_STAGE_LABELS = UI_STRINGS.deps.parityStageLabels;
+
+function updateDependencyWorkflowGuide(status: CompositionDependencyStatus | null): void {
+  if (!status) {
+    depWorkflowBanner.className = "dep-guide-box hidden";
+    depProgressBar.classList.add("hidden");
+    depWorkflowActions.classList.add("hidden");
+    return;
+  }
+
+  const compId = status.compositionId;
+  const setGuide = (
+    tone: "info" | "warn" | "ok" | "err",
+    title: string,
+    body: string,
+    options: { showProgress?: boolean; showReviewJump?: boolean } = {}
+  ): void => {
+    depWorkflowBanner.className = `dep-guide-box ${tone}`;
+    lblDepWorkflowTitle.textContent = title;
+    lblDepWorkflowBody.textContent = body;
+    depProgressBar.classList.toggle("hidden", !options.showProgress);
+    depWorkflowActions.classList.toggle("hidden", !options.showReviewJump);
+  };
+
+  if (state.parityRunInFlight) {
+    const pEv = state.parityProgressState && state.parityProgressState.compositionId === compId ? state.parityProgressState : null;
+    const stageText = pEv ? (PARITY_STAGE_LABELS[pEv.stage] ?? pEv.stage) : PARITY_STAGE_LABELS.preparing;
+    setGuide(
+      "info",
+      UI_STRINGS.deps.stepTitles.parityRunning(stageText),
+      pEv?.message ?? UI_STRINGS.deps.stepBodies.parityDefault,
+      { showProgress: true }
+    );
+    return;
+  }
+
+  if (state.depResolveBusyLabel) {
+    setGuide(
+      "info",
+      UI_STRINGS.deps.stepTitles.resolving,
+      state.depResolveBusyLabel,
+      { showProgress: true }
+    );
+    return;
+  }
+
+  if (state.pendingConsent && state.pendingConsent.compositionId === compId) {
+    const cr = state.pendingConsent.consent;
+    setGuide(
+      "warn",
+      UI_STRINGS.deps.stepTitles.consentRequired,
+      UI_STRINGS.deps.stepBodies.consentDetail(cr)
+    );
+    return;
+  }
+
+  if (state.pendingDependencyDiff && state.pendingDependencyDiff.compositionId === compId) {
+    setGuide(
+      "info",
+      UI_STRINGS.deps.stepTitles.readyForReview,
+      UI_STRINGS.deps.stepBodies.readyForReview,
+      { showReviewJump: true }
+    );
+    return;
+  }
+
+  if (state.depActionError && state.depActionError.compositionId === compId) {
+    setGuide(
+      "err",
+      UI_STRINGS.deps.stepTitles.actionFailed,
+      UI_STRINGS.deps.stepBodies.actionFailed(
+        state.depActionError.message,
+        state.depActionError.pkgLabel
+      )
+    );
+    return;
+  }
+
+  if (status.lastParityError && status.renderReadiness !== "render_ready") {
+    setGuide(
+      "err",
+      UI_STRINGS.deps.stepTitles.parityFailed,
+      UI_STRINGS.deps.stepBodies.parityFailed(status.lastParityError)
+    );
+    return;
+  }
+
+  if (state.depAppliedFeedback && state.depAppliedFeedback.compositionId === compId && status.scan.blockers.length === 0) {
+    setGuide(
+      "ok",
+      UI_STRINGS.deps.stepTitles.appliedSuccess,
+      state.depAppliedFeedback.message
+    );
+    return;
+  }
+
+  if (status.candidateActions.length > 0) {
+    const primaryAction = status.candidateActions[0];
+    if (primaryAction.resolutionChannel === "bundled_catalog") {
+      setGuide(
+        "warn",
+        UI_STRINGS.deps.stepTitles.step1Detected,
+        UI_STRINGS.deps.stepBodies.step1Bundled(primaryAction.packageName, primaryAction.resolvedVersion ?? "?")
+      );
+      return;
+    }
+    if (primaryAction.resolutionChannel === "main_cache") {
+      setGuide(
+        "warn",
+        UI_STRINGS.deps.stepTitles.step1Cache,
+        UI_STRINGS.deps.stepBodies.step1Cache(primaryAction.packageName, primaryAction.resolvedVersion ?? "?")
+      );
+      return;
+    }
+    if (primaryAction.resolutionChannel === "on_demand_allowlist") {
+      setGuide(
+        "warn",
+        UI_STRINGS.deps.stepTitles.step1OnDemand,
+        UI_STRINGS.deps.stepBodies.step1OnDemand(
+          primaryAction.packageName,
+          primaryAction.resolvedVersion ?? "?",
+          primaryAction.consentHost ?? "CDN terkurasi"
+        )
+      );
+      return;
+    }
+    if (primaryAction.resolutionChannel === "user_package_only") {
+      setGuide(
+        "warn",
+        UI_STRINGS.deps.stepTitles.step1Deferred,
+        UI_STRINGS.deps.stepBodies.step1Deferred(primaryAction.packageName)
+      );
+      return;
+    }
+    setGuide(
+      "err",
+      UI_STRINGS.deps.stepTitles.blockedRef,
+      UI_STRINGS.deps.stepBodies.blockedRef
+    );
+    return;
+  }
+
+  if (status.renderReadiness === "unsupported_for_export") {
+    setGuide(
+      "err",
+      UI_STRINGS.deps.stepTitles.unsupportedExport,
+      status.parityNote || UI_STRINGS.deps.parityNotes.pixiEsmUnsupported
+    );
+    return;
+  }
+
+  if (status.renderReadiness === "preview_available_export_not_verified") {
+    setGuide(
+      "warn",
+      UI_STRINGS.deps.stepTitles.verifyParityRequired,
+      UI_STRINGS.deps.stepBodies.verifyParityPrompt
+    );
+    return;
+  }
+
+  if (status.renderReadiness === "render_ready") {
+    setGuide(
+      "ok",
+      UI_STRINGS.deps.stepTitles.renderReadyOffline,
+      UI_STRINGS.deps.stepBodies.renderReadyPrompt
+    );
+    return;
+  }
+
+  depWorkflowBanner.className = "dep-guide-box hidden";
+}
+
+function renderDependencyStatus(status: CompositionDependencyStatus | null): void {
+  state.dependencyStatus = status;
+  if (!status) {
+    depRenderReadinessBadge.textContent = "-";
+    depRenderReadinessBadge.className = "pill";
+    depPrimaryStateBadge.textContent = "-";
+    depQuotaInfo.textContent = UI_STRINGS.deps.quotaInitial;
+    depParityNote.textContent = "";
+    depPromotionBanner.classList.add("hidden");
+    depConsentBox.classList.add("hidden");
+    updateDependencyWorkflowGuide(null);
+    btnAttachLocalPackage.disabled = true;
+    btnVerifyExportParity.classList.add("hidden");
+    btnVerifyExportParity.disabled = true;
+    btnRefreshDeps.disabled = true;
+    listDependencies.innerHTML = UI_STRINGS.deps.noDepsScanned;
+    listDepLockFiles.innerHTML = UI_STRINGS.deps.noLockedPackages;
+    return;
+  }
+
+  const readiness = READINESS_LABELS[status.renderReadiness] ?? { text: status.renderReadiness, pillClass: "pill" };
+  depRenderReadinessBadge.textContent = readiness.text;
+  depRenderReadinessBadge.className = readiness.pillClass;
+  depPrimaryStateBadge.textContent = UX_STATE_LABELS[status.primaryUxState] ?? status.primaryUxState;
+  depQuotaInfo.textContent = UI_STRINGS.deps.quotaFormat(
+    status.quotaFilesUsed,
+    status.quotaFilesMax,
+    formatBytes(status.quotaBytesUsed),
+    formatBytes(status.quotaBytesMax)
+  );
+  depParityNote.textContent = status.lastParityError
+    ? UI_STRINGS.deps.parityNotes.parityFailedPrefix(status.lastParityError)
+    : status.parityNote;
+
+  const hasPromoPrompt = status.uxStates.includes("original_file_resolve_requires_promotion");
+  depPromotionBanner.classList.toggle("hidden", !hasPromoPrompt);
+
+  const compId = status.compositionId;
+  btnRefreshDeps.disabled = state.parityRunInFlight;
+  btnAttachLocalPackage.disabled = status.isRenderLocked || state.parityRunInFlight;
+  const needsParityVerification = status.renderReadiness === "preview_available_export_not_verified";
+  btnVerifyExportParity.classList.toggle("hidden", !needsParityVerification);
+  btnVerifyExportParity.disabled = !needsParityVerification || status.isRenderLocked || state.parityRunInFlight;
+  btnVerifyExportParity.textContent = state.parityRunInFlight
+    ? UI_STRINGS.deps.verifyParityBusyBtn
+    : UI_STRINGS.deps.verifyParityBtn;
+
+  if (status.isRenderLocked) {
+    depPrimaryStateBadge.textContent = UI_STRINGS.deps.activeQueueLock;
+  }
+
+  if (state.pendingConsent && state.pendingConsent.compositionId === compId) {
+    const cr = state.pendingConsent.consent;
+    lblDepConsentText.textContent = UI_STRINGS.deps.stepBodies.consentDetailBox({
+      reason: cr.reason,
+      packageName: cr.packageName,
+      version: cr.version,
+      sizeStr: formatBytes(cr.totalBytes),
+      fileCount: cr.fileCount,
+      license: cr.license,
+      sourceHost: cr.sourceHost,
+    });
+    depConsentBox.classList.remove("hidden");
+  } else {
+    depConsentBox.classList.add("hidden");
+  }
+
+  updateDependencyWorkflowGuide(status);
+
+  listDependencies.innerHTML = "";
+  const cspOverrideWarnings = status.scan.warnings.filter(
+    (w) => w.code === "AUTHOR_CSP_META_OVERRIDDEN"
+  );
+  const actionableOrNotable = status.scan.findings.filter(
+    (f) =>
+      f.isExternal ||
+      f.classification === "local_fetch_asset" ||
+      f.isCspHazard ||
+      f.classification === "unresolved_dynamic"
+  );
+  if (actionableOrNotable.length === 0 && cspOverrideWarnings.length === 0) {
+    listDependencies.textContent = UI_STRINGS.deps.pureOfflineComposition;
+  } else {
+    for (const cw of cspOverrideWarnings) {
+      const warnRow = document.createElement("div");
+      warnRow.className = "log-row text-warn";
+      warnRow.style.marginBottom = "4px";
+      warnRow.textContent = `[${cw.code}] ${cw.message}`;
+      listDependencies.appendChild(warnRow);
+    }
+    for (const f of actionableOrNotable) {
+      const row = document.createElement("div");
+      row.className = "log-row";
+      row.style.marginBottom = "4px";
+      const header = document.createElement("div");
+      header.textContent = `[${f.classification}] ${f.rawSpecifier}`;
+      header.className =
+        f.classification === "local_fetch_asset"
+          ? "text-ok"
+          : f.classification === "deferred_gsap" || f.isCspHazard
+            ? "text-warn"
+            : f.isExternal
+              ? "text-err"
+              : "";
+      row.appendChild(header);
+
+      const action = status.candidateActions.find((a) => a.findingId === f.id);
+      if (action || f.message) {
+        const subDesc = document.createElement("div");
+        subDesc.style.fontSize = "10px";
+        subDesc.style.color = "var(--text-muted)";
+        subDesc.style.marginTop = "2px";
+        if (action?.resolutionChannel === "bundled_catalog") {
+          subDesc.textContent = UI_STRINGS.deps.findingSourceBundled(action.packageName, action.resolvedVersion);
+        } else if (action?.resolutionChannel === "main_cache") {
+          subDesc.textContent = UI_STRINGS.deps.findingSourceCache(action.packageName, action.resolvedVersion);
+        } else if (action?.resolutionChannel === "on_demand_allowlist") {
+          subDesc.textContent = UI_STRINGS.deps.findingSourceOnDemand(action.consentHost ?? "CDN");
+        } else if (action?.resolutionChannel === "user_package_only") {
+          subDesc.textContent = UI_STRINGS.deps.findingSourceUserPkg;
+        } else {
+          subDesc.textContent = f.message;
+        }
+        row.appendChild(subDesc);
+      }
+
+      if (action && action.resolutionChannel !== "blocked") {
+        const btn = document.createElement("button");
+        btn.style.marginTop = "3px";
+        btn.style.padding = "2px 7px";
+        btn.style.fontSize = "10px";
+        btn.disabled = status.isRenderLocked || Boolean(state.depResolveBusyLabel) || state.parityRunInFlight;
+        if (action.resolutionChannel === "bundled_catalog") {
+          btn.textContent = UI_STRINGS.deps.resolveOfflineBtn(action.packageName, action.resolvedVersion);
+          btn.className = "primary";
+          btn.addEventListener("click", () => {
+            void triggerPreviewDependencyResolve(compId, f.id, false);
+          });
+        } else if (action.resolutionChannel === "main_cache") {
+          btn.textContent = UI_STRINGS.deps.resolveCacheBtn(action.packageName, action.resolvedVersion);
+          btn.className = "primary";
+          btn.addEventListener("click", () => {
+            void triggerPreviewDependencyResolve(compId, f.id, false);
+          });
+        } else if (action.resolutionChannel === "on_demand_allowlist") {
+          btn.textContent = UI_STRINGS.deps.downloadCuratedBtn(action.packageName, action.resolvedVersion);
+          btn.addEventListener("click", () => {
+            void triggerPreviewDependencyResolve(compId, f.id, false);
+          });
+        } else if (action.resolutionChannel === "user_package_only") {
+          btn.textContent =
+            action.packageName === "gsap"
+              ? UI_STRINGS.deps.attachGsapBtn
+              : UI_STRINGS.deps.attachCustomPkgBtn(action.packageName);
+          btn.addEventListener("click", () => {
+            void triggerAttachUserPackage(compId, action.packageName === "custom-package" ? undefined : action.packageName);
+          });
+        }
+        row.appendChild(btn);
+      }
+      listDependencies.appendChild(row);
+    }
+  }
+
+  listDepLockFiles.innerHTML = "";
+  if (!status.lockFile || status.lockFile.dependencies.length === 0) {
+    listDepLockFiles.textContent = UI_STRINGS.deps.noLockedPackages;
+  } else {
+    for (const d of status.lockFile.dependencies) {
+      const row = document.createElement("div");
+      row.className = "text-ok";
+      row.textContent = UI_STRINGS.deps.lockedPackageRow(
+        d.packageName,
+        d.version,
+        d.sourceKind,
+        d.license,
+        d.files.length
+      );
+      listDepLockFiles.appendChild(row);
+    }
+  }
+}
+
+async function refreshActiveDependencyStatus(): Promise<void> {
+  if (state.isDisposed) return;
+  const compId = state.workspace?.activeCompositionId ?? state.session?.compositionId;
+  if (!compId) {
+    renderDependencyStatus(null);
+    return;
+  }
+  try {
+    const status = await window.mfStudio.getDependencyStatus(compId);
+    if (!state.isDisposed) {
+      renderDependencyStatus(status);
+    }
+  } catch {
+    // Ignore benign IPC teardown errors when window/controllers are disposing
+  }
+}
+
+async function triggerPreviewDependencyResolve(
+  compositionId: string,
+  findingId: string,
+  userApproved: boolean
+): Promise<void> {
+  const actionInfo = state.dependencyStatus?.candidateActions.find((a) => a.findingId === findingId);
+  const pkgLabel = actionInfo
+    ? `${actionInfo.packageName}${actionInfo.resolvedVersion ? ` ${actionInfo.resolvedVersion}` : ""}`
+    : "dependency";
+  state.depActionError = null;
+  state.depAppliedFeedback = null;
+  state.depResolveBusyLabel = userApproved
+    ? UI_STRINGS.deps.stepBodies.resolvingApproved(pkgLabel)
+    : UI_STRINGS.deps.stepBodies.resolvingDefault(pkgLabel);
+  renderDependencyStatus(state.dependencyStatus);
+
+  try {
+    const res = await window.mfStudio.previewDependencyResolution(compositionId, findingId, userApproved);
+    state.depResolveBusyLabel = null;
+    if (res.consentRequired && res.consentRequest) {
+      state.pendingConsent = { compositionId, consent: res.consentRequest };
+      renderDependencyStatus(res.dependencyStatus ?? state.dependencyStatus);
+      return;
+    }
+    state.pendingConsent = null;
+    if (!res.ok || !res.preview) {
+      const errText = res.error ?? UI_STRINGS.analyzer.diffPreviewFailed;
+      state.depActionError = { compositionId, message: errText, pkgLabel };
+      renderDependencyStatus(res.dependencyStatus ?? state.dependencyStatus);
+      lblDiffApplyStatus.textContent = errText;
+      lblDiffApplyStatus.className = "mono text-err";
+      codeDiffDrawer.classList.remove("hidden");
+      btnConfirmApplyDiff.disabled = true;
+      return;
+    }
+    state.depActionError = null;
+    state.dependencyStatus = res.dependencyStatus ?? state.dependencyStatus;
+    openDependencyCodeDiff(res.preview, "resolve", compositionId);
+  } catch (err: unknown) {
+    state.depResolveBusyLabel = null;
+    const errText = err instanceof Error ? err.message : String(err);
+    state.depActionError = { compositionId, message: errText, pkgLabel };
+    renderDependencyStatus(state.dependencyStatus);
+  }
+}
+
+async function triggerAttachUserPackage(compositionId: string, targetPackageName?: string): Promise<void> {
+  state.depActionError = null;
+  state.depAppliedFeedback = null;
+  const res = await window.mfStudio.attachUserPackageDialog(compositionId, targetPackageName);
+  if (res.canceled) return;
+  if (!res.ok || !res.preview) {
+    const errText = res.error ?? UI_STRINGS.analyzer.attachPkgFailed;
+    state.depActionError = {
+      compositionId,
+      message: errText,
+      pkgLabel: targetPackageName ?? "Local Package",
+    };
+    renderDependencyStatus(res.dependencyStatus ?? state.dependencyStatus);
+    lblDiffApplyStatus.textContent = errText;
+    lblDiffApplyStatus.className = "mono text-err";
+    codeDiffDrawer.classList.remove("hidden");
+    btnConfirmApplyDiff.disabled = true;
+    return;
+  }
+  state.dependencyStatus = res.dependencyStatus ?? state.dependencyStatus;
+  openDependencyCodeDiff(res.preview, "user_package", compositionId);
 }
 
 function renderSelectedDiagnosticDetail(diag: CompositionDiagnostic | null): void {
@@ -915,7 +1575,7 @@ function renderSelectedDiagnosticDetail(diag: CompositionDiagnostic | null): voi
   diagDetailTarget.textContent = diag.elementIdentifier;
   diagDetailLoc.textContent = diag.sourceLocation
     ? `${diag.sourceLocation.file}:${diag.sourceLocation.line}`
-    : "Unknown";
+    : UI_STRINGS.leftPanel.inspUnknown;
   diagDetailConf.textContent = `${diag.confidence.toUpperCase()} · ${diag.severity.toUpperCase()}`;
   diagDetailConf.className = `kv-val conf-${diag.confidence}`;
   diagDetailReason.textContent = diag.reason;
@@ -928,10 +1588,10 @@ function renderSelectedDiagnosticDetail(diag: CompositionDiagnostic | null): voi
   }
 
   if (diag.canAutoFix && diag.fixCandidateAvailable) {
-    diagDetailNoFixNote.textContent = "High-confidence deterministic diff ready (Working Copy only).";
+    diagDetailNoFixNote.textContent = UI_STRINGS.analyzer.noFixHighConfidenceReady;
     diagDetailNoFixNote.className = "text-ok";
   } else {
-    diagDetailNoFixNote.textContent = diag.noAutoFixReason ?? "NO-AUTO-FIX: Manual review only.";
+    diagDetailNoFixNote.textContent = diag.noAutoFixReason ?? UI_STRINGS.analyzer.noFixManualFallback;
     diagDetailNoFixNote.className = diag.severity === "info" ? "" : "text-warn";
   }
 
@@ -939,8 +1599,8 @@ function renderSelectedDiagnosticDetail(diag: CompositionDiagnostic | null): voi
   const canInspectInLivePreview = Boolean(state.session && diag.inspectSelector);
   btnInspectDiagTarget.disabled = !canInspectInLivePreview;
   btnInspectDiagTarget.title = canInspectInLivePreview
-    ? `Highlight ${diag.inspectSelector} inside isolated preview`
-    : "Inspect requires active preview session & element selector";
+    ? UI_STRINGS.analyzer.inspectElementTitle(diag.inspectSelector ?? "")
+    : UI_STRINGS.analyzer.inspectElementDisabledTitle;
 
   const canDiff = Boolean(
     state.session &&
@@ -965,7 +1625,7 @@ function renderAnalysisReport(report: CompositionAnalysisReport | null): void {
     cntCatMEDIA.textContent = "0";
     cntCatWARNING_AMBIGUOUS.textContent = "0";
     listDiagnostics.innerHTML = "";
-    listDiagnostics.textContent = "No analysis run";
+    listDiagnostics.textContent = UI_STRINGS.analyzer.noAnalysisRun;
     renderSelectedDiagnosticDetail(null);
     return;
   }
@@ -992,7 +1652,7 @@ function renderAnalysisReport(report: CompositionAnalysisReport | null): void {
 
   listDiagnostics.innerHTML = "";
   if (visible.length === 0) {
-    listDiagnostics.textContent = `0 items in ${state.activeDiagFilter}`;
+    listDiagnostics.textContent = UI_STRINGS.analyzer.noMatchingDiag;
     renderSelectedDiagnosticDetail(null);
     return;
   }
@@ -1021,7 +1681,9 @@ function renderAnalysisReport(report: CompositionAnalysisReport | null): void {
 
     const fixBadge = document.createElement("span");
     fixBadge.className = "conf-badge";
-    fixBadge.textContent = d.canAutoFix ? "DIFF READY" : "NO-AUTO-FIX";
+    fixBadge.textContent = d.canAutoFix
+      ? UI_STRINGS.analyzer.fixBadgeReady
+      : UI_STRINGS.analyzer.fixBadgeManual;
     fixBadge.style.color = d.canAutoFix ? "var(--accent)" : "var(--text-dim)";
     badges.appendChild(fixBadge);
 
@@ -1062,9 +1724,10 @@ function renderBatchImportReport(report: BatchImportItemResult[], errorSummary?:
   const total = Math.max(report.length, 1);
   lblBatchProgressCount.textContent = `${importedCount} / ${report.length}`;
   batchProgressFill.style.width = `${Math.round((importedCount / total) * 100)}%`;
-  lblBatchCurrentLabel.textContent = errorSummary
-    ? `Completed with issues (${importedCount}/${report.length} imported)`
-    : `Imported ${importedCount} of ${report.length} candidate(s)`;
+  const hasIssues = Boolean(errorSummary) || report.some((r) => !r.ok);
+  lblBatchCurrentLabel.textContent = hasIssues
+    ? UI_STRINGS.leftPanel.batchFinishedWithIssues(importedCount, report.length)
+    : UI_STRINGS.leftPanel.batchFinishedSuccess(importedCount, report.length);
 
   listBatchReport.innerHTML = "";
   for (const item of report) {
@@ -1090,9 +1753,9 @@ function renderEntryCandidateChecklist(details: HtmlCandidateEntry[], isAddToPro
   state.pendingCandidates = details;
   listEntryCandidates.innerHTML = "";
   lblEntryPickerTitle.textContent = isAddToProject
-    ? "Add Composition Candidate(s)"
-    : "Select Composition Candidate(s)";
-  lblEntryPickerHint.textContent = `${details.length} HTML file(s) found. Check standalone entries to import into isolated working copies.`;
+    ? UI_STRINGS.leftPanel.entryPickerAddTitle
+    : UI_STRINGS.leftPanel.entryPickerTitle;
+  lblEntryPickerHint.textContent = UI_STRINGS.leftPanel.entryPickerFoundCount(details.length);
 
   for (const cand of details) {
     const row = document.createElement("label");
@@ -1123,7 +1786,7 @@ function renderEntryCandidateChecklist(details: HtmlCandidateEntry[], isAddToPro
     const badge = document.createElement("span");
     if (!cand.preflightOk) {
       badge.className = "pill pill-blocked";
-      badge.textContent = "BLOCKED";
+      badge.textContent = "DIBLOKIR";
     } else if (cand.classification === "standalone") {
       badge.className = "pill pill-verified";
       badge.textContent = "STANDALONE";
@@ -1174,7 +1837,7 @@ async function switchToWorkspaceComposition(compositionId: string): Promise<void
     closeCodeDiffDrawer();
     const res = await window.mfStudio.switchActiveComposition(compositionId);
     if (!res.ok || !res.session) {
-      lblExportValidation.textContent = res.error ?? "Failed to switch composition";
+      lblExportValidation.textContent = res.error ?? UI_STRINGS.leftPanel.compSwitchFailed;
       return;
     }
     applySessionToUi(res.session, null, undefined, undefined, {
@@ -1188,12 +1851,27 @@ async function switchToWorkspaceComposition(compositionId: string): Promise<void
   }
 }
 
+let lastRenderedCompositionKey = "";
+
 function renderCompositionList(): void {
   const ws = state.workspace;
+  const nextKey = ws
+    ? `${ws.activeCompositionId ?? ""}|${ws.compositions
+        .map(
+          (c) =>
+            `${c.compositionId}:${c.title}:${c.isDirty ? 1 : 0}:${c.preflightOk ? 1 : 0}:${c.renderStatus ?? "ready"}:${c.width ?? ""}:${c.height ?? ""}:${c.durationSec ?? ""}:${c.fps ? `${c.fps.num}/${c.fps.den}` : ""}:${c.analyzerFindingCount}`
+        )
+        .join(";")}`
+    : "EMPTY";
+  if (nextKey === lastRenderedCompositionKey) {
+    return;
+  }
+  lastRenderedCompositionKey = nextKey;
+
   listCompositions.innerHTML = "";
   if (!ws || ws.compositions.length === 0) {
     lblCompCount.textContent = `0 / ${MAX_COMPOSITIONS_PER_PROJECT}`;
-    listCompositions.textContent = "No compositions in project";
+    listCompositions.textContent = UI_STRINGS.leftPanel.noCompsInProject;
     return;
   }
 
@@ -1213,27 +1891,26 @@ function renderCompositionList(): void {
     titleSpan.style.fontSize = "11px";
     titleSpan.textContent = `${comp.isDirty ? "* " : ""}${comp.title}`;
 
+    const renderStatus = comp.renderStatus ?? "ready";
+    item.dataset.renderStatus = renderStatus;
+
     const pills = document.createElement("span");
     pills.style.display = "flex";
     pills.style.gap = "4px";
     pills.style.alignItems = "center";
 
-    if (comp.activeJobIds.length > 0) {
-      const pActive = document.createElement("span");
-      pActive.className = "pill pill-rendering";
-      pActive.textContent = "RENDER";
-      pills.appendChild(pActive);
-    } else if (comp.queuedJobIds.length > 0) {
-      const pQ = document.createElement("span");
-      pQ.className = "pill pill-queued";
-      pQ.textContent = `Q:${comp.queuedJobIds.length}`;
-      pills.appendChild(pQ);
+    if (!comp.preflightOk) {
+      const pPre = document.createElement("span");
+      pPre.className = "pill pill-blocked";
+      pPre.textContent = "BLOK";
+      pills.appendChild(pPre);
     }
 
-    const pPre = document.createElement("span");
-    pPre.className = comp.preflightOk ? "pill pill-verified" : "pill pill-blocked";
-    pPre.textContent = comp.preflightOk ? "OK" : "BLOCKED";
-    pills.appendChild(pPre);
+    const pRender = document.createElement("span");
+    pRender.className = `pill ${renderStatus === "ready" ? "pill-render-ready" : `pill-${renderStatus}`}`;
+    pRender.dataset.compStatusPill = comp.compositionId;
+    pRender.textContent = UI_STRINGS.leftPanel.renderStatusLabels[renderStatus];
+    pills.appendChild(pRender);
 
     head.appendChild(titleSpan);
     head.appendChild(pills);
@@ -1246,13 +1923,13 @@ function renderCompositionList(): void {
 
     const dims = comp.width && comp.height ? `${comp.width}x${comp.height}` : "?x?";
     const dur = comp.durationSec !== null ? `${comp.durationSec.toFixed(1)}s` : "?s";
-    const fps = comp.fps ? formatFpsLabel(comp.fps) : "Unknown FPS";
+    const fps = comp.fps ? formatFpsLabel(comp.fps) : "FPS Tidak Diketahui";
     const metaSpan = document.createElement("span");
     metaSpan.className = "mono tree-label";
     metaSpan.textContent = `${dims} · ${dur} · ${fps} · Diag:${comp.analyzerFindingCount}`;
 
     const removeBtn = document.createElement("button");
-    removeBtn.textContent = "Remove";
+    removeBtn.textContent = UI_STRINGS.leftPanel.compRemoveBtn;
     removeBtn.style.padding = "1px 5px";
     removeBtn.style.fontSize = "9px";
     removeBtn.dataset.removeCompId = comp.compositionId;
@@ -1262,7 +1939,7 @@ function renderCompositionList(): void {
       const removed = await window.mfStudio.removeComposition(comp.compositionId);
       if (!removed.ok) {
         removeBtn.disabled = false;
-        lblExportValidation.textContent = removed.error ?? "Failed to remove composition";
+        lblExportValidation.textContent = removed.error ?? UI_STRINGS.leftPanel.compRemoveFailed;
         return;
       }
       applySessionToUi(removed.session ?? null, null, undefined, undefined, {
@@ -1354,6 +2031,7 @@ function handleImportPromptResponse(res: ImportProjectPromptResult): void {
       workspace: res.workspace ?? null,
       isDirty: Boolean(res.workspace?.isDirty),
       restoredExportSettings: res.restoredExportSettings,
+      dependencyStatus: res.dependencyStatus ?? null,
     }
   );
 }
@@ -1368,28 +2046,60 @@ function applySessionToUi(
     workspace?: ProjectWorkspaceSnapshot | null;
     isDirty?: boolean;
     restoredExportSettings?: ProjectExportSettings;
+    dependencyStatus?: CompositionDependencyStatus | null;
   }
 ): void {
   stopPlayback();
+  const prevSessionId = state.session?.sessionId ?? null;
+  const nextSessionId = session?.sessionId ?? null;
   state.session = session;
-  state.exportTicketId = undefined;
+  if (!session || prevSessionId !== nextSessionId) {
+    state.selectedLogJobId = null;
+    state.selectedJobLog = null;
+    state.logSelectionLockedByUser = false;
+    lblLogExportStatus.textContent = "";
+    renderSelectedJobLog();
+    renderQueueItemsList();
+  }
+  if (!session) {
+    state.exportTicketId = undefined;
+    state.selectedOutputDir = null;
+  }
+  const prevProjectId = state.workspace?.projectId ?? null;
   state.project = session ? (projectOptions?.project ?? null) : null;
   if (projectOptions && "workspace" in projectOptions) {
     state.workspace = projectOptions.workspace ?? null;
   } else if (!session) {
     state.workspace = null;
   }
+  const nextProjectId = state.workspace?.projectId ?? null;
+  if (!state.workspace || (prevProjectId !== null && prevProjectId !== nextProjectId)) {
+    applyBatchRenderState(null);
+  }
   state.isDirty = session ? Boolean(projectOptions?.isDirty ?? state.workspace?.isDirty) : false;
-  lblExportDest.textContent = "Default temp folder";
+  renderOutputDirectorySelection();
   lblExportValidation.textContent = "";
   updateProjectChipAndButtons();
   renderCompositionList();
+  if (projectOptions && projectOptions.dependencyStatus !== undefined) {
+    renderDependencyStatus(projectOptions.dependencyStatus);
+  } else {
+    void refreshActiveDependencyStatus();
+  }
 
   if (!session) {
+    state.depResolveBusyLabel = null;
+    state.depAppliedFeedback = null;
+    state.depActionError = null;
+    state.parityProgressState = null;
+    state.parityRunInFlight = false;
     viewportEmptyNote.classList.remove("hidden");
-    chipCompositionState.textContent = preflightOverride ? "Preflight Rejected" : "No Composition";
+    chipCompositionState.textContent = preflightOverride
+      ? UI_STRINGS.topBar.preflightRejected
+      : UI_STRINGS.topBar.noComposition;
     chipCompositionState.className = preflightOverride ? "chip err" : "chip";
-    chipSourceMode.textContent = "Source: -";
+    chipSourceMode.textContent = UI_STRINGS.topBar.sourceEmpty;
+    chipSourceMode.className = "chip";
     btnCloseSession.disabled = true;
 
     setFieldValue(inspName, "-");
@@ -1407,12 +2117,12 @@ function applySessionToUi(
     if (failedAssetTree && failedAssetTree.length > 0) {
       renderAssetTreeNodes(listAssets, failedAssetTree);
     } else {
-      listAssets.textContent = "No project loaded";
+      listAssets.textContent = UI_STRINGS.leftPanel.noProjectLoaded;
     }
     renderAnalysisReport(failedAnalysis ?? null);
 
     if (preflightOverride) {
-      inspPreflightStatus.textContent = "Blocked";
+      inspPreflightStatus.textContent = UI_STRINGS.leftPanel.preflightBlocked;
       inspPreflightStatus.className = "kv-val text-err";
       listPreflightIssues.innerHTML = "";
       for (const b of preflightOverride.blockers ?? []) {
@@ -1424,7 +2134,7 @@ function applySessionToUi(
     } else {
       inspPreflightStatus.textContent = "-";
       inspPreflightStatus.className = "kv-val";
-      listPreflightIssues.textContent = "No preflight blockers";
+      listPreflightIssues.textContent = UI_STRINGS.leftPanel.noPreflightBlockers;
     }
 
     state.currentFrame = 0;
@@ -1447,34 +2157,50 @@ function applySessionToUi(
     }
     rngFrameScrubber.disabled = true;
     populateExportFpsSelector(null);
-    lblSeekContract.textContent = "No Composition";
+    lblSeekContract.textContent = UI_STRINGS.preview.noComposition;
     lblSeekContract.className = "";
     syncViewportToMain();
     return;
   }
 
   viewportEmptyNote.classList.add("hidden");
-  chipCompositionState.textContent = "Preview Isolated";
+  chipCompositionState.textContent = UI_STRINGS.topBar.previewIsolated;
   chipCompositionState.className = "chip ok";
   const sourceLabel =
     session.sourceMode === "original_file"
-      ? "Original File"
+      ? UI_STRINGS.topBar.sourceOriginalFile
       : session.workingCopyModified
-        ? "Working Copy (Modified)"
-        : "Working Copy";
-  chipSourceMode.textContent = `Source: ${sourceLabel}`;
+        ? UI_STRINGS.topBar.sourceWorkingCopyModified
+        : UI_STRINGS.topBar.sourceWorkingCopy;
+  chipSourceMode.textContent =
+    session.sourceMode === "original_file"
+      ? `📄 ${UI_STRINGS.topBar.sourcePrefix}: ${sourceLabel}`
+      : session.workingCopyModified
+        ? `✎ ${UI_STRINGS.topBar.sourcePrefix}: ${sourceLabel}`
+        : `🧪 ${UI_STRINGS.topBar.sourcePrefix}: ${sourceLabel}`;
+  chipSourceMode.className =
+    session.sourceMode === "original_file"
+      ? "chip info"
+      : session.workingCopyModified
+        ? "chip warn"
+        : "chip ok";
   btnCloseSession.disabled = false;
 
   setFieldValue(inspName, session.title);
   setFieldValue(inspSourceMode, sourceLabel);
   if (session.sourceDigestSha256) {
-    const modNote = session.workingCopyModified ? " [Orig Preserved]" : "";
+    const modNote = session.workingCopyModified ? UI_STRINGS.leftPanel.inspSourceOriginalSuffix : "";
     setFieldValue(
       inspDigest,
       `${session.sourceDigestSha256.slice(0, 12)}... (${session.sourceFileCount ?? 0}f)${modNote}`
     );
   } else {
-    setFieldValue(inspDigest, session.sourceMode === "original_file" ? "Direct File" : "Session Copy");
+    setFieldValue(
+      inspDigest,
+      session.sourceMode === "original_file"
+        ? UI_STRINGS.leftPanel.inspDirectFile
+        : UI_STRINGS.leftPanel.inspSessionCopy
+    );
   }
   btnRunAnalysis.disabled = false;
   renderAnalysisReport(session.analysis ?? null);
@@ -1483,13 +2209,13 @@ function applySessionToUi(
   if (session.width !== null && session.height !== null) {
     setFieldValue(inspDims, `${session.width} x ${session.height}`);
   } else {
-    setFieldValue(inspDims, "Unknown", true);
+    setFieldValue(inspDims, UI_STRINGS.leftPanel.inspUnknown, true);
   }
 
   if (session.fps !== null) {
     setFieldValue(inspFps, formatFpsLabel(session.fps));
   } else {
-    setFieldValue(inspFps, "Unknown", true);
+    setFieldValue(inspFps, UI_STRINGS.leftPanel.inspUnknown, true);
   }
 
   const durInfo = formatUnknown(session.durationSec !== null ? session.durationSec.toFixed(3) : null, "s");
@@ -1504,7 +2230,7 @@ function applySessionToUi(
   if (session.assetTree && session.assetTree.length > 0) {
     renderAssetTreeNodes(listAssets, session.assetTree);
   } else if (session.localAssets.length === 0) {
-    listAssets.textContent = "No external/local asset dependencies";
+    listAssets.textContent = UI_STRINGS.leftPanel.noAssetsFound;
   } else {
     for (const rel of session.localAssets) {
       const item = document.createElement("div");
@@ -1513,11 +2239,12 @@ function applySessionToUi(
     }
   }
 
-  inspPreflightStatus.textContent = session.preflight.warnings.length > 0 ? "Verified (Warnings)" : "Verified Offline";
+  inspPreflightStatus.textContent =
+    session.preflight.warnings.length > 0 ? "Terverifikasi (Peringatan)" : "Terverifikasi Offline";
   inspPreflightStatus.className = session.preflight.warnings.length > 0 ? "kv-val text-warn" : "kv-val text-ok";
   listPreflightIssues.innerHTML = "";
   if (session.preflight.warnings.length === 0) {
-    listPreflightIssues.textContent = "0 blockers · 0 warnings";
+    listPreflightIssues.textContent = "0 kendala · 0 peringatan";
   } else {
     for (const w of session.preflight.warnings) {
       const row = document.createElement("div");
@@ -1550,12 +2277,14 @@ function applySessionToUi(
   // Snap stays disabled unless real markers/keyframes are exposed
   if (session.markersSec.length > 0) {
     btnSnapToggle.disabled = false;
-    btnSnapToggle.textContent = state.snapEnabled ? `Snap: On (${session.markersSec.length})` : `Snap: Off (${session.markersSec.length})`;
+    btnSnapToggle.textContent = state.snapEnabled
+      ? `${UI_STRINGS.preview.snapOn} (${session.markersSec.length})`
+      : `${UI_STRINGS.preview.snapOff} (${session.markersSec.length})`;
   } else {
     state.snapEnabled = false;
     btnSnapToggle.disabled = true;
     btnSnapToggle.classList.remove("active");
-    btnSnapToggle.textContent = "Snap: No Markers";
+    btnSnapToggle.textContent = UI_STRINGS.preview.snapNoMarkers;
   }
 
   btnChooseOutput.disabled = false;
@@ -1570,20 +2299,22 @@ function applySessionToUi(
 
   void window.mfStudio.getTimelineInfo(session.sessionId).then((tl) => {
     state.seekSupported = tl.seekSupported;
-    lblSeekContract.textContent = tl.seekSupported ? "Seek Ready" : "No Seek Contract";
+    lblSeekContract.textContent = tl.seekSupported
+      ? UI_STRINGS.preview.seekReady
+      : UI_STRINGS.preview.noSeekContract;
     lblSeekContract.className = tl.seekSupported ? "text-ok" : "text-warn";
   });
 }
 
 // Event Wiring
 btnOpenProject.addEventListener("click", async () => {
-  if (!(await confirmReplaceCurrentSession("Open Project"))) return;
+  if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionOpenProject))) return;
   const res = await window.mfStudio.openProjectDialog();
   if (res.canceled) return;
   if (!res.ok || !res.session) {
     if (state.session) {
       // Keep active session intact when untrusted/corrupted .mfproj open is rejected
-      lblExportValidation.textContent = res.error ?? "Failed to open project archive.";
+      lblExportValidation.textContent = res.error ?? UI_STRINGS.mainMessages.failedOpenProject;
     } else {
       applySessionToUi(
         null,
@@ -1615,42 +2346,42 @@ btnTogglePaste.addEventListener("click", () => {
 });
 
 btnOpenHtml.addEventListener("click", async () => {
-  if (!(await confirmReplaceCurrentSession("Open HTML"))) return;
+  if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionOpenHtml))) return;
   const res = await window.mfStudio.openCompositionDialog();
   handleImportPromptResponse(res);
 });
 
 btnImportFolder.addEventListener("click", async () => {
-  if (!(await confirmReplaceCurrentSession("Import Folder"))) return;
+  if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionImportFolder))) return;
   const res = await window.mfStudio.openFolderDialog();
   handleImportPromptResponse(res);
 });
 
 btnImportZip.addEventListener("click", async () => {
-  if (!(await confirmReplaceCurrentSession("Import ZIP"))) return;
+  if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionImportZip))) return;
   const res = await window.mfStudio.openZipDialog();
   handleImportPromptResponse(res);
 });
 
 btnAddToProject.addEventListener("click", () => {
   if (btnAddToProject.disabled) return;
-  addProjectMenu.classList.toggle("hidden");
+  setAddProjectMenuOpen(!addProjectMenuOpen);
 });
 
 btnAddHtml.addEventListener("click", async () => {
-  addProjectMenu.classList.add("hidden");
+  setAddProjectMenuOpen(false);
   const res = await window.mfStudio.addToProjectDialog("html");
   handleImportPromptResponse(res);
 });
 
 btnAddFolder.addEventListener("click", async () => {
-  addProjectMenu.classList.add("hidden");
+  setAddProjectMenuOpen(false);
   const res = await window.mfStudio.addToProjectDialog("folder");
   handleImportPromptResponse(res);
 });
 
 btnAddZip.addEventListener("click", async () => {
-  addProjectMenu.classList.add("hidden");
+  setAddProjectMenuOpen(false);
   const res = await window.mfStudio.addToProjectDialog("zip");
   handleImportPromptResponse(res);
 });
@@ -1687,7 +2418,7 @@ btnConfirmEntryPick.addEventListener("click", async () => {
     .map((cb) => cb.dataset.candidateRel)
     .filter((v): v is string => Boolean(v));
   if (selected.length === 0) {
-    lblEntryPickerHint.textContent = "Select at least 1 HTML candidate to import.";
+    lblEntryPickerHint.textContent = UI_STRINGS.leftPanel.entryPickerMustSelect;
     return;
   }
   const res = await window.mfStudio.confirmImportCandidates(pendingImportIdState, selected);
@@ -1740,10 +2471,18 @@ btnInspectDiagTarget.addEventListener("click", async () => {
   if (!diag?.inspectSelector) return;
   const res = await window.mfStudio.inspectDiagnosticElement(state.session.sessionId, diag.inspectSelector);
   if (res.found && res.rect) {
-    diagInspectTelemetry.textContent = `Highlighted <${res.tagName}> @ (${res.rect.x}, ${res.rect.y}) ${res.rect.width}x${res.rect.height} · display:${res.computedDisplay} opacity:${res.computedOpacity}`;
+    diagInspectTelemetry.textContent = UI_STRINGS.analyzer.inspectFound(
+      res.tagName ?? "",
+      res.rect.x,
+      res.rect.y,
+      res.rect.width,
+      res.rect.height,
+      res.computedDisplay ?? "",
+      res.computedOpacity ?? ""
+    );
     diagInspectTelemetry.className = "mono text-ok";
   } else {
-    diagInspectTelemetry.textContent = `Element not found in live DOM: ${res.selector}`;
+    diagInspectTelemetry.textContent = UI_STRINGS.analyzer.inspectNotFound(res.selector);
     diagInspectTelemetry.className = "mono text-warn";
   }
 });
@@ -1755,7 +2494,7 @@ btnPreviewDiagDiff.addEventListener("click", async () => {
     state.pendingDiff = diff;
     lblDiffTargetFile.textContent = diff.targetFile;
     lblDiffTitle.textContent = diff.title;
-    lblDiffHashNote.textContent = `Working Copy target SHA-256: ${diff.expectedBeforeSha256.slice(0, 12)}... (Original folder untouched)`;
+    lblDiffHashNote.textContent = UI_STRINGS.analyzer.hashNoteStatic(diff.expectedBeforeSha256.slice(0, 12));
     lblDiffApplyStatus.textContent = "";
     diffLinesView.innerHTML = "";
     for (const line of diff.diffText.split(/\r?\n/)) {
@@ -1777,16 +2516,147 @@ btnPreviewDiagDiff.addEventListener("click", async () => {
 });
 
 btnCancelDiff.addEventListener("click", async () => {
-  if (state.session) {
+  if (state.pendingDependencyDiff) {
+    await window.mfStudio.cancelDependencyDiff(state.pendingDependencyDiff.proposalId);
+  } else if (state.session) {
     await window.mfStudio.cancelDiagnosticDiff(state.session.sessionId);
   }
   closeCodeDiffDrawer();
+  renderDependencyStatus(state.dependencyStatus);
+});
+
+btnRefreshDeps.addEventListener("click", () => {
+  void refreshActiveDependencyStatus();
+});
+
+btnAttachLocalPackage.addEventListener("click", () => {
+  const compId = state.dependencyStatus?.compositionId ?? state.workspace?.activeCompositionId;
+  if (compId) {
+    void triggerAttachUserPackage(compId);
+  }
+});
+
+btnReviewPendingDepDiff.addEventListener("click", () => {
+  if (!codeDiffDrawer.classList.contains("hidden")) {
+    codeDiffDrawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    btnConfirmApplyDiff.focus();
+  }
+});
+
+btnVerifyExportParity.addEventListener("click", async () => {
+  const compId = state.dependencyStatus?.compositionId ?? state.workspace?.activeCompositionId;
+  if (!compId || state.parityRunInFlight) return;
+  state.parityRunInFlight = true;
+  state.depActionError = null;
+  state.depAppliedFeedback = null;
+  state.parityProgressState = {
+    compositionId: compId,
+    stage: "preparing",
+    message: UI_STRINGS.deps.stepBodies.parityDefault,
+    timestampMs: Date.now(),
+  };
+  renderDependencyStatus(state.dependencyStatus);
+  try {
+    const res = await window.mfStudio.runWebGlParityVerification(compId);
+    state.parityRunInFlight = false;
+    state.parityProgressState = null;
+    if (res.dependencyStatus) {
+      renderDependencyStatus(res.dependencyStatus);
+    }
+    if (!res.ok && res.error) {
+      const parityErrMsg = UI_STRINGS.deps.parityNotes.parityFailedPrefix(res.error);
+      if (!res.dependencyStatus?.lastParityError) {
+        state.depActionError = { compositionId: compId, message: res.error, pkgLabel: "Parity Check" };
+      }
+      depParityNote.textContent = parityErrMsg;
+      renderDependencyStatus(res.dependencyStatus ?? state.dependencyStatus);
+    }
+  } catch (err: unknown) {
+    state.parityRunInFlight = false;
+    state.parityProgressState = null;
+    const msg = err instanceof Error ? err.message : String(err);
+    state.depActionError = { compositionId: compId, message: msg, pkgLabel: "Parity Check" };
+    renderDependencyStatus(state.dependencyStatus);
+  } finally {
+    state.parityRunInFlight = false;
+    await refreshActiveDependencyStatus();
+  }
+});
+
+btnCancelDepConsent.addEventListener("click", () => {
+  state.pendingConsent = null;
+  renderDependencyStatus(state.dependencyStatus);
+});
+
+btnConfirmDepConsent.addEventListener("click", () => {
+  if (!state.pendingConsent) return;
+  const { compositionId, consent } = state.pendingConsent;
+  state.pendingConsent = null;
+  void triggerPreviewDependencyResolve(compositionId, consent.findingId, true);
 });
 
 btnConfirmApplyDiff.addEventListener("click", async () => {
+  if (state.pendingDependencyDiff) {
+    const depDiff = state.pendingDependencyDiff;
+    btnConfirmApplyDiff.disabled = true;
+    lblDiffApplyStatus.textContent = UI_STRINGS.analyzer.diffApplyBusyDep;
+    lblDiffApplyStatus.className = "mono";
+    const applyRes =
+      depDiff.mode === "user_package"
+        ? await window.mfStudio.applyUserPackageAttachment(depDiff.proposalId)
+        : await window.mfStudio.applyDependencyResolution(depDiff.proposalId);
+    if (applyRes.ok) {
+      closeCodeDiffDrawer();
+      const nextReadiness = applyRes.dependencyStatus?.renderReadiness;
+      state.depActionError = null;
+      const nextStepText =
+        nextReadiness === "render_ready"
+          ? UI_STRINGS.deps.stepBodies.appliedNextReady
+          : nextReadiness === "preview_available_export_not_verified"
+            ? UI_STRINGS.deps.stepBodies.appliedNextParity
+            : UI_STRINGS.deps.stepBodies.appliedNextBlocked;
+      state.depAppliedFeedback = {
+        compositionId: depDiff.compositionId,
+        message: UI_STRINGS.deps.stepBodies.appliedSuccess(nextStepText),
+        nextStep: nextStepText,
+      };
+      const activeCompExport = applyRes.workspace?.compositions.find(
+        (c) => c.compositionId === (applyRes.workspace?.activeCompositionId ?? depDiff.compositionId)
+      )?.exportSettings;
+      const effectiveRestoredExport = state.session
+        ? collectCurrentExportSettings()
+        : activeCompExport && activeCompExport.fpsMode === "unset" && applyRes.session?.fps
+          ? { ...activeCompExport, fpsMode: "source" as const, fps: { ...applyRes.session.fps } }
+          : activeCompExport;
+      applySessionToUi(
+        applyRes.session ?? null,
+        applyRes.preflightOk ? null : applyRes.preflight,
+        undefined,
+        undefined,
+        {
+          project: state.project ? { ...state.project, isDirty: true } : null,
+          workspace: applyRes.workspace ?? state.workspace,
+          isDirty: true,
+          restoredExportSettings: effectiveRestoredExport,
+          dependencyStatus: applyRes.dependencyStatus ?? null,
+        }
+      );
+    } else {
+      state.depActionError = {
+        compositionId: depDiff.compositionId,
+        message: applyRes.error ?? UI_STRINGS.analyzer.diffApplyFailed,
+      };
+      lblDiffApplyStatus.textContent = applyRes.error ?? UI_STRINGS.analyzer.diffApplyFailed;
+      lblDiffApplyStatus.className = "mono text-err";
+      btnConfirmApplyDiff.disabled = false;
+      renderDependencyStatus(state.dependencyStatus);
+    }
+    return;
+  }
+
   if (!state.session || !state.pendingDiff) return;
   btnConfirmApplyDiff.disabled = true;
-  lblDiffApplyStatus.textContent = "Applying fix to working copy & re-analyzing...";
+  lblDiffApplyStatus.textContent = UI_STRINGS.analyzer.diffApplyBusyFix;
   lblDiffApplyStatus.className = "mono";
   const res = await window.mfStudio.confirmApplyDiagnosticFix(
     state.session.sessionId,
@@ -1801,7 +2671,7 @@ btnConfirmApplyDiff.addEventListener("click", async () => {
       restoredExportSettings: collectCurrentExportSettings(),
     });
   } else {
-    lblDiffApplyStatus.textContent = res.error ?? "Failed to apply working copy fix";
+    lblDiffApplyStatus.textContent = res.error ?? UI_STRINGS.analyzer.diffApplyFailed;
     lblDiffApplyStatus.className = "mono text-err";
     btnConfirmApplyDiff.disabled = false;
   }
@@ -1810,8 +2680,8 @@ btnConfirmApplyDiff.addEventListener("click", async () => {
 btnLoadPaste.addEventListener("click", async () => {
   const html = txtPasteHtml.value;
   if (!html.trim()) return;
-  if (!(await confirmReplaceCurrentSession("Load Pasted HTML"))) return;
-  const res = await window.mfStudio.loadPastedHtml(html, "Pasted Composition");
+  if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionLoadPaste))) return;
+  const res = await window.mfStudio.loadPastedHtml(html, UI_STRINGS.statusBar.pastedCompDefaultTitle);
   if (res.ok && res.session) {
     pasteDrawer.classList.add("hidden");
   }
@@ -1825,7 +2695,7 @@ btnLoadPaste.addEventListener("click", async () => {
 
 btnCloseSession.addEventListener("click", async () => {
   if (!state.session) return;
-  if (!(await confirmReplaceCurrentSession("Close Session"))) return;
+  if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionCloseSession))) return;
   await window.mfStudio.closeSession(state.session.sessionId);
   applySessionToUi(null);
 });
@@ -1859,15 +2729,15 @@ btnLastFrame.addEventListener("click", () => {
 btnLoopToggle.addEventListener("click", () => {
   state.loopEnabled = !state.loopEnabled;
   btnLoopToggle.classList.toggle("active", state.loopEnabled);
-  btnLoopToggle.textContent = state.loopEnabled ? "Loop: On" : "Loop: Off";
+  btnLoopToggle.textContent = state.loopEnabled ? UI_STRINGS.preview.loopOn : UI_STRINGS.preview.loopOff;
 });
 btnSnapToggle.addEventListener("click", () => {
   if (!state.session || state.session.markersSec.length === 0) return;
   state.snapEnabled = !state.snapEnabled;
   btnSnapToggle.classList.toggle("active", state.snapEnabled);
   btnSnapToggle.textContent = state.snapEnabled
-    ? `Snap: On (${state.session.markersSec.length})`
-    : `Snap: Off (${state.session.markersSec.length})`;
+    ? `${UI_STRINGS.preview.snapOn} (${state.session.markersSec.length})`
+    : `${UI_STRINGS.preview.snapOff} (${state.session.markersSec.length})`;
 });
 
 rngFrameScrubber.addEventListener("input", () => {
@@ -1934,10 +2804,23 @@ btnChooseOutput.addEventListener("click", async () => {
   if (!state.session) return;
   const format = selFormat.value as "mp4" | "mov";
   const res = await window.mfStudio.chooseExportPath({ sessionId: state.session.sessionId, format });
-  if (!res.canceled && res.exportTicketId) {
-    state.exportTicketId = res.exportTicketId;
-    lblExportDest.textContent = res.displayFileName ?? "Selected output";
+  if (res.canceled) {
+    return;
   }
+  if (res.ok === false) {
+    lblExportValidation.textContent = res.error ?? UI_STRINGS.exportPanel.outputDirInaccessible;
+    renderOutputDirectorySelection();
+    return;
+  }
+  lblExportValidation.textContent = "";
+  const chosenDir = res.outputDir ?? res.displayFileName;
+  if (chosenDir) {
+    state.selectedOutputDir = chosenDir;
+  }
+  if (res.exportTicketId) {
+    state.exportTicketId = res.exportTicketId;
+  }
+  renderOutputDirectorySelection();
 });
 
 function collectValidatedExportPayload(): {
@@ -1953,7 +2836,7 @@ function collectValidatedExportPayload(): {
 
   const exportFps = resolveSelectedExportFps();
   if (!exportFps) {
-    lblExportValidation.textContent = "Select Export FPS before rendering (source FPS is Unknown).";
+    lblExportValidation.textContent = UI_STRINGS.exportPanel.needExportFpsError;
     return null;
   }
 
@@ -1964,7 +2847,7 @@ function collectValidatedExportPayload(): {
   if (format === "mp4" && inpCrf.value.trim() !== "") {
     const parsedCrf = Number(inpCrf.value.trim());
     if (!Number.isInteger(parsedCrf) || parsedCrf < 0 || parsedCrf > 51) {
-      lblExportValidation.textContent = "CRF must be an integer between 0 and 51.";
+      lblExportValidation.textContent = UI_STRINGS.exportPanel.needValidCrfError;
       return null;
     }
     crf = parsedCrf;
@@ -1972,7 +2855,7 @@ function collectValidatedExportPayload(): {
 
   const ticketId = state.exportTicketId;
   state.exportTicketId = undefined;
-  lblExportDest.textContent = "Default temp folder";
+  renderOutputDirectorySelection();
 
   return {
     sessionId: state.session.sessionId,
@@ -1985,31 +2868,56 @@ function collectValidatedExportPayload(): {
 }
 
 function getDisplayQueueStatus(status: RenderQueueItemSnapshot["status"]): string {
-  return status === "complete" ? "completed" : status;
+  return UI_STRINGS.renderQueue.statusLabels[status] ?? status;
 }
 
 function mapRenderStageLabel(rawStage: string | null | undefined, format?: string | null): string {
   const s = (rawStage ?? "").trim().toLowerCase();
-  if (!s || s === "queued") return "Queued";
-  if (s === "compile" || s === "extract_video" || s === "process_audio" || s === "prepare" || s === "preparing") {
-    return "Preparing";
+  if (!s || s === "queued") return UI_STRINGS.renderProgress.stageQueued;
+  if (s === "worker_starting") return UI_STRINGS.renderProgress.stageWorkerStarting;
+  if (s === "worker_ready" || s === "worker_init") return UI_STRINGS.renderProgress.stageWorkerReady;
+  if (s === "producer_init" || s === "producer initializing") {
+    return UI_STRINGS.renderProgress.stageProducerInit;
+  }
+  if (s === "compile" || s === "compiling composition") {
+    return UI_STRINGS.renderProgress.stageCompiling;
+  }
+  if (s === "browser_launching" || s === "browser launching") {
+    return UI_STRINGS.renderProgress.stageBrowserLaunching;
+  }
+  if (s === "loading_composition" || s === "loading composition") {
+    return UI_STRINGS.renderProgress.stageLoadingComposition;
+  }
+  if (s === "executing_scripts" || s === "executing scripts") {
+    return UI_STRINGS.renderProgress.stageExecutingScripts;
+  }
+  if (s === "registering_timeline" || s === "registering timeline") {
+    return UI_STRINGS.renderProgress.stageRegisteringTimeline;
+  }
+  if (s === "waiting_first_frame" || s === "waiting for first frame") {
+    return UI_STRINGS.renderProgress.stageWaitingFirstFrame;
+  }
+  if (s === "extract_video" || s === "process_audio" || s === "prepare" || s === "preparing") {
+    return UI_STRINGS.renderProgress.stagePreparing;
   }
   if (s === "starting" || s === "start_browsers" || s === "starting worker..." || s === "render") {
-    return "Starting";
+    return UI_STRINGS.renderProgress.stageStarting;
   }
   if (s === "capture" || s === "capturing" || s === "capturing frames") {
-    return "Capturing Frames";
+    return UI_STRINGS.renderProgress.stageCapturing;
   }
   if (s === "encode" || s === "encoding") {
-    return format ? `Encoding (${format.toUpperCase()})` : "Encoding";
+    return format
+      ? UI_STRINGS.renderProgress.stageEncodingFormat(format.toUpperCase())
+      : UI_STRINGS.renderProgress.stageEncoding;
   }
   if (s === "assemble" || s === "finalize" || s === "finalizing") {
-    return "Finalizing";
+    return UI_STRINGS.renderProgress.stageFinalizing;
   }
-  if (s === "complete" || s === "completed") return "Completed";
-  if (s === "failed" || s === "error") return "Failed";
-  if (s === "cancelled" || s === "canceled") return "Cancelled";
-  return rawStage ?? "Preparing";
+  if (s === "complete" || s === "completed" || s === "render complete") return UI_STRINGS.renderProgress.stageCompleted;
+  if (s === "failed" || s === "error") return UI_STRINGS.renderProgress.stageFailed;
+  if (s === "cancelled" || s === "canceled") return UI_STRINGS.renderProgress.stageCancelled;
+  return rawStage ?? UI_STRINGS.renderProgress.stagePreparing;
 }
 
 function getBatchProgressCounts(snapshot: RenderQueueSnapshot | null): {
@@ -2018,11 +2926,29 @@ function getBatchProgressCounts(snapshot: RenderQueueSnapshot | null): {
   completed: number;
   rendering: number;
   queued: number;
+  waiting: number;
   failed: number;
   cancelled: number;
 } {
+  const managed = state.batchRenderState;
+  if (managed && managed.totalRequested > 0) {
+    // Strictly read every counter from one atomic BatchRenderStateSnapshot so Total = Completed + Rendering + Queued + Waiting + Failed + Cancelled.
+    const activeJobIdx = managed.jobs.findIndex((j) => j.status === "rendering");
+    const doneOrTerminal = managed.completedCount + managed.failedCount + managed.cancelledCount;
+    return {
+      totalJobs: managed.totalRequested,
+      activeIndex: activeJobIdx >= 0 ? activeJobIdx + 1 : Math.min(managed.totalRequested, doneOrTerminal),
+      completed: managed.completedCount,
+      rendering: managed.renderingCount,
+      queued: managed.queuedCount,
+      waiting: managed.waitingForCapacityCount,
+      failed: managed.failedCount,
+      cancelled: managed.cancelledCount,
+    };
+  }
+
   if (!snapshot) {
-    return { totalJobs: 0, activeIndex: 0, completed: 0, rendering: 0, queued: 0, failed: 0, cancelled: 0 };
+    return { totalJobs: 0, activeIndex: 0, completed: 0, rendering: 0, queued: 0, waiting: 0, failed: 0, cancelled: 0 };
   }
   const trackedIds = state.batchRun && state.batchRun.jobIds.length > 0 ? new Set(state.batchRun.jobIds) : null;
   const scoped = trackedIds ? snapshot.items.filter((i) => trackedIds.has(i.jobId)) : snapshot.items;
@@ -2050,6 +2976,7 @@ function getBatchProgressCounts(snapshot: RenderQueueSnapshot | null): {
     completed,
     rendering,
     queued,
+    waiting: 0,
     failed,
     cancelled,
   };
@@ -2057,19 +2984,50 @@ function getBatchProgressCounts(snapshot: RenderQueueSnapshot | null): {
 
 function updateBatchProgressBanner(snapshot: RenderQueueSnapshot | null): void {
   const counts = getBatchProgressCounts(snapshot);
-  lblRenderBatchCounts.textContent = `Completed: ${counts.completed} · Rendering: ${counts.rendering} · Queued: ${counts.queued} · Failed: ${counts.failed}`;
+  const managed = state.batchRenderState;
+  if (managed && managed.totalRequested > 0) {
+    lblRenderBatchCounts.textContent = UI_STRINGS.renderProgress.unifiedBatchCounts(
+      counts.totalJobs,
+      counts.completed,
+      counts.rendering,
+      counts.queued,
+      counts.waiting,
+      counts.failed,
+      counts.cancelled
+    );
+  } else {
+    lblRenderBatchCounts.textContent = UI_STRINGS.renderProgress.batchCounts(
+      counts.completed,
+      counts.rendering,
+      counts.queued,
+      counts.failed
+    );
+  }
 
-  if (counts.rendering > 0 || counts.queued > 0) {
-    const label = counts.totalJobs > 1 ? "BATCH RENDER" : "RENDER";
-    const idx = counts.rendering > 0 ? counts.activeIndex : Math.min(counts.totalJobs, counts.completed + counts.failed + counts.cancelled + 1);
+  const managedStillRunning =
+    managed !== null &&
+    (managed.status === "running" ||
+      managed.status === "cancelling" ||
+      managed.waitingForCapacityCount > 0 ||
+      managed.renderingCount > 0 ||
+      managed.queuedCount > 0);
+
+  if (counts.rendering > 0 || counts.queued > 0 || counts.waiting > 0 || managedStillRunning) {
+    const label =
+      counts.totalJobs > 1
+        ? UI_STRINGS.renderProgress.batchBannerBatch
+        : UI_STRINGS.renderProgress.batchBannerRender;
+    const idx = counts.rendering > 0 ? counts.activeIndex : Math.min(Math.max(1, counts.totalJobs), counts.completed + counts.failed + counts.cancelled + 1);
     lblRenderBatchHeader.textContent = `${label} · ${idx}/${Math.max(1, counts.totalJobs)}`;
+  } else if (managed && managed.status === "cancelled") {
+    lblRenderBatchHeader.textContent = `${UI_STRINGS.renderProgress.batchBannerBatchCancelled} · ${managed.completedCount}/${managed.totalRequested}`;
   } else if (state.lastBatchSummary && state.lastBatchSummary.totalJobs > 0) {
     lblRenderBatchHeader.textContent =
       state.lastBatchSummary.totalJobs > 1
-        ? `BATCH COMPLETE · ${state.lastBatchSummary.completed}/${state.lastBatchSummary.totalJobs}`
-        : `DONE · ${state.lastBatchSummary.completed}/${state.lastBatchSummary.totalJobs}`;
+        ? `${UI_STRINGS.renderProgress.batchBannerBatchComplete} · ${state.lastBatchSummary.completed}/${state.lastBatchSummary.totalJobs}`
+        : `${UI_STRINGS.renderProgress.batchBannerDone} · ${state.lastBatchSummary.completed}/${state.lastBatchSummary.totalJobs}`;
   } else {
-    lblRenderBatchHeader.textContent = "IDLE";
+    lblRenderBatchHeader.textContent = UI_STRINGS.renderProgress.headerIdle;
   }
 }
 
@@ -2082,11 +3040,11 @@ function resetProgressBoxForNewActiveJob(activeItem: RenderQueueItemSnapshot): v
   btnOpenOutput.disabled = true;
   progressFill.style.width = "0%";
   lblRenderCompName.textContent = activeItem.compositionTitle || activeItem.title;
-  lblRenderStage.textContent = "Starting";
+  lblRenderStage.textContent = UI_STRINGS.renderProgress.stageStarting;
   lblRenderFrames.textContent = "-";
   lblRenderElapsed.textContent = "0.0s";
-  lblRenderThroughput.textContent = "N/A · ETA: N/A";
-  lblRenderOutcome.textContent = `Rendering: ${activeItem.compositionTitle || activeItem.title}`;
+  lblRenderThroughput.textContent = UI_STRINGS.renderProgress.throughputEmpty;
+  lblRenderOutcome.textContent = UI_STRINGS.renderProgress.renderingItem(activeItem.compositionTitle || activeItem.title);
   lblRenderOutcome.className = "mono";
 }
 
@@ -2120,8 +3078,14 @@ function renderBatchSummaryPanel(snapshot: RenderQueueSnapshot): void {
     skippedItems: [...run.skipped],
   };
 
-  lblBatchSummaryStats.textContent =
-    `Total: ${runItems.length} · Completed: ${completed} · Failed: ${failed} · Cancelled: ${cancelled} · Skipped: ${skipped} · Elapsed: ${(totalElapsedMs / 1000).toFixed(2)}s`;
+  lblBatchSummaryStats.textContent = UI_STRINGS.renderProgress.batchSummaryLine(
+    runItems.length,
+    completed,
+    failed,
+    cancelled,
+    skipped,
+    (totalElapsedMs / 1000).toFixed(2)
+  );
 
   listBatchSummaryItems.innerHTML = "";
   for (const job of state.lastBatchSummary.jobs) {
@@ -2142,7 +3106,7 @@ function renderBatchSummaryPanel(snapshot: RenderQueueSnapshot): void {
     if (job.errorMessage) {
       const errLine = document.createElement("div");
       errLine.className = "text-err";
-      errLine.textContent = `Error: ${job.errorMessage}`;
+      errLine.textContent = UI_STRINGS.renderProgress.batchErrorLine(job.errorMessage);
       row.appendChild(errLine);
     }
     listBatchSummaryItems.appendChild(row);
@@ -2151,7 +3115,7 @@ function renderBatchSummaryPanel(snapshot: RenderQueueSnapshot): void {
   for (const s of state.lastBatchSummary.skippedItems) {
     const row = document.createElement("div");
     row.className = "log-row text-warn";
-    row.textContent = `[SKIPPED] ${s.title}: ${s.reason}`;
+    row.textContent = UI_STRINGS.renderProgress.batchSkippedLine(s.title, s.reason);
     listBatchSummaryItems.appendChild(row);
   }
 
@@ -2159,30 +3123,197 @@ function renderBatchSummaryPanel(snapshot: RenderQueueSnapshot): void {
   updateBatchProgressBanner(snapshot);
 }
 
+function renderBatchSummaryFromManagedState(batchState: BatchRenderStateSnapshot): void {
+  const finishedAt = batchState.finishedAtMs ?? Date.now();
+  const totalElapsedMs = Math.max(0, finishedAt - batchState.startedAtMs);
+  state.lastBatchSummary = {
+    totalJobs: batchState.totalRequested,
+    completed: batchState.completedCount,
+    failed: batchState.failedCount,
+    cancelled: batchState.cancelledCount,
+    skipped: batchState.skippedCount,
+    totalElapsedMs,
+    jobs: batchState.jobs.map((j) => ({
+      jobId: j.jobId,
+      compositionTitle: j.compositionTitle,
+      format: j.format,
+      status: j.status,
+      outputPath: j.outputPath,
+      errorMessage: j.errorMessage,
+    })),
+    skippedItems: batchState.skippedItems.map((s) => ({ ...s })),
+  };
+
+  lblBatchSummaryStats.textContent = UI_STRINGS.renderProgress.batchSummaryLine(
+    batchState.totalRequested,
+    batchState.completedCount,
+    batchState.failedCount,
+    batchState.cancelledCount,
+    batchState.skippedCount,
+    (totalElapsedMs / 1000).toFixed(2)
+  );
+
+  listBatchSummaryItems.innerHTML = "";
+  for (const job of state.lastBatchSummary.jobs) {
+    const row = document.createElement("div");
+    row.className = "log-row";
+    const statusClass =
+      job.status === "complete" ? "text-ok" : job.status === "failed" ? "text-err" : "text-warn";
+    const head = document.createElement("div");
+    head.className = statusClass;
+    head.textContent = `[${getDisplayQueueStatus(job.status as RenderQueueItemSnapshot["status"]).toUpperCase()}] ${job.compositionTitle} (${job.format.toUpperCase()})`;
+    row.appendChild(head);
+
+    const outLine = document.createElement("div");
+    outLine.style.color = "var(--text-muted)";
+    outLine.textContent = job.outputPath;
+    row.appendChild(outLine);
+
+    if (job.errorMessage) {
+      const errLine = document.createElement("div");
+      errLine.className = "text-err";
+      errLine.textContent = UI_STRINGS.renderProgress.batchErrorLine(job.errorMessage);
+      row.appendChild(errLine);
+    }
+    listBatchSummaryItems.appendChild(row);
+  }
+
+  for (const s of state.lastBatchSummary.skippedItems) {
+    const row = document.createElement("div");
+    row.className = "log-row text-warn";
+    row.textContent = UI_STRINGS.renderProgress.batchSkippedLine(s.title, s.reason);
+    listBatchSummaryItems.appendChild(row);
+  }
+
+  batchSummaryBox.classList.remove("hidden");
+  updateBatchProgressBanner(state.queueSnapshot);
+}
+
+function applyBatchRenderState(batchState: BatchRenderStateSnapshot | null): void {
+  if (state.isDisposed) return;
+  state.batchRenderState = batchState;
+  if (!batchState) {
+    batchLiveBox.classList.add("hidden");
+    btnCancelBatch.disabled = true;
+    return;
+  }
+
+  const isRunning = batchState.status === "running" || batchState.status === "cancelling";
+  state.batchRun = {
+    active: isRunning,
+    startedAtMs: batchState.startedAtMs,
+    finishedAtMs: batchState.finishedAtMs,
+    jobIds: batchState.jobs.map((j) => j.jobId),
+    skipped: batchState.skippedItems.map((s) => ({ ...s })),
+  };
+
+  if (batchState.totalRequested > 0 || batchState.skippedCount > 0) {
+    batchLiveBox.classList.remove("hidden");
+  } else {
+    batchLiveBox.classList.add("hidden");
+  }
+
+  lblBatchOverview.textContent = UI_STRINGS.renderProgress.batchOverviewLine(batchState.totalRequested);
+  lblBatchCapacityLine.textContent = UI_STRINGS.renderProgress.batchCapacityLine(
+    batchState.queuedCount,
+    batchState.maxQueueCapacity,
+    batchState.renderingCount,
+    batchState.waitingForCapacityCount
+  );
+  btnCancelBatch.disabled = !(batchState.status === "running");
+
+  const elapsedSec = (((batchState.finishedAtMs ?? Date.now()) - batchState.startedAtMs) / 1000).toFixed(2);
+  if (batchState.status === "completed" || batchState.status === "cancelled") {
+    lblBatchActivityNote.textContent = UI_STRINGS.renderProgress.batchSummaryLine(
+      batchState.totalRequested,
+      batchState.completedCount,
+      batchState.failedCount,
+      batchState.cancelledCount,
+      batchState.skippedCount,
+      elapsedSec
+    );
+    state.displayedRenderJobId = null;
+    renderBatchSummaryFromManagedState(batchState);
+    if (batchState.status === "cancelled") {
+      lblRenderStage.textContent = UI_STRINGS.renderProgress.stageCancelled;
+      lblRenderOutcome.textContent = UI_STRINGS.renderProgress.batchCancelledNote(
+        batchState.jobs.filter((j) => j.status === "cancelled" && j.errorMessage?.includes("sebelum masuk antrean")).length
+      );
+      lblRenderOutcome.className = "mono text-warn";
+    }
+  } else {
+    batchSummaryBox.classList.add("hidden");
+    const liveCounters = UI_STRINGS.renderProgress.batchLiveCountersLine(
+      batchState.completedCount,
+      batchState.renderingCount,
+      batchState.queuedCount,
+      batchState.waitingForCapacityCount,
+      batchState.failedCount,
+      batchState.cancelledCount
+    );
+    lblBatchActivityNote.textContent = batchState.lastTransitionNote
+      ? `${batchState.lastTransitionNote} · ${liveCounters}`
+      : liveCounters;
+  }
+
+  updateBatchProgressBanner(state.queueSnapshot);
+}
+
+function formatLogTimestamp(iso: string | null | undefined, fallbackText: string): string {
+  if (!iso) return fallbackText;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toISOString().replace("T", " ").slice(0, 23) + "Z";
+}
+
 function renderSelectedJobLog(): void {
   const log = state.selectedJobLog;
   if (!log) {
-    lblLogSelectedJob.textContent = state.selectedLogJobId ? state.selectedLogJobId.slice(-14) : "None";
+    lblLogSelectedJob.textContent = state.selectedLogJobId
+      ? state.selectedLogJobId.slice(-14)
+      : UI_STRINGS.renderLogs.noneSelected;
+    lblLogSelectedJob.title = state.selectedLogJobId ?? "";
+    lblLogIdentity.textContent = `${UI_STRINGS.renderLogs.identityComp}: - · ${UI_STRINGS.renderLogs.identityJobId}: ${state.selectedLogJobId ?? "-"} · ${UI_STRINGS.renderLogs.identitySessionId}: -`;
     btnExportJobLog.disabled = true;
     lblLogMetaLine.textContent = state.selectedLogJobId
-      ? "Render log unavailable for selected job"
-      : "Select a queue job to inspect logs";
+      ? UI_STRINGS.renderLogs.logUnavailableDetail
+      : UI_STRINGS.renderLogs.selectPrompt;
     lblLogTruncationWarn.classList.add("hidden");
     lblLogTruncationWarn.textContent = "";
     listRenderLogs.innerHTML = "";
-    listRenderLogs.textContent = state.selectedLogJobId ? "Log unavailable" : "No render log selected";
+    listRenderLogs.textContent = state.selectedLogJobId
+      ? UI_STRINGS.renderLogs.logUnavailableShort
+      : UI_STRINGS.renderLogs.noLogSelected;
     return;
   }
 
   lblLogSelectedJob.textContent = log.jobId.slice(-14);
-  btnExportJobLog.disabled = false;
-  const exitText = log.workerExitCode !== null ? `exit=${log.workerExitCode}` : "exit=N/A";
+  lblLogSelectedJob.title = log.jobId;
+  btnExportJobLog.disabled = state.selectedLogJobId !== log.jobId;
+  const startText = formatLogTimestamp(log.startedAt ?? log.createdAt, UI_STRINGS.renderLogs.notStarted);
+  const endText = formatLogTimestamp(
+    log.finishedAt,
+    log.status === "rendering" || log.status === "queued"
+      ? UI_STRINGS.renderLogs.stillRunning
+      : "-"
+  );
+  lblLogIdentity.textContent =
+    `${UI_STRINGS.renderLogs.identityComp}: ${log.title} · ` +
+    `${UI_STRINGS.renderLogs.identityJobId}: ${log.jobId} · ` +
+    `${UI_STRINGS.renderLogs.identitySessionId}: ${log.sessionId ?? "T/A"}\n` +
+    `${UI_STRINGS.renderLogs.identityStatus}: ${getDisplayQueueStatus(log.status).toUpperCase()} · ` +
+    `${UI_STRINGS.renderLogs.identityStart}: ${startText} · ` +
+    `${UI_STRINGS.renderLogs.identityEnd}: ${endText}`;
+  const exitText = log.workerExitCode !== null ? `exit=${log.workerExitCode}` : "exit=T/A";
   const wStderrText = `workerStderr=${log.workerStderrStatus}`;
   const ffStderrText = `ffmpegStderr=${log.ffmpegStderrStatus}`;
   lblLogMetaLine.textContent = `${getDisplayQueueStatus(log.status).toUpperCase()} · ${exitText} · ${wStderrText} · ${ffStderrText}`;
 
   if (log.truncated) {
-    lblLogTruncationWarn.textContent = `Log ring buffer truncated (${log.droppedEntryCount} older low-priority entries evicted; max ${log.maxEntriesPerJob}).`;
+    lblLogTruncationWarn.textContent = UI_STRINGS.renderLogs.truncationWarn(
+      log.droppedEntryCount,
+      log.maxEntriesPerJob
+    );
     lblLogTruncationWarn.classList.remove("hidden");
   } else {
     lblLogTruncationWarn.classList.add("hidden");
@@ -2191,7 +3322,7 @@ function renderSelectedJobLog(): void {
 
   listRenderLogs.innerHTML = "";
   if (log.entries.length === 0) {
-    listRenderLogs.textContent = "No log entries recorded yet";
+    listRenderLogs.textContent = UI_STRINGS.renderLogs.noEntriesYet;
     return;
   }
 
@@ -2212,11 +3343,16 @@ function renderSelectedJobLog(): void {
   }
 }
 
-async function selectLogJob(jobId: string): Promise<void> {
+async function selectLogJob(jobId: string, options: { manual?: boolean } = {}): Promise<void> {
   if (state.isDisposed) return;
+  if (options.manual !== undefined) {
+    state.logSelectionLockedByUser = options.manual;
+  }
   state.selectedLogJobId = jobId;
+  state.selectedJobLog = state.selectedJobLog?.jobId === jobId ? state.selectedJobLog : null;
   lblLogExportStatus.textContent = "";
   renderQueueItemsList();
+  renderSelectedJobLog();
 
   try {
     const summary = await window.mfStudio.getRenderJobLog(jobId);
@@ -2227,7 +3363,9 @@ async function selectLogJob(jobId: string): Promise<void> {
     if (state.isDisposed || state.selectedLogJobId !== jobId) return;
     state.selectedJobLog = null;
     renderSelectedJobLog();
-    lblLogMetaLine.textContent = `Log unavailable: ${err instanceof Error ? err.message : String(err)}`;
+    lblLogMetaLine.textContent = UI_STRINGS.renderLogs.logUnavailableErr(
+      err instanceof Error ? err.message : String(err)
+    );
   }
 }
 
@@ -2235,7 +3373,7 @@ function renderQueueItemsList(): void {
   const snap = state.queueSnapshot;
   listRenderQueue.innerHTML = "";
   if (!snap || snap.items.length === 0) {
-    listRenderQueue.textContent = "No queued render jobs";
+    listRenderQueue.textContent = UI_STRINGS.renderQueue.emptyText;
     return;
   }
 
@@ -2289,7 +3427,7 @@ function renderQueueItemsList(): void {
     // Terminal items NEVER show an active Cancel button
     if (item.status === "queued" || item.status === "rendering") {
       const cancelBtn = document.createElement("button");
-      cancelBtn.textContent = "Cancel";
+      cancelBtn.textContent = UI_STRINGS.renderQueue.cancelBtn;
       cancelBtn.className = "danger";
       cancelBtn.style.padding = "1px 6px";
       cancelBtn.style.fontSize = "10px";
@@ -2307,7 +3445,7 @@ function renderQueueItemsList(): void {
 
     card.appendChild(subRow);
     card.addEventListener("click", () => {
-      void selectLogJob(item.jobId);
+      void selectLogJob(item.jobId, { manual: true });
     });
     listRenderQueue.appendChild(card);
   }
@@ -2322,8 +3460,15 @@ function applyRenderQueueSnapshot(snapshot: RenderQueueSnapshot): void {
   state.queueSnapshot = snapshot;
 
   const c = snapshot.counts;
-  lblQueueSummaryBadge.textContent = `Q:${snapshot.queuedCount} R:${snapshot.activeCount}`;
-  lblQueueCountsLine.textContent = `Queued: ${c.queued} · Active: ${c.rendering} · Done: ${c.complete} · Failed: ${c.failed} · Cancelled: ${c.cancelled}`;
+  lblQueueSummaryBadge.textContent = UI_STRINGS.renderQueue.badgeShort(snapshot.queuedCount, snapshot.activeCount);
+  lblQueueCountsLine.textContent = UI_STRINGS.renderQueue.countsLine(
+    c.queued,
+    c.rendering,
+    c.complete,
+    c.failed,
+    c.cancelled,
+    snapshot.maxCapacity
+  );
   btnClearCompleted.disabled = c.complete + c.cancelled + c.failed === 0;
 
   const activeItem = snapshot.items.find((i) => i.status === "rendering") ?? null;
@@ -2352,8 +3497,13 @@ function applyRenderQueueSnapshot(snapshot: RenderQueueSnapshot): void {
     } else {
       state.activeJobId = activeItem.jobId;
       lblRenderCompName.textContent = activeItem.compositionTitle || activeItem.title;
-      if (lblRenderOutcome.textContent === "Ready") {
-        lblRenderOutcome.textContent = `Rendering: ${activeItem.compositionTitle || activeItem.title}`;
+      if (
+        lblRenderOutcome.textContent === UI_STRINGS.renderProgress.readyText ||
+        lblRenderOutcome.textContent.startsWith("Completed (")
+      ) {
+        lblRenderOutcome.textContent = UI_STRINGS.renderProgress.renderingItem(
+          activeItem.compositionTitle || activeItem.title
+        );
         lblRenderOutcome.className = "mono";
       }
     }
@@ -2376,27 +3526,63 @@ function applyRenderQueueSnapshot(snapshot: RenderQueueSnapshot): void {
       } else if (!state.batchRun.jobIds.includes(nextQueued.jobId)) {
         state.batchRun.jobIds.push(nextQueued.jobId);
       }
-      if (state.displayedRenderJobId === null || lblRenderStage.textContent === "Completed") {
+      if (state.displayedRenderJobId === null || lblRenderStage.textContent === UI_STRINGS.renderProgress.stageCompleted) {
         batchSummaryBox.classList.add("hidden");
         lblRenderCompName.textContent = nextQueued.compositionTitle || nextQueued.title;
-        lblRenderStage.textContent = "Queued";
+        lblRenderStage.textContent = UI_STRINGS.renderProgress.stageQueued;
         lblRenderFrames.textContent = "-";
         progressFill.style.width = "0%";
-        lblRenderOutcome.textContent = `Queued: ${nextQueued.compositionTitle || nextQueued.title}`;
+        lblRenderOutcome.textContent = UI_STRINGS.renderProgress.outcomeQueued(
+          nextQueued.compositionTitle || nextQueued.title
+        );
         lblRenderOutcome.className = "mono";
       }
     } else if (state.batchRun && state.batchRun.active && snapshot.activeCount === 0 && snapshot.queuedCount === 0) {
-      state.batchRun.active = false;
-      state.batchRun.finishedAtMs = Date.now();
-      state.displayedRenderJobId = null;
-      renderBatchSummaryPanel(snapshot);
+      const managedPending =
+        state.batchRenderState !== null &&
+        (state.batchRenderState.status === "running" ||
+          state.batchRenderState.status === "cancelling" ||
+          state.batchRenderState.waitingForCapacityCount > 0);
+      if (!managedPending) {
+        state.batchRun.active = false;
+        state.batchRun.finishedAtMs = Date.now();
+        state.displayedRenderJobId = null;
+        if (state.batchRenderState) {
+          renderBatchSummaryFromManagedState(state.batchRenderState);
+        } else {
+          renderBatchSummaryPanel(snapshot);
+        }
+      }
     }
   }
 
   updateBatchProgressBanner(snapshot);
 
-  if (snapshot.items.length > 0 && !state.selectedLogJobId) {
-    void selectLogJob(snapshot.items[snapshot.items.length - 1].jobId);
+  const newlyAppearedItems = snapshot.items.filter((it) => !knownQueueJobIds.has(it.jobId));
+  for (const it of snapshot.items) {
+    knownQueueJobIds.add(it.jobId);
+  }
+  const activeSessionId = state.session?.sessionId ?? null;
+  const newestItem =
+    newlyAppearedItems.length > 0 ? newlyAppearedItems[newlyAppearedItems.length - 1] : null;
+  const currentSessionLatest = activeSessionId
+    ? [...snapshot.items].reverse().find((it) => it.sessionId === activeSessionId) ?? null
+    : null;
+
+  let nextAutoLogJobId: string | null = null;
+  if (
+    newestItem &&
+    (!state.logSelectionLockedByUser || (activeSessionId !== null && newestItem.sessionId === activeSessionId))
+  ) {
+    nextAutoLogJobId = newestItem.jobId;
+  } else if (activeItem && !state.logSelectionLockedByUser && state.selectedLogJobId !== activeItem.jobId) {
+    nextAutoLogJobId = activeItem.jobId;
+  } else if (!state.selectedLogJobId && currentSessionLatest) {
+    nextAutoLogJobId = currentSessionLatest.jobId;
+  }
+
+  if (nextAutoLogJobId && nextAutoLogJobId !== state.selectedLogJobId) {
+    void selectLogJob(nextAutoLogJobId, { manual: false });
   } else {
     renderQueueItemsList();
   }
@@ -2407,13 +3593,13 @@ function formatThroughputPair(
   ar: RuntimeTelemetrySnapshot["activeRender"]
 ): { rateText: string; etaText: string } {
   if (!ar) {
-    return { rateText: "N/A", etaText: "N/A" };
+    return { rateText: "T/A", etaText: "T/A" };
   }
   const parts: string[] = [];
-  if (ar.captureFps !== null) parts.push(`Cap ${ar.captureFps} fps`);
-  if (ar.encodeFps !== null) parts.push(`Enc ${ar.encodeFps} fps`);
+  if (ar.captureFps !== null) parts.push(UI_STRINGS.statusBar.captureFps(ar.captureFps));
+  if (ar.encodeFps !== null) parts.push(UI_STRINGS.statusBar.encodeFps(ar.encodeFps));
   if (parts.length === 0) {
-    parts.push(ar.throughputFps !== null ? `${ar.throughputFps} fps` : "N/A");
+    parts.push(ar.throughputFps !== null ? `${ar.throughputFps} fps` : "T/A");
   }
   return {
     rateText: parts.join(" · "),
@@ -2432,17 +3618,22 @@ function applyRuntimeTelemetry(snap: RuntimeTelemetrySnapshot): void {
   const electronMem =
     snap.memoryStatus === "available" && snap.totalWorkingSetMB !== null
       ? `${snap.totalWorkingSetMB} MB (${snap.processCount}p)`
-      : "N/A";
+      : "T/A";
   const rate = formatThroughputPair(snap.activeRender);
 
-  lblStatusTelemetry.textContent =
-    `Electron RAM: ${electronMem} · Ext Worker RAM: N/A · Render: ${rate.rateText} · ETA: ${rate.etaText} · Queue: ${snap.queue.activeCount}/${snap.queue.queuedCount}`;
-  lblRenderThroughput.textContent = `${rate.rateText} · ETA: ${rate.etaText}`;
+  lblStatusTelemetry.textContent = UI_STRINGS.statusBar.telemetryFormat(
+    electronMem,
+    rate.rateText,
+    rate.etaText,
+    snap.queue.activeCount,
+    snap.queue.queuedCount
+  );
+  lblRenderThroughput.textContent = UI_STRINGS.statusBar.renderThroughputFormat(rate.rateText, rate.etaText);
 }
 
 function applyTerminalResultToProgressBox(res: RenderJobResult): void {
   lblRenderElapsed.textContent = `${(res.wallMs / 1000).toFixed(2)}s`;
-  lblRenderThroughput.textContent = "N/A · ETA: N/A";
+  lblRenderThroughput.textContent = UI_STRINGS.renderProgress.throughputEmpty;
 
   const snapItem = state.queueSnapshot?.items.find((i) => i.jobId === res.jobId);
   if (snapItem) {
@@ -2452,20 +3643,25 @@ function applyTerminalResultToProgressBox(res: RenderJobResult): void {
   if (res.status === "complete") {
     state.completedJobId = res.jobId;
     progressFill.style.width = "100%";
-    lblRenderStage.textContent = "Completed";
+    lblRenderStage.textContent = UI_STRINGS.renderProgress.stageCompleted;
     if (res.framesRendered !== null && res.totalFrames !== null) {
       lblRenderFrames.textContent = `${res.framesRendered} / ${res.totalFrames}`;
     }
-    lblRenderOutcome.textContent = `Completed (${res.outcome})`;
+    lblRenderOutcome.textContent = UI_STRINGS.renderProgress.outcomeCompleted(res.outcome);
     lblRenderOutcome.className = "mono text-ok";
     btnOpenOutput.disabled = false;
   } else if (res.status === "cancelled") {
-    lblRenderStage.textContent = "Cancelled";
-    lblRenderOutcome.textContent = `Cancelled: ${res.errorReason ?? res.errorName ?? "user"}`;
+    lblRenderStage.textContent = UI_STRINGS.renderProgress.stageCancelled;
+    lblRenderOutcome.textContent = UI_STRINGS.renderProgress.outcomeCancelled(
+      res.errorReason ?? res.errorName ?? "pengguna"
+    );
     lblRenderOutcome.className = "mono text-warn";
   } else {
-    lblRenderStage.textContent = "Failed";
-    lblRenderOutcome.textContent = `Failed: ${res.errorName ?? "Error"} — ${res.errorMessage ?? ""}`;
+    lblRenderStage.textContent = UI_STRINGS.renderProgress.stageFailed;
+    lblRenderOutcome.textContent = UI_STRINGS.renderProgress.outcomeFailed(
+      res.errorName ?? UI_STRINGS.renderProgress.stageError,
+      res.errorMessage ?? ""
+    );
     lblRenderOutcome.className = "mono text-err";
   }
 }
@@ -2480,7 +3676,15 @@ btnRender.addEventListener("click", async () => {
   state.renderSubmitInFlight = true;
   state.completedJobId = null;
   state.displayedRenderJobId = null;
+  state.logSelectionLockedByUser = false;
+  state.selectedLogJobId = null;
+  state.selectedJobLog = null;
+  renderSelectedJobLog();
+  renderQueueItemsList();
   state.renderStartedAtMs = Date.now();
+  if (state.batchRenderState && (state.batchRenderState.status === "completed" || state.batchRenderState.status === "cancelled")) {
+    applyBatchRenderState(null);
+  }
   if (!state.batchRun || !state.batchRun.active) {
     state.batchRun = { active: true, startedAtMs: Date.now(), finishedAtMs: null, jobIds: [], skipped: [] };
   }
@@ -2490,21 +3694,24 @@ btnRender.addEventListener("click", async () => {
   btnOpenOutput.disabled = true;
   progressFill.style.width = "0%";
   lblRenderCompName.textContent = state.workspace?.compositions.find((c) => c.compositionId === state.workspace?.activeCompositionId)?.title ?? state.session?.title ?? "-";
-  lblRenderStage.textContent = "Starting";
+  lblRenderStage.textContent = UI_STRINGS.renderProgress.stageStarting;
   lblRenderFrames.textContent = "-";
   lblRenderElapsed.textContent = "0.0s";
-  lblRenderThroughput.textContent = "N/A · ETA: N/A";
-  lblRenderOutcome.textContent = "Starting render...";
+  lblRenderThroughput.textContent = UI_STRINGS.renderProgress.throughputEmpty;
+  lblRenderOutcome.textContent = UI_STRINGS.renderProgress.outcomeStarting;
   lblRenderOutcome.className = "mono";
 
   try {
     const res = await window.mfStudio.startSessionRender(payload);
     if (!state.isDisposed) {
       applyTerminalResultToProgressBox(res);
+      if (res?.jobId && (!state.logSelectionLockedByUser || state.selectedLogJobId === res.jobId)) {
+        void selectLogJob(res.jobId, { manual: false });
+      }
     }
   } catch (err: unknown) {
     if (!state.isDisposed) {
-      lblRenderStage.textContent = "Error";
+      lblRenderStage.textContent = UI_STRINGS.renderProgress.stageError;
       lblRenderOutcome.textContent = err instanceof Error ? err.message : String(err);
       lblRenderOutcome.className = "mono text-err";
     }
@@ -2530,6 +3737,9 @@ btnAddToQueue.addEventListener("click", async () => {
   try {
     const item = await window.mfStudio.enqueueRenderJob(payload);
     if (!state.isDisposed) {
+      if (state.batchRenderState && (state.batchRenderState.status === "completed" || state.batchRenderState.status === "cancelled")) {
+        applyBatchRenderState(null);
+      }
       if (!state.batchRun || !state.batchRun.active) {
         state.batchRun = { active: true, startedAtMs: Date.now(), finishedAtMs: null, jobIds: [item.jobId], skipped: [] };
         batchSummaryBox.classList.add("hidden");
@@ -2538,8 +3748,10 @@ btnAddToQueue.addEventListener("click", async () => {
       }
       if (!state.activeJobId) {
         lblRenderCompName.textContent = item.compositionTitle || item.title;
-        lblRenderStage.textContent = "Queued";
-        lblRenderOutcome.textContent = `Queued: ${item.compositionTitle || item.title}`;
+        lblRenderStage.textContent = UI_STRINGS.renderProgress.stageQueued;
+        lblRenderOutcome.textContent = UI_STRINGS.renderProgress.outcomeQueued(
+          item.compositionTitle || item.title
+        );
         lblRenderOutcome.className = "mono";
       }
       void selectLogJob(item.jobId);
@@ -2564,7 +3776,10 @@ btnQueueAllValid.addEventListener("click", async () => {
   try {
     const res = await window.mfStudio.enqueueBatchRender("all_valid");
     if (state.isDisposed) return;
-    if (!state.batchRun || !state.batchRun.active) {
+
+    if (res.batchState) {
+      applyBatchRenderState(res.batchState);
+    } else if (!state.batchRun || !state.batchRun.active) {
       state.batchRun = {
         active: res.enqueuedItems.length > 0,
         startedAtMs: Date.now(),
@@ -2584,21 +3799,41 @@ btnQueueAllValid.addEventListener("click", async () => {
       if (!state.activeJobId) {
         const first = res.enqueuedItems[0];
         lblRenderCompName.textContent = first.compositionTitle || first.title;
-        lblRenderStage.textContent = "Queued";
-        lblRenderOutcome.textContent = `Queued ${res.enqueuedItems.length} composition(s)`;
+        lblRenderStage.textContent = UI_STRINGS.renderProgress.stageQueued;
+        lblRenderOutcome.textContent = res.batchState
+          ? UI_STRINGS.renderProgress.queuedSummaryStaged(
+              res.batchState.totalRequested,
+              res.batchState.queuedCount,
+              res.batchState.maxQueueCapacity,
+              res.batchState.waitingForCapacityCount
+            )
+          : UI_STRINGS.renderProgress.queuedSummaryCount(res.enqueuedItems.length);
         lblRenderOutcome.className = "mono";
       }
       void selectLogJob(res.enqueuedItems[0].jobId);
-    } else if (res.skipped.length > 0 && state.queueSnapshot) {
+    } else if (res.skipped.length > 0 && state.queueSnapshot && !res.batchState) {
       renderBatchSummaryPanel(state.queueSnapshot);
     }
 
     if (res.skipped.length > 0) {
-      lblExportValidation.textContent = `Queued ${res.enqueuedItems.length}; skipped ${res.skipped.length} (${res.skipped[0].title}: ${res.skipped[0].reason})`;
+      lblExportValidation.textContent = UI_STRINGS.renderProgress.queuedSummarySkipped(
+        res.batchState ? res.batchState.totalRequested : res.enqueuedItems.length,
+        res.skipped.length,
+        res.skipped[0].title,
+        res.skipped[0].reason
+      );
+    } else if (res.batchState && res.batchState.totalRequested > 0) {
+      lblExportValidation.textContent = UI_STRINGS.renderProgress.queuedSummaryStaged(
+        res.batchState.totalRequested,
+        res.batchState.queuedCount,
+        res.batchState.maxQueueCapacity,
+        res.batchState.waitingForCapacityCount
+      );
     } else {
-      lblExportValidation.textContent = res.enqueuedItems.length > 0
-        ? `Queued ${res.enqueuedItems.length} composition(s)`
-        : "No valid compositions to queue";
+      lblExportValidation.textContent =
+        res.enqueuedItems.length > 0
+          ? UI_STRINGS.renderProgress.queuedSummaryCount(res.enqueuedItems.length)
+          : UI_STRINGS.renderProgress.noValidToQueue;
     }
   } catch (err: unknown) {
     if (!state.isDisposed) {
@@ -2608,6 +3843,22 @@ btnQueueAllValid.addEventListener("click", async () => {
     enqueueRequestInFlight = false;
     if (!state.isDisposed) {
       syncExportReadyState();
+    }
+  }
+});
+
+btnCancelBatch.addEventListener("click", async () => {
+  const batchId = state.batchRenderState?.batchId;
+  if (!batchId) return;
+  btnCancelBatch.disabled = true;
+  try {
+    const res = await window.mfStudio.cancelBatchRender(batchId);
+    if (!state.isDisposed && res?.batchState) {
+      applyBatchRenderState(res.batchState);
+    }
+  } catch (err: unknown) {
+    if (!state.isDisposed) {
+      lblExportValidation.textContent = err instanceof Error ? err.message : String(err);
     }
   }
 });
@@ -2623,31 +3874,43 @@ btnClearCompleted.addEventListener("click", async () => {
 });
 
 btnExportJobLog.addEventListener("click", async () => {
-  if (!state.selectedLogJobId) return;
+  const targetJobId = state.selectedLogJobId;
+  if (!targetJobId || !state.selectedJobLog || state.selectedJobLog.jobId !== targetJobId) {
+    btnExportJobLog.disabled = true;
+    lblLogExportStatus.textContent = UI_STRINGS.renderLogs.explicitSelectionRequired;
+    lblLogExportStatus.className = "mono text-warn";
+    return;
+  }
   btnExportJobLog.disabled = true;
-  lblLogExportStatus.textContent = "Opening save dialog...";
+  lblLogExportStatus.textContent = UI_STRINGS.renderLogs.openingSaveDialog;
   lblLogExportStatus.className = "mono";
   try {
-    const res = await window.mfStudio.exportRenderJobLog(state.selectedLogJobId);
+    const res = await window.mfStudio.exportRenderJobLog(targetJobId);
     if (state.isDisposed) return;
     if (res.canceled) {
-      lblLogExportStatus.textContent = "Export canceled (no file written)";
+      lblLogExportStatus.textContent = UI_STRINGS.renderLogs.exportCanceled;
       lblLogExportStatus.className = "mono text-warn";
     } else if (res.ok) {
-      lblLogExportStatus.textContent = `Exported: ${res.exportedFileName ?? "render-log.json"}`;
+      lblLogExportStatus.textContent = UI_STRINGS.renderLogs.exportSuccess(
+        res.exportedFileName ?? "render-log.json"
+      );
       lblLogExportStatus.className = "mono text-ok";
     } else {
-      lblLogExportStatus.textContent = `Export failed: ${res.error ?? "unknown error"}`;
+      lblLogExportStatus.textContent = UI_STRINGS.renderLogs.exportFailed(
+        res.error ?? UI_STRINGS.leftPanel.inspUnknown
+      );
       lblLogExportStatus.className = "mono text-err";
     }
   } catch (err: unknown) {
     if (!state.isDisposed) {
-      lblLogExportStatus.textContent = `Export error: ${err instanceof Error ? err.message : String(err)}`;
+      lblLogExportStatus.textContent = UI_STRINGS.renderLogs.exportError(
+        err instanceof Error ? err.message : String(err)
+      );
       lblLogExportStatus.className = "mono text-err";
     }
   } finally {
     if (!state.isDisposed) {
-      btnExportJobLog.disabled = !state.selectedJobLog;
+      btnExportJobLog.disabled = !state.selectedJobLog || state.selectedJobLog.jobId !== state.selectedLogJobId;
     }
   }
 });
@@ -2711,7 +3974,7 @@ function bindStudioListeners(): void {
       const compName = queueItem?.compositionTitle || queueItem?.title || state.session?.title || "-";
       lblRenderCompName.textContent = compName;
       lblRenderStage.textContent = mappedStage;
-      lblRenderOutcome.textContent = `Rendering ${compName} · ${mappedStage}`;
+      lblRenderOutcome.textContent = UI_STRINGS.renderProgress.renderingStage(compName, mappedStage);
       lblRenderOutcome.className = "mono";
 
       const doneF = typeof ev?.framesRendered === "number" ? ev.framesRendered : null;
@@ -2735,12 +3998,21 @@ function bindStudioListeners(): void {
       delete state.activeProgressByJobId[res.jobId];
       state.renderStartedAtMs = null;
       const hasRemainingQueue = Boolean(
-        state.queueSnapshot && state.queueSnapshot.items.some((i) => i.jobId !== res.jobId && i.status === "queued")
+        state.queueSnapshot &&
+          state.queueSnapshot.items.some(
+            (i) => i.jobId !== res.jobId && (i.status === "queued" || i.status === "rendering")
+          )
+      ) || Boolean(
+        state.batchRenderState &&
+          state.batchRenderState.status === "running" &&
+          state.batchRenderState.queuedCount + state.batchRenderState.waitingForCapacityCount > 0
       );
-      applyTerminalResultToProgressBox(res);
-      if (hasRemainingQueue) {
-        lblRenderOutcome.textContent = `Completed job; advancing to next queued item...`;
-        lblRenderOutcome.className = "mono";
+      if (!state.displayedRenderJobId || state.displayedRenderJobId === res.jobId) {
+        applyTerminalResultToProgressBox(res);
+        if (hasRemainingQueue) {
+          lblRenderOutcome.textContent = UI_STRINGS.renderProgress.outcomeAdvancing;
+          lblRenderOutcome.className = "mono";
+        }
       }
       if (res.jobId === state.selectedLogJobId) {
         void selectLogJob(res.jobId);
@@ -2785,16 +4057,37 @@ function bindStudioListeners(): void {
       if (workspaceSnap) {
         state.isDirty = workspaceSnap.isDirty;
       }
+      updateProjectChipAndButtons();
       renderCompositionList();
       syncExportReadyState();
+      const activeId = workspaceSnap?.activeCompositionId ?? null;
+      const activeComp = workspaceSnap?.compositions.find((c) => c.compositionId === activeId) ?? null;
+      if (!activeComp) {
+        renderDependencyStatus(null);
+      } else {
+        void refreshActiveDependencyStatus();
+      }
+    }),
+    window.mfStudio.onParityProgress((ev: ParityVerificationProgressEvent) => {
+      if (state.isDisposed || !ev) return;
+      state.parityProgressState = ev;
+      if (ev.stage === "verified" || ev.stage === "failed") {
+        state.parityRunInFlight = false;
+      }
+      if (state.dependencyStatus && state.dependencyStatus.compositionId === ev.compositionId) {
+        updateDependencyWorkflowGuide(state.dependencyStatus);
+      }
     }),
     window.mfStudio.onBatchImportProgress((ev: BatchImportProgressEvent) => {
       if (state.isDisposed || !ev) return;
       const total = Math.max(ev.total, 1);
       lblBatchProgressCount.textContent = `${ev.completed} / ${ev.total}`;
       batchProgressFill.style.width = `${Math.round((ev.completed / total) * 100)}%`;
-      lblBatchCurrentLabel.textContent = `Processing: ${ev.currentLabel}`;
+      lblBatchCurrentLabel.textContent = UI_STRINGS.leftPanel.batchProcessing(ev.currentLabel);
       batchProgressDrawer.classList.remove("hidden");
+    }),
+    window.mfStudio.onBatchRenderUpdated((batchState: BatchRenderStateSnapshot) => {
+      applyBatchRenderState(batchState);
     }),
     window.mfStudio.onSecurityViolation((ev: any) => {
       if (state.isDisposed) return;
@@ -2805,7 +4098,7 @@ function bindStudioListeners(): void {
       }
       const row = document.createElement("div");
       row.className = "text-err";
-      row.textContent = `[${ev?.source ?? "security"}] ${ev?.reason ?? "blocked"}: ${ev?.url ?? ""}`;
+      row.textContent = `[${ev?.source ?? "security"}] ${ev?.reason ?? "diblokir"}: ${ev?.url ?? ""}`;
       securityLog.prepend(row);
     })
   );
@@ -2817,14 +4110,21 @@ function bindStudioListeners(): void {
   const onDocumentClick = (ev: MouseEvent) => {
     const target = ev.target as Node | null;
     if (target && !btnAddToProject.contains(target) && !addProjectMenu.contains(target)) {
-      addProjectMenu.classList.add("hidden");
+      setAddProjectMenuOpen(false);
+    }
+  };
+  const onDocumentKeyDown = (ev: KeyboardEvent) => {
+    if (ev.key === "Escape" && addProjectMenuOpen) {
+      setAddProjectMenuOpen(false);
     }
   };
   document.addEventListener("click", onDocumentClick);
+  document.addEventListener("keydown", onDocumentKeyDown);
   activeCleanupFns.push(
     () => ro.disconnect(),
     () => window.removeEventListener("resize", onResize),
-    () => document.removeEventListener("click", onDocumentClick)
+    () => document.removeEventListener("click", onDocumentClick),
+    () => document.removeEventListener("keydown", onDocumentKeyDown)
   );
 }
 
@@ -2834,12 +4134,22 @@ updateExportInspectorVisibility();
 
 void window.mfStudio.getRuntimeInfo().then((info) => {
   if (state.isDisposed) return;
+  state.runtimeInfo = info;
   const p = info.pinnedRuntime;
-  lblRuntimeVersions.textContent = `Engine ${p.hyperframesEngineVersion} · Producer ${p.hyperframesProducerVersion} · Electron ${info.electronVersion ?? p.electronVersion} · Chrome ${p.chromeHeadlessShellVersion}`;
+  lblRuntimeVersions.textContent = UI_STRINGS.statusBar.versionsFormat(
+    p.hyperframesEngineVersion,
+    p.hyperframesProducerVersion,
+    info.electronVersion ?? p.electronVersion,
+    p.chromeHeadlessShellVersion
+  );
 });
 
 void window.mfStudio.getRenderQueueSnapshot().then((snap) => {
   applyRenderQueueSnapshot(snap);
+});
+
+void window.mfStudio.getBatchRenderState().then((batchState) => {
+  if (batchState) applyBatchRenderState(batchState);
 });
 
 void window.mfStudio.getRuntimeTelemetry().then((snap) => {
@@ -2861,6 +4171,7 @@ void window.mfStudio.getRuntimeTelemetry().then((snap) => {
     renderStageText: lblRenderStage.textContent,
     renderOutcomeText: lblRenderOutcome.textContent,
     renderBatchHeaderText: lblRenderBatchHeader.textContent,
+    batchRenderState: state.batchRenderState,
     lastBatchSummary: state.lastBatchSummary,
     analysisSummary: state.analysis?.summary ?? null,
     selectedDiagId: state.selectedDiagId,
@@ -2868,9 +4179,13 @@ void window.mfStudio.getRuntimeTelemetry().then((snap) => {
     queueSnapshot: state.queueSnapshot,
     selectedLogJobId: state.selectedLogJobId,
     selectedJobLog: state.selectedJobLog,
+    logIdentityText: lblLogIdentity.textContent,
+    logExportDisabled: btnExportJobLog.disabled,
+    startupQueueCapacity: state.runtimeInfo?.queueCapacityPolicy ?? null,
     telemetry: state.telemetry,
     project: state.project,
     workspace: state.workspace,
+    dependencyStatus: state.dependencyStatus,
     isDirty: state.isDirty,
     chipProjectStatusText: chipProjectStatus.textContent,
     activeListenerCount: activeCleanupFns.length,

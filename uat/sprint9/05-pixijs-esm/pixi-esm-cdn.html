@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>UAT 05A — PixiJS v8.23.0 ESM CDN (Guard Check)</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "pixi.js": "https://cdn.jsdelivr.net/npm/pixi.js@8.23.0/dist/pixi.min.mjs"
+      }
+    }
+  </script>
+</head>
+<body style="margin:0;width:1280px;height:720px;background:#0f172a;color:#f87171;font-family:system-ui,sans-serif;">
+  <div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="1280" data-height="720" data-fps="30" style="padding:48px;">
+    <h2>UAT 05A · PixiJS ESM CDN (Must NOT auto-resolve as supported)</h2>
+  </div>
+  <script type="module">
+    import * as PIXI from "pixi.js";
+    window.renderFrame = function () { return Boolean(PIXI); };
+    window.__timelines = { main: { duration: () => 2, seek: (t) => window.renderFrame(t) } };
+  </script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+[
+  {
+    "id": "CaseA_whole_object_assignment",
+    "description": "Case A: window.__timelines = { main: tl }",
+    "result": {
+      "dur": 4,
+      "seekRes": 2,
+      "tx": "matrix(1, 0, 0, 1, 300, 0)",
+      "diag": {
+        "hasActiveTimeline": true,
+        "hasInterceptedSetEvent": true,
+        "trapEvents": [],
+        "warnings": [],
+        "keys": [
+          "main"
+        ]
+      }
+    }
+  },
+  {
+    "id": "CaseB_nested_main_assignment",
+    "description": "Case B: window.__timelines = {}; window.__timelines['main'] = tl",
+    "result": {
+      "dur": 6,
+      "seekRes": 3,
+      "tx": "matrix(1, 0, 0, 1, 225, 0)",
+      "diag": {
+        "hasActiveTimeline": true,
+        "hasInterceptedSetEvent": true,
+        "trapEvents": [
+          {
+            "via": "proxy_set",
+            "prop": "main"
+          }
+        ],
+        "warnings": [],
+        "keys": [
+          "main"
+        ]
+      }
+    }
+  },
+  {
+    "id": "CaseC_post_registration_mutation",
+    "description": "Case C: Timeline mutated with extra tween AFTER registration",
+    "result": {
+      "beforeMut": 2,
+      "dur": 7,
+      "seekRes": 5.5,
+      "tx": "matrix(1, 0, 0, 1, 200, 136.5)",
+      "diag": {
+        "hasActiveTimeline": true,
+        "hasInterceptedSetEvent": true,
+        "trapEvents": [
+          {
+            "via": "proxy_set",
+            "prop": "main"
+          }
+        ],
+        "warnings": [],
+        "keys": [
+          "main"
+        ]
+      }
+    }
+  },
+  {
+    "id": "CaseD_late_registration_after_load",
+    "description": "Case D: Late assignment after load for __timelines and window.timeline",
+    "result": {
+      "durWithBoth": 5,
+      "seekMain": 2.5,
+      "txMain": "matrix(1, 0, 0, 1, 375, 0)",
+      "diag": {
+        "hasActiveTimeline": true,
+        "hasInterceptedSetEvent": true,
+        "trapEvents": [
+          {
+            "via": "proxy_set",
+            "prop": "main"
+          }
+        ],
+        "warnings": [
+          "[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] No timeline registered on load (possible closed IIFE scope or uncaptured raw reference)"
+        ],
+        "keys": [
+          "main"
+        ]
+      }
+    }
+  },
+  {
+    "id": "CaseD_sub_window_timeline_only_after_load",
+    "description": "Case D (sub-check): Late assignment after load via window.timeline only",
+    "result": {
+      "dur": 7,
+      "seekRes": 3.5,
+      "tx": "matrix(1, 0, 0, 1, 262.5, 0)",
+      "diag": {
+        "hasActiveTimeline": true,
+        "hasInterceptedSetEvent": true,
+        "trapEvents": [
+          {
+            "via": "proxy_set",
+            "prop": "main"
+          }
+        ],
+        "warnings": [
+          "[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] No timeline registered on load (possible closed IIFE scope or uncaptured raw reference)"
+        ],
+        "keys": [
+          "main"
+        ]
+      }
+    }
+  },
+  {
+    "id": "CaseE_ambiguous_registration_no_main",
+    "description": "Case E: Ambiguous registration without 'main' (window.__timelines = { intro: tl })",
+    "result": {
+      "dur": 0,
+      "seekErr": "NO_ACTIVE_SEEKABLE_TIMELINE",
+      "diag": {
+        "hasActiveTimeline": false,
+        "hasInterceptedSetEvent": false,
+        "trapEvents": [],
+        "warnings": [
+          "[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] keys=intro without 'main'"
+        ],
+        "keys": [
+          "intro"
+        ]
+      }
+    }
+  },
+  {
+    "id": "CaseF1_cached_ref_to_original_window_timelines",
+    "description": "Case F1: Cache reference to original window.__timelines before Proxy, then mutate via old raw reference",
+    "result": {
+      "proxySetTrapFired": false,
+      "trapEvents": [],
+      "backingReadDuration": 4,
+      "backingReadSeekRes": 2,
+      "diag": {
+        "hasActiveTimeline": true,
+        "hasInterceptedSetEvent": false,
+        "trapEvents": [],
+        "warnings": [],
+        "keys": [
+          "main"
+        ]
+      }
+    }
+  },
+  {
+    "id": "CaseF2_true_hidden_iife_closure",
+    "description": "Case F2: Timeline isolated inside private IIFE closure without any global exposure",
+    "result": {
+      "dur": 0,
+      "seekErr": "NO_ACTIVE_SEEKABLE_TIMELINE",
+      "diag": {
+        "hasActiveTimeline": false,
+        "hasInterceptedSetEvent": false,
+        "trapEvents": [],
+        "warnings": [
+          "[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] No timeline registered on load (possible closed IIFE scope or uncaptured raw reference)"
+        ],
+        "keys": []
+      }
+    }
+  },
+  {
+    "id": "CaseF3_non_configurable_window_timeline",
+    "description": "Case F3: window.timeline defined with configurable: false before adapter, verify __timelines survives",
+    "result": {
+      "durAfterValidMain": 3,
+      "seekAfterValidMain": 1.5,
+      "diag": {
+        "hasActiveTimeline": true,
+        "hasInterceptedSetEvent": true,
+        "trapEvents": [
+          {
+            "via": "proxy_set",
+            "prop": "main"
+          }
+        ],
+        "warnings": [
+          "[WARNING: UNSUPPORTED / NON-CONFIGURABLE TIMELINE PROPERTY] window.timeline is configurable: false; skipped safely without breaking __timelines"
+        ],
+        "keys": [
+          "main"
+        ]
+      }
+    }
+  }
+]

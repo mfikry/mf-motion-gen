@@ -88,7 +88,12 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
     );
     assert.equal(entryRes.status, 200);
     const csp = entryRes.headers.get("Content-Security-Policy");
-    assert.ok(csp && csp.includes("connect-src 'none'") && csp.includes(expectedOrigin));
+    assert.ok(
+      csp &&
+        csp.includes(`connect-src ${expectedOrigin}`) &&
+        !csp.includes("'unsafe-eval'") &&
+        csp.includes(expectedOrigin)
+    );
     await entryRes.arrayBuffer();
 
     // Browser-initiated non-entry load -> 403

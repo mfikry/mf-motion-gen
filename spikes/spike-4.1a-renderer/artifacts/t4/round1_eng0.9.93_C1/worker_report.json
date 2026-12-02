@@ -1,0 +1,191 @@
+{
+  "engineVersion": "0.9.93",
+  "chromePath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\browsers\\156.0.8078.80\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
+  "chromeLabel": "C1_156.0.8078.80_NearVersion",
+  "benchmarkId": "round1",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "totalFrames": 240,
+  "isolated": {
+    "captureMode": "screenshot",
+    "launchCaptureMode": "screenshot",
+    "compileMs": 7866,
+    "initMs": 352,
+    "samplesTotalCaptureMs": 6798,
+    "peakNodeRssMb": 206.78,
+    "perfSummary": {
+      "frames": 10,
+      "avgTotalMs": 445,
+      "avgSeekMs": 21,
+      "avgBeforeCaptureMs": 2,
+      "avgScreenshotMs": 421,
+      "captureBeyondViewport": false,
+      "p50TotalMs": 454,
+      "p95TotalMs": 561,
+      "p99TotalMs": 561,
+      "subTimelineWaitOutcome": "ready",
+      "initDurationMs": 339,
+      "initTweenCount": 407,
+      "initElementCount": 447,
+      "warnings": [],
+      "staticDedupReused": 0,
+      "staticDedupEnabled": true,
+      "staticDedupArmed": false,
+      "staticDedupPredicted": 0,
+      "staticDedupVerified": 0,
+      "staticDedupSkipReason": "ineligible",
+      "staticDedupIneligibleCause": "no_static_frames",
+      "beginFrameNoDamage": 0,
+      "beginFrameHasDamage": 0,
+      "captureMode": "screenshot",
+      "chromeBrowserRssPeakMb": 74,
+      "chromeRendererRssPeakMb": 211,
+      "chromeRssLastMb": 422,
+      "chromeGpuProcessSeenLastSample": true,
+      "chromeMemorySamples": 2,
+      "deWorkerEncode": false,
+      "deVerifyArmed": 0,
+      "deVerifyInitMs": 0,
+      "deBoundaryFrames": 0,
+      "deRiskFrames": 0,
+      "deNcprFallbacks": 0,
+      "deFrameTimeouts": 0
+    },
+    "forwardFrames": [
+      {
+        "frameIndex": 0,
+        "t": 0,
+        "captureTimeMs": 319,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 738914,
+        "rgbaSha256": "c15c582a72496b61baa28e33ca7e1a80c9c5a987d217ef90016c1f802834cdb6",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round1_eng0.9.93_C1\\isolated\\fwd_F0.png"
+      },
+      {
+        "frameIndex": 30,
+        "t": 1,
+        "captureTimeMs": 383,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1121875,
+        "rgbaSha256": "7424d255097a6f259426c051a6ac5cae5615f25de45e579921b704e2221290e0",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round1_eng0.9.93_C1\\isolated\\fwd_F30.png"
+      },
+      {
+        "frameIndex": 120,
+        "t": 4,
+        "captureTimeMs": 457,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1225201,
+        "rgbaSha256": "1a50609fa377d7eaa138d0f6566839bc1e57e9e547d4cf6220cfdde3c9130509",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round1_eng0.9.93_C1\\isolated\\fwd_F120.png"
+      },
+      {
+        "frameIndex": 186,
+        "t": 6.2,
+        "captureTimeMs": 434,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1229595,
+        "rgbaSha256": "2ca0a6cb5166ea71bb105638aa7adf1986d2cf9a9eb7ca047dfb3697b6916877",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round1_eng0.9.93_C1\\isolated\\fwd_F186.png"
+      },
+      {
+        "frameIndex": 210,
+        "t": 7,
+        "captureTimeMs": 494,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1286762,
+        "rgbaSha256": "6267aa041778a2f43c39ec2458a5a034b2116dfcc81b9e2765c98aeb89a9fbd7",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round1_eng0.9.93_C1\\isolated\\fwd_F210.png"
+      },
+      {
+        "frameIndex": 233,
+        "t": 7.766666666666667,
+        "captureTimeMs": 502,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1260351,
+        "rgbaSha256": "9db20c04bb928db97f3f4d008a871fd7de8f8bc440da3215dc59e28e26f2211f",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round1_eng0.9.93_C1\\isolated\\fwd_F233.png"
+      },
+      {
+        "frameIndex": 239,
+        "t": 7.966666666666667,
+        "captureTimeMs": 452,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1251253,
+        "rgbaSha256": "ec9b21a6d7ff8367b4ce533378c011d7c1a8001cf169d18c282b86b0045d85bb",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round1_eng0.9.93_C1\\isolated\\fwd_F239.png"
+      }
+    ],
+    "backwardDeterminism": [
+      {
+        "frameIndex": 239,
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf",
+        "ffmpeg": {
+          "psnr": "Inf",
+          "ssim": 1,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "frameIndex": 120,
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2073211,
+        "totalPixels": 2073600,
+        "exactPct": 99.9812,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 1,
+        "meanRgbDiff": 0.0001,
+        "psnrRgb": 89.5083,
+        "ffmpeg": {
+          "psnr": 89.508284,
+          "ssim": 1,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "frameIndex": 0,
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf",
+        "ffmpeg": {
+          "psnr": "Inf",
+          "ssim": 1,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      }
+    ]
+  },
+  "fullStack": null
+}

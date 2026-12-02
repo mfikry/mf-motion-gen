@@ -1,0 +1,107 @@
+{
+  "comparisonNotice": "C1 uses chrome-headless-shell 156.0.8078.80 because 156.0.8078.100 is unavailable in Chrome for Testing; all C1 vs Electron comparisons are strictly labeled Near-Version Comparison.",
+  "targets": [
+    {
+      "id": "c1_near_version_156_0_8078_80",
+      "label": "Near-Version Control C1: chrome-headless-shell 156.0.8078.80 (vs Electron 45.4.1 Chromium 156.0.8078.100)",
+      "strictlyLoopback": true,
+      "targetCreateWithBeginFrameControl": {
+        "ok": true,
+        "targetId": "7305A59B9AE4CDA2156C5C53A34A32BC"
+      },
+      "headlessExperimentalEnableDiagnostic": {
+        "ok": true
+      },
+      "beginFrameDirectProbe": {
+        "ok": true,
+        "createdWithBfc": true
+      },
+      "timeTicksMode": "virtualTimeTicksBase",
+      "samplesCount": 9,
+      "determinismSummary": [
+        {
+          "frameIndex": 0,
+          "compareLabel": "bwd_F0",
+          "byteExact": true,
+          "psnrRgb": "Inf"
+        },
+        {
+          "frameIndex": 30,
+          "compareLabel": "bwd_F30",
+          "byteExact": true,
+          "psnrRgb": "Inf"
+        },
+        {
+          "frameIndex": 150,
+          "compareLabel": "repeat_F150",
+          "byteExact": false,
+          "psnrRgb": 72.3553
+        },
+        {
+          "frameIndex": 270,
+          "compareLabel": "rand_F270",
+          "byteExact": false,
+          "psnrRgb": 71.5176
+        }
+      ],
+      "captureScreenshotFallbackCount": 0,
+      "portClosedAfterTeardown": {
+        "closed": true,
+        "code": "ECONNREFUSED"
+      },
+      "error": null
+    },
+    {
+      "id": "e1_electron_45_4_1_headless_new",
+      "label": "Electron 45.4.1 (Chromium 156.0.8078.100) Config E1 (--headless=new)",
+      "strictlyLoopback": true,
+      "targetCreateWithBeginFrameControl": {
+        "ok": false,
+        "error": "CDP Target.createTarget failed (-32000): Not supported"
+      },
+      "headlessExperimentalEnableDiagnostic": {
+        "ok": false,
+        "error": "CDP HeadlessExperimental.enable failed (-32601): 'HeadlessExperimental.enable' wasn't found"
+      },
+      "beginFrameDirectProbe": {
+        "ok": false,
+        "createdWithBfc": false,
+        "error": "CDP HeadlessExperimental.beginFrame failed (-32601): 'HeadlessExperimental.beginFrame' wasn't found"
+      },
+      "timeTicksMode": null,
+      "samplesCount": 0,
+      "captureScreenshotFallbackCount": 0,
+      "portClosedAfterTeardown": {
+        "closed": true,
+        "code": "ECONNREFUSED"
+      },
+      "error": "Error: CDP timeout after 15000ms waiting for Page.captureScreenshot\n    at Timeout._onTimeout (file:///F:/PROJECT/MF%20Motion%20Gen/spikes/spike-4.1a-renderer/lib/cdp-client.mjs:103:16)\n    at listOnTimeout (node:internal/timers:585:17)\n    at process.processTimers (node:internal/timers:521:7)"
+    },
+    {
+      "id": "e2_electron_45_4_1_standard",
+      "label": "Electron 45.4.1 (Chromium 156.0.8078.100) Config E2 (standard show:false)",
+      "strictlyLoopback": true,
+      "targetCreateWithBeginFrameControl": {
+        "ok": false,
+        "error": "CDP Target.createTarget failed (-32000): Not supported"
+      },
+      "headlessExperimentalEnableDiagnostic": {
+        "ok": false,
+        "error": "CDP HeadlessExperimental.enable failed (-32601): 'HeadlessExperimental.enable' wasn't found"
+      },
+      "beginFrameDirectProbe": {
+        "ok": false,
+        "createdWithBfc": false,
+        "error": "CDP HeadlessExperimental.beginFrame failed (-32601): 'HeadlessExperimental.beginFrame' wasn't found"
+      },
+      "timeTicksMode": null,
+      "samplesCount": 0,
+      "captureScreenshotFallbackCount": 0,
+      "portClosedAfterTeardown": {
+        "closed": true,
+        "code": "ECONNREFUSED"
+      },
+      "error": "Error: CDP timeout after 15000ms waiting for Page.captureScreenshot\n    at Timeout._onTimeout (file:///F:/PROJECT/MF%20Motion%20Gen/spikes/spike-4.1a-renderer/lib/cdp-client.mjs:103:16)\n    at listOnTimeout (node:internal/timers:585:17)\n    at process.processTimers (node:internal/timers:521:7)"
+    }
+  ]
+}

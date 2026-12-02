@@ -1,0 +1,10 @@
+{
+  "name": "spike-4-1a-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "electron": "45.4.1",
+    "pngjs": "7.0.0"
+  }
+}

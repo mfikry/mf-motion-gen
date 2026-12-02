@@ -1,0 +1,222 @@
+{
+  "v0_9_84": {
+    "engineVersion": "0.9.84",
+    "wallMs": 16866,
+    "outcome": "completed",
+    "referenceBitDepth": 8,
+    "bitDepthLimitationNote": "Reference PNG dari Chromium hanya 8-bit/channel (0..255). Pengukuran membuktikan kesesuaian MOV 12-bit/10-bit terhadap reference 8-bit, bukan fidelitas asli melampaui 8-bit.",
+    "movFfprobe": {
+      "codec_name": "prores",
+      "profile": "4444",
+      "pix_fmt": "yuva444p12le",
+      "bits_per_raw_sample": "12",
+      "nb_frames": "120",
+      "duration": "4.000000"
+    },
+    "frameEvaluations": [
+      {
+        "frameIndex": 30,
+        "referencePngIhdr": {
+          "width": 1920,
+          "height": 1080,
+          "bitDepth": 8,
+          "colorType": 6
+        },
+        "rgba64leVsRefNorm": {
+          "maxNormError": 0.917418,
+          "meanNormError": 0.002036,
+          "rmseNorm": 0.027644,
+          "eq8BitLsbMax": 233.9416,
+          "eq8BitLsbMean": 0.5193,
+          "eq12BitLsbMax": 3756.8274,
+          "withinHalf8BitQuantPct": 98.792,
+          "alphaPsnrDb": 31.168,
+          "alphaSsim": 0.98926
+        },
+        "nativePlanarCheck": {
+          "nativeFmt": "yuva444p12le",
+          "nativeScaleMax": 4095,
+          "maxNormError": 0.917647,
+          "meanNormError": 0.002046,
+          "alphaDistribution": {
+            "zeroPct": 72.75,
+            "semiPct": 22.77,
+            "opaquePct": 4.49
+          }
+        }
+      },
+      {
+        "frameIndex": 60,
+        "referencePngIhdr": {
+          "width": 1920,
+          "height": 1080,
+          "bitDepth": 8,
+          "colorType": 6
+        },
+        "rgba64leVsRefNorm": {
+          "maxNormError": 0.917418,
+          "meanNormError": 0.00223,
+          "rmseNorm": 0.030315,
+          "eq8BitLsbMax": 233.9416,
+          "eq8BitLsbMean": 0.5687,
+          "eq12BitLsbMax": 3756.8274,
+          "withinHalf8BitQuantPct": 98.792,
+          "alphaPsnrDb": 30.3668,
+          "alphaSsim": 0.989203
+        },
+        "nativePlanarCheck": {
+          "nativeFmt": "yuva444p12le",
+          "nativeScaleMax": 4095,
+          "maxNormError": 0.917647,
+          "meanNormError": 0.002241,
+          "alphaDistribution": {
+            "zeroPct": 72.75,
+            "semiPct": 22.67,
+            "opaquePct": 4.58
+          }
+        }
+      },
+      {
+        "frameIndex": 75,
+        "referencePngIhdr": {
+          "width": 1920,
+          "height": 1080,
+          "bitDepth": 8,
+          "colorType": 6
+        },
+        "rgba64leVsRefNorm": {
+          "maxNormError": 0.917418,
+          "meanNormError": 0.002133,
+          "rmseNorm": 0.028996,
+          "eq8BitLsbMax": 233.9416,
+          "eq8BitLsbMean": 0.5438,
+          "eq12BitLsbMax": 3756.8274,
+          "withinHalf8BitQuantPct": 98.792,
+          "alphaPsnrDb": 30.7534,
+          "alphaSsim": 0.989227
+        },
+        "nativePlanarCheck": {
+          "nativeFmt": "yuva444p12le",
+          "nativeScaleMax": 4095,
+          "maxNormError": 0.917647,
+          "meanNormError": 0.002143,
+          "alphaDistribution": {
+            "zeroPct": 72.73,
+            "semiPct": 22.79,
+            "opaquePct": 4.47
+          }
+        }
+      }
+    ]
+  },
+  "v0_9_93": {
+    "engineVersion": "0.9.93",
+    "wallMs": 16098,
+    "outcome": "completed",
+    "referenceBitDepth": 8,
+    "bitDepthLimitationNote": "Reference PNG dari Chromium hanya 8-bit/channel (0..255). Pengukuran membuktikan kesesuaian MOV 12-bit/10-bit terhadap reference 8-bit, bukan fidelitas asli melampaui 8-bit.",
+    "movFfprobe": {
+      "codec_name": "prores",
+      "profile": "4444",
+      "pix_fmt": "yuva444p12le",
+      "bits_per_raw_sample": "12",
+      "nb_frames": "120",
+      "duration": "4.000000"
+    },
+    "frameEvaluations": [
+      {
+        "frameIndex": 30,
+        "referencePngIhdr": {
+          "width": 1920,
+          "height": 1080,
+          "bitDepth": 8,
+          "colorType": 6
+        },
+        "rgba64leVsRefNorm": {
+          "maxNormError": 0.917418,
+          "meanNormError": 0.002036,
+          "rmseNorm": 0.027644,
+          "eq8BitLsbMax": 233.9416,
+          "eq8BitLsbMean": 0.5193,
+          "eq12BitLsbMax": 3756.8274,
+          "withinHalf8BitQuantPct": 98.792,
+          "alphaPsnrDb": 31.168,
+          "alphaSsim": 0.98926
+        },
+        "nativePlanarCheck": {
+          "nativeFmt": "yuva444p12le",
+          "nativeScaleMax": 4095,
+          "maxNormError": 0.917647,
+          "meanNormError": 0.002046,
+          "alphaDistribution": {
+            "zeroPct": 72.75,
+            "semiPct": 22.77,
+            "opaquePct": 4.49
+          }
+        }
+      },
+      {
+        "frameIndex": 60,
+        "referencePngIhdr": {
+          "width": 1920,
+          "height": 1080,
+          "bitDepth": 8,
+          "colorType": 6
+        },
+        "rgba64leVsRefNorm": {
+          "maxNormError": 0.917418,
+          "meanNormError": 0.00223,
+          "rmseNorm": 0.030315,
+          "eq8BitLsbMax": 233.9416,
+          "eq8BitLsbMean": 0.5687,
+          "eq12BitLsbMax": 3756.8274,
+          "withinHalf8BitQuantPct": 98.792,
+          "alphaPsnrDb": 30.3668,
+          "alphaSsim": 0.989203
+        },
+        "nativePlanarCheck": {
+          "nativeFmt": "yuva444p12le",
+          "nativeScaleMax": 4095,
+          "maxNormError": 0.917647,
+          "meanNormError": 0.002241,
+          "alphaDistribution": {
+            "zeroPct": 72.75,
+            "semiPct": 22.67,
+            "opaquePct": 4.58
+          }
+        }
+      },
+      {
+        "frameIndex": 75,
+        "referencePngIhdr": {
+          "width": 1920,
+          "height": 1080,
+          "bitDepth": 8,
+          "colorType": 6
+        },
+        "rgba64leVsRefNorm": {
+          "maxNormError": 0.917418,
+          "meanNormError": 0.002133,
+          "rmseNorm": 0.028996,
+          "eq8BitLsbMax": 233.9416,
+          "eq8BitLsbMean": 0.5438,
+          "eq12BitLsbMax": 3756.8274,
+          "withinHalf8BitQuantPct": 98.792,
+          "alphaPsnrDb": 30.7534,
+          "alphaSsim": 0.989227
+        },
+        "nativePlanarCheck": {
+          "nativeFmt": "yuva444p12le",
+          "nativeScaleMax": 4095,
+          "maxNormError": 0.917647,
+          "meanNormError": 0.002143,
+          "alphaDistribution": {
+            "zeroPct": 72.73,
+            "semiPct": 22.79,
+            "opaquePct": 4.47
+          }
+        }
+      }
+    ]
+  }
+}

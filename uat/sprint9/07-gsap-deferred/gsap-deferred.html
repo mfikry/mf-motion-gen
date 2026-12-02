@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>UAT 07 — GSAP CDN (Deferred by Policy)</title>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      background: #0a1428;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #e2e8f0;
+    }
+    #stage {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+    }
+    .label {
+      position: absolute;
+      left: 80px;
+      top: 72px;
+      font-size: 32px;
+      font-weight: 700;
+      color: #fbbf24;
+    }
+    .sub {
+      position: absolute;
+      left: 80px;
+      top: 120px;
+      font-size: 18px;
+      color: #94a3b8;
+    }
+    #gsapBox {
+      position: absolute;
+      left: 80px;
+      top: 300px;
+      width: 128px;
+      height: 128px;
+      border-radius: 20px;
+      background: #10b981;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 24px;
+      color: #052e16;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" data-composition-id="main" data-start="0" data-duration="2" data-width="1280" data-height="720" data-fps="30">
+    <div class="label">UAT 07 · GSAP CDN (Deferred by Policy)</div>
+    <div class="sub">No auto-bundle / auto-download allowed · Attach user-provided local gsap.min.js only</div>
+    <div id="gsapBox">GSAP</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.to("#gsapBox", { x: 960, rotation: 360, duration: 2, ease: "none" }, 0);
+    window.__timelines = { main: tl };
+  </script>
+</body>
+</html>

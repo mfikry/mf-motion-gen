@@ -1,3 +1,5 @@
+import type { DependencyScanReport } from "./dependencyContracts.js";
+
 export const PINNED_RUNTIME = {
   hyperframesEngineVersion: "0.9.93",
   hyperframesProducerVersion: "0.9.93",
@@ -31,7 +33,12 @@ export type PreflightCode =
   | "EXTERNAL_FONT_DISALLOWED"
   | "EXTERNAL_NETWORK_DISALLOWED"
   | "TIMELINE_CONTRACT_MISSING"
-  | "DYNAMIC_NETWORK_API_WARNING";
+  | "DYNAMIC_NETWORK_API_WARNING"
+  | "UNSUPPORTED_WASM_SPRINT9"
+  | "HARDCODED_MF_ASSET_DISALLOWED"
+  | "CSP_EVAL_DISALLOWED"
+  | "UNRESOLVED_DYNAMIC_DEPENDENCY"
+  | "AUTHOR_CSP_META_OVERRIDDEN";
 
 export interface PreflightFinding {
   code: PreflightCode;
@@ -48,6 +55,24 @@ export interface PreflightOptions {
   rejectDynamicNetworkHints?: boolean;
 }
 
+export interface AssetProcessingMetrics {
+  sourceDirSizeBytesEstimate: number | null;
+  discoveredFileCount: number;
+  referencedAssetCount: number;
+  scannedFileCount: number;
+  hashedFileCount: number;
+  stagedFileCount: number;
+  totalStagedBytes: number;
+  ignoredDirectoryCount: number;
+  ignoredFileCount: number;
+  scanDurationMs: number;
+  hashDurationMs: number;
+  stagingDurationMs: number;
+  largestProcessedAssetBytes: number;
+  largestProcessedAssetRelPath: string | null;
+  lastCompletedStage: string | null;
+}
+
 export interface PreflightResult {
   ok: boolean;
   stageDir: string;
@@ -57,6 +82,8 @@ export interface PreflightResult {
   checkedLocalAssets: string[];
   checkedStylesheets: string[];
   externalReferences: string[];
+  dependencyScan?: DependencyScanReport;
+  assetMetrics?: AssetProcessingMetrics;
   elapsedMs: number;
 }
 
@@ -75,6 +102,9 @@ export interface RenderJobRequest {
   exportSettingsSnapshot?: ExportSettingsSnapshot;
   stageDir: string;
   entryFile?: string;
+  sourceMode?: "original_file" | "working_copy";
+  stagedAssetRelPaths?: string[];
+  initialAssetMetrics?: Partial<AssetProcessingMetrics>;
   outputPath: string;
   format?: RenderFormat;
   quality?: RenderQuality;
@@ -82,6 +112,8 @@ export interface RenderJobRequest {
   crf?: number;
   workers?: number;
   maxRenderMs?: number;
+  startupTimeoutMs?: number;
+  captureStallTimeoutMs?: number;
   strictness?: RenderStrictness;
   chromePath?: string;
   proresProfile?: "4444" | "422" | "hq" | "lt" | "proxy";
@@ -120,6 +152,7 @@ export interface RenderJobResult {
   classifiedFailureKind?: string;
   isFatalFailure?: boolean;
   alphaLimitationNote?: string;
+  assetMetrics?: AssetProcessingMetrics;
 }
 
 export type MainToWorkerMessage =
@@ -135,8 +168,9 @@ export type WorkerToMainMessage =
       electronVersion: string | null;
       pinnedRuntime: typeof PINNED_RUNTIME;
     }
-  | { type: "pong"; seq: number; pid: number; receivedAtMs: number }
+  | { type: "pong"; seq: number; pid: number; receivedAtMs: number; stage?: string | null; eventLoopLagMs?: number }
   | { type: "progress"; event: RenderProgressEvent }
+  | { type: "workerDiagnosticLog"; jobId: string; level: RenderLogLevel; line: string; stageHint?: string | null; timestampMs: number }
   | { type: "childProcessTracked"; jobId: string; childPid: number; command?: string }
   | { type: "complete"; result: RenderJobResult }
   | { type: "failed"; result: RenderJobResult }
@@ -171,6 +205,14 @@ export interface RenderQueueItemSnapshot {
   result?: RenderJobResult;
 }
 
+export interface QueueCapacityDecisionSnapshot {
+  capacity: number;
+  totalMemoryBytes: number | null;
+  freeMemoryBytes: number | null;
+  policyTier: string;
+  fallbackReason: string | null;
+}
+
 export interface RenderQueueSnapshot {
   version: number;
   maxCapacity: number;
@@ -184,6 +226,49 @@ export interface RenderQueueSnapshot {
     failed: number;
   };
   items: RenderQueueItemSnapshot[];
+}
+
+export type BatchTrackedJobStatus =
+  | "waiting_submission"
+  | "queued"
+  | "rendering"
+  | "complete"
+  | "failed"
+  | "cancelled";
+
+export interface BatchTrackedJobSnapshot {
+  jobId: string;
+  compositionId: string;
+  compositionTitle: string;
+  format: RenderFormat;
+  status: BatchTrackedJobStatus;
+  outputPath: string;
+  errorMessage?: string;
+}
+
+export interface BatchRenderStateSnapshot {
+  batchId: string;
+  status: "running" | "cancelling" | "completed" | "cancelled";
+  totalRequested: number;
+  enqueuedCount: number;
+  renderingCount: number;
+  queuedCount: number;
+  waitingForCapacityCount: number;
+  activeOrQueuedInQueueCount: number;
+  maxQueueCapacity: number;
+  completedCount: number;
+  failedCount: number;
+  cancelledCount: number;
+  skippedCount: number;
+  lastTransitionNote: string | null;
+  startedAtMs: number;
+  finishedAtMs: number | null;
+  jobs: BatchTrackedJobSnapshot[];
+  skippedItems: Array<{
+    compositionId: string;
+    title: string;
+    reason: string;
+  }>;
 }
 
 export type RenderLogLevel = "debug" | "info" | "warning" | "error";
@@ -201,6 +286,7 @@ export type RenderLifecycleEventName =
   | "preflight_validation"
   | "worker_spawned"
   | "worker_ready"
+  | "asset_staging_summary"
   | "stage_transition"
   | "capture_progress"
   | "encoding_progress"
@@ -258,6 +344,7 @@ export interface RenderJobLogSummary {
     checkedAssetCount: number;
     elapsedMs: number | null;
   } | null;
+  assetMetrics?: AssetProcessingMetrics | null;
   stageHistory: RenderStageHistoryEntry[];
   workerPid: number | null;
   workerExitCode: number | null;

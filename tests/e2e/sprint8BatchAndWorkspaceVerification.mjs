@@ -346,9 +346,9 @@ export async function runElectronVerification({
       folderTitle: document.getElementById("btnImportFolder").title,
       compHint: document.getElementById("lblCompWorkspaceHint").textContent,
     })`);
-    assert.match(uxHelp.addTitle, /without replacing/i);
-    assert.match(uxHelp.folderTitle, /Replace/i);
-    assert.match(uxHelp.compHint, /replaces project/i);
+    assert.match(uxHelp.addTitle, /TANPA mengganti/i);
+    assert.match(uxHelp.folderTitle, /mengganti project/i);
+    assert.match(uxHelp.compHint, /mengganti project/i);
 
     // ------------------------------------------------------------------
     // 4. ISSUE 2 + ISSUE 4: Click `Queue All Valid` in UI, verify realtime status,
@@ -371,8 +371,8 @@ export async function runElectronVerification({
       if (q && (q.activeCount > 0 || q.queuedCount > 0)) {
         seenOutcomesDuringRender.push(snap.renderOutcomeText);
         if (snap.renderStageText) seenStages.add(snap.renderStageText);
-        // Must NEVER show stale "Ready" once queue is active
-        assert.notEqual(snap.renderOutcomeText, "Ready", "Status label must not stay 'Ready' while rendering");
+        // Must NEVER show stale "Siap" once queue is active
+        assert.notEqual(snap.renderOutcomeText, "Siap", "Status label must not stay 'Siap' while rendering");
 
         const activeNow = q.items.find((x) => x.status === "rendering");
         if (activeNow && activeNow.compositionId === compAId && !switchedPreviewMidRender) {
@@ -417,7 +417,7 @@ export async function runElectronVerification({
     const summaryDomVisible = await studioWindow.webContents.executeJavaScript(
       `!document.getElementById("batchSummaryBox").classList.contains("hidden") && document.getElementById("lblBatchSummaryStats").textContent`
     );
-    assert.ok(summaryDomVisible && summaryDomVisible.includes("Completed: 2") && summaryDomVisible.includes("Skipped: 1"));
+    assert.ok(summaryDomVisible && summaryDomVisible.includes("Completed: 2") && summaryDomVisible.includes("Dilewati: 1"));
 
     // ------------------------------------------------------------------
     // 5. Save Multi-Composition .mfproj -> Delete Originals -> Reopen

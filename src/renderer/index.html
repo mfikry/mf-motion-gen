@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
 <head>
   <meta charset="UTF-8" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; frame-src 'none'; object-src 'none';"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none';"
   />
-  <title>MF Motion Gen 2.0 — Interactive Studio Workbench</title>
+  <title>MF Motion Gen 2.0 — Studio Preview &amp; Render Terisolasi</title>
   <style>
     :root {
       --bg-app: #070a12;
@@ -30,34 +30,62 @@
       color: var(--text-main);
       height: 100vh;
       display: grid;
-      grid-template-rows: 50px 1fr 28px;
+      grid-template-rows: auto 1fr 28px;
       overflow: hidden;
       user-select: none;
     }
 
     /* 1. TopBar */
     #topBar {
+      position: relative;
+      z-index: 60;
       background: var(--bg-panel);
       border-bottom: 1px solid var(--border);
-      padding: 0 14px;
+      padding: 6px 14px;
+      min-height: 50px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 8px 12px;
     }
-    .brand-group { display: flex; align-items: center; gap: 10px; }
-    .brand { font-weight: 700; font-size: 14px; letter-spacing: 0.03em; color: var(--accent); }
+    .brand-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+    .brand { font-weight: 700; font-size: 14px; letter-spacing: 0.03em; color: var(--accent); white-space: nowrap; }
     .chip {
       font-size: 11px;
-      padding: 2px 8px;
+      font-weight: 600;
+      padding: 3px 9px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--bg-surface);
       color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
-    .chip.ok { color: var(--ok); border-color: rgba(74, 222, 128, 0.35); }
-    .chip.err { color: var(--err); border-color: rgba(248, 113, 113, 0.35); }
-    .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+    .chip.ok {
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(74, 222, 128, 0.55);
+    }
+    .chip.warn {
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.18);
+      border-color: rgba(251, 191, 36, 0.7);
+    }
+    .chip.info {
+      color: #bae6fd;
+      background: rgba(14, 165, 233, 0.14);
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+    .chip.err {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(248, 113, 113, 0.55);
+    }
+    .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .toolbar-sep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
     button.add-project-btn { border-color: rgba(56, 189, 248, 0.55); color: #7dd3fc; font-weight: 600; }
 
@@ -79,9 +107,15 @@
     /* Workspace 3-column grid */
     #workbenchGrid {
       display: grid;
-      grid-template-columns: 300px minmax(360px, 1fr) 310px;
+      grid-template-columns: 320px minmax(360px, 1fr) 324px;
       overflow: hidden;
       min-height: 0;
+    }
+
+    @media (max-width: 1220px) {
+      #workbenchGrid {
+        grid-template-columns: 272px minmax(300px, 1fr) 276px;
+      }
     }
 
     /* 2. LeftPanel & 4. RightPanel */
@@ -93,6 +127,11 @@
       gap: 10px;
       overflow-y: auto;
       min-height: 0;
+    }
+    #leftPanel button, #rightPanel button {
+      line-height: 1.25;
+      white-space: normal;
+      text-align: center;
     }
     #leftPanel { border-right: 1px solid var(--border); }
     #rightPanel { border-left: 1px solid var(--border); }
@@ -122,7 +161,7 @@
       margin-bottom: 5px;
     }
     .kv-label { color: var(--text-dim); flex-shrink: 0; }
-    .kv-val { color: var(--text-main); text-align: right; word-break: break-all; }
+    .kv-val { color: var(--text-main); text-align: right; word-break: normal; overflow-wrap: anywhere; min-width: 0; }
     .mono { font-family: Consolas, monospace; font-size: 11px; }
     .unknown { color: var(--warn); font-style: italic; }
 
@@ -185,6 +224,12 @@
       overflow: hidden;
       min-height: 120px;
     }
+    #viewportMenuBackdrop {
+      position: absolute;
+      pointer-events: none;
+      object-fit: contain;
+      z-index: 1;
+    }
     #viewportEmptyNote {
       color: var(--text-dim);
       font-size: 12px;
@@ -204,9 +249,10 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 6px 8px;
     }
-    .transport-buttons { display: flex; align-items: center; gap: 5px; }
+    .transport-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
     .time-readout { font-family: Consolas, monospace; font-size: 12px; color: var(--accent); }
     #rngFrameScrubber {
       width: 100%;
@@ -261,6 +307,13 @@
     .pill-missing, .pill-blocked { color: var(--err); border-color: rgba(248, 113, 113, 0.45); }
     .pill-unsupported { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); }
     .pill-unused { color: var(--text-dim); }
+    .pill-ignored { color: var(--warn); border-color: rgba(251, 191, 36, 0.3); }
+    .pill-render-ready { color: var(--text-muted); border-color: rgba(148, 163, 184, 0.35); }
+    .pill-queued { color: #93c5fd; border-color: rgba(96, 165, 250, 0.45); }
+    .pill-rendering { color: #38bdf8; border-color: rgba(56, 189, 248, 0.65); background: rgba(14, 165, 233, 0.14); }
+    .pill-rendered, .pill-complete { color: var(--ok); border-color: rgba(74, 222, 128, 0.55); background: rgba(34, 197, 94, 0.12); }
+    .pill-failed { color: var(--err); border-color: rgba(248, 113, 113, 0.55); background: rgba(239, 68, 68, 0.12); }
+    .pill-cancelled { color: var(--warn); border-color: rgba(251, 191, 36, 0.55); background: rgba(245, 158, 11, 0.12); }
     .pill-PERSISTENT { color: #94a3b8; border-color: rgba(148, 163, 184, 0.4); }
     .pill-TRANSIENT { color: #c084fc; border-color: rgba(192, 132, 252, 0.45); }
     .pill-TIMELINE_CONTROLLED { color: #38bdf8; border-color: rgba(56, 189, 248, 0.45); }
@@ -300,6 +353,52 @@
     .diff-line-add { color: var(--ok); }
     .diff-line-del { color: var(--err); }
     .diff-line-hdr { color: var(--accent); }
+    .dep-guide-box {
+      border-radius: 5px;
+      padding: 7px 8px;
+      margin-bottom: 7px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.7);
+      font-size: 11px;
+      line-height: 1.4;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .dep-guide-box.info { border-color: rgba(56, 189, 248, 0.5); background: rgba(14, 165, 233, 0.08); }
+    .dep-guide-box.warn { border-color: rgba(251, 191, 36, 0.6); background: rgba(245, 158, 11, 0.1); }
+    .dep-guide-box.ok { border-color: rgba(74, 222, 128, 0.55); background: rgba(34, 197, 94, 0.09); }
+    .dep-guide-box.err { border-color: rgba(248, 113, 113, 0.6); background: rgba(239, 68, 68, 0.1); }
+    .dep-guide-title { font-weight: 700; font-size: 11px; color: var(--text-main); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .dep-progress-bar {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .dep-progress-bar-fill {
+      width: 45%;
+      height: 100%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      animation: depPulse 1.1s ease-in-out infinite alternate;
+    }
+    @keyframes depPulse {
+      from { transform: translateX(0%); }
+      to { transform: translateX(120%); }
+    }
+    .sticky-diff-actions {
+      position: sticky;
+      bottom: 0;
+      background: var(--bg-surface);
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-top: 6px;
+    }
     .pill-queued { color: var(--text-muted); }
     .pill-rendering { color: var(--accent); border-color: rgba(56, 189, 248, 0.5); }
     .pill-complete, .pill-completed { color: var(--ok); border-color: rgba(74, 222, 128, 0.45); }
@@ -337,12 +436,12 @@
       font-size: 11px;
     }
     .cand-row:last-child { border-bottom: none; }
-    .add-menu-wrap { position: relative; display: inline-block; }
+    .add-menu-wrap { position: relative; display: inline-block; z-index: 100; }
     .add-menu-pop {
       position: absolute;
       top: calc(100% + 4px);
       right: 0;
-      z-index: 40;
+      z-index: 120;
       background: var(--bg-panel);
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -367,8 +466,16 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 12px;
+      overflow: hidden;
       font-size: 11px;
       color: var(--text-dim);
+    }
+    #statusBar > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
     }
   </style>
 </head>
@@ -377,122 +484,162 @@
   <header id="topBar">
     <div class="brand-group">
       <span class="brand">MF MOTION GEN 2.0</span>
-      <span id="chipProjectStatus" class="chip">Project: None</span>
+      <span id="chipProjectStatus" class="chip">○ No Project</span>
       <span id="chipCompositionState" class="chip">No Composition</span>
       <span id="chipSourceMode" class="chip">Source: -</span>
     </div>
     <div class="toolbar">
-      <button id="btnOpenProject" title="Open an .mfproj project archive (replaces current project after confirmation)">Open Project...</button>
-      <button id="btnSaveProject" disabled>Save</button>
-      <button id="btnSaveProjectAs" disabled>Save As...</button>
-      <span class="toolbar-sep" title="Open/Import actions below replace the current project; use + Add to Project to append."></span>
-      <button id="btnOpenHtml" title="Replace current project with 1 HTML (Original File) or multi-select HTML files (Batch Project). Prompts if unsaved.">Open HTML...</button>
-      <button id="btnImportFolder" title="Replace current project by importing an HTML folder (prompts if unsaved)">Import Folder...</button>
-      <button id="btnImportZip" title="Replace current project by importing a ZIP archive (prompts if unsaved)">Import ZIP...</button>
+      <button id="btnOpenProject" title="Buka file project .mfproj (mengganti project aktif setelah konfirmasi)">Buka Project...</button>
+      <button id="btnSaveProject" disabled>Simpan Project</button>
+      <button id="btnSaveProjectAs" disabled>Save Project As...</button>
+      <span class="toolbar-sep" title="Aksi Buka/Import di bawah mengganti project aktif; gunakan + Tambahkan ke Project untuk menyisipkan."></span>
+      <button id="btnOpenHtml" title="Buka 1 file HTML (Original File) atau pilih beberapa HTML sekaligus (Batch Project). Mengganti project aktif setelah konfirmasi.">Buka HTML...</button>
+      <button id="btnImportFolder" title="Import folder berisi komposisi HTML (mengganti project aktif setelah konfirmasi)">Import Folder...</button>
+      <button id="btnImportZip" title="Import arsip ZIP project (mengganti project aktif setelah konfirmasi)">Import ZIP...</button>
       <div class="add-menu-wrap">
-        <button id="btnAddToProject" class="add-project-btn" disabled title="Append HTML, Folder, or ZIP compositions into the current project WITHOUT replacing existing compositions">+ Add to Project ▾</button>
-        <div id="addProjectMenu" class="add-menu-pop hidden" style="min-width:200px;">
+        <button id="btnAddToProject" class="add-project-btn" disabled title="Tambahkan file HTML, Folder, atau ZIP ke project aktif TANPA mengganti komposisi yang sudah ada">+ Tambahkan ke Project ▾</button>
+        <div id="addProjectMenu" class="add-menu-pop hidden" style="min-width:225px;">
           <div style="font-size:10px;color:var(--text-muted);border-bottom:1px solid var(--border);padding-bottom:4px;margin-bottom:2px;">
-            Append to Current Project<br /><span style="color:var(--text-dim);">Keeps existing compositions</span>
+            Tambahkan ke Project Aktif<br /><span style="color:var(--text-dim);">Komposisi yang ada tetap dipertahankan</span>
           </div>
-          <button id="btnAddHtml" title="Append HTML file(s) without replacing existing compositions">Add HTML File(s)...</button>
-          <button id="btnAddFolder" title="Append candidate(s) from a folder without replacing existing compositions">Add Folder...</button>
-          <button id="btnAddZip" title="Append candidate(s) from a ZIP archive without replacing existing compositions">Add ZIP Archive...</button>
+          <button id="btnAddHtml" title="Tambahkan file HTML tanpa mengganti komposisi yang sudah ada">Tambah File HTML...</button>
+          <button id="btnAddFolder" title="Tambahkan komposisi dari folder tanpa mengganti komposisi yang sudah ada">Tambah Folder...</button>
+          <button id="btnAddZip" title="Tambahkan komposisi dari arsip ZIP tanpa mengganti komposisi yang sudah ada">Tambah File ZIP...</button>
         </div>
       </div>
       <span class="toolbar-sep"></span>
-      <button id="btnTogglePaste" title="Paste standalone HTML as a new working-copy project (replaces current project after confirmation)">Paste HTML</button>
-      <button id="btnCloseSession" disabled>Close Session</button>
+      <button id="btnTogglePaste" title="Tempel kode HTML standalone sebagai Working Copy baru (mengganti project aktif setelah konfirmasi)">Paste HTML</button>
+      <button id="btnCloseSession" disabled>Tutup Sesi</button>
     </div>
   </header>
 
   <div id="workbenchGrid">
-    <!-- Panel 2: LeftPanel (Paste Drawer + Entry Selector + Composition Inspector + Asset Tree) -->
+    <!-- Panel 2: LeftPanel -->
     <aside id="leftPanel">
       <section id="pasteDrawer" class="card hidden">
         <h3>Paste HTML (Working Copy)</h3>
-        <textarea id="txtPasteHtml" placeholder="Paste self-contained offline HTML composition..."></textarea>
+        <textarea id="txtPasteHtml" placeholder="Tempel kode HTML lengkap yang siap offline di sini..."></textarea>
         <div style="margin-top:6px;display:flex;justify-content:flex-end;gap:6px;">
-          <button id="btnLoadPaste" class="primary">Load Working Copy</button>
+          <button id="btnLoadPaste" class="primary">Muat ke Working Copy</button>
         </div>
       </section>
 
       <section id="entryPickerDrawer" class="card hidden">
         <h3>
-          <span id="lblEntryPickerTitle">Select Entry Candidates</span>
+          <span id="lblEntryPickerTitle">Pilih Kandidat Komposisi</span>
           <span style="display:flex;gap:4px;">
             <button id="btnSelectStandaloneEntries" style="padding:1px 6px;font-size:10px;">Standalone</button>
             <button id="btnSelectAllEntries" style="padding:1px 6px;font-size:10px;">All</button>
-            <button id="btnSelectNoneEntries" style="padding:1px 6px;font-size:10px;">None</button>
+            <button id="btnSelectNoneEntries" style="padding:1px 6px;font-size:10px;">Kosongkan</button>
           </span>
         </h3>
-        <div id="lblEntryPickerHint" style="font-size:11px;color:var(--text-muted);margin-bottom:6px;">Review detected HTML files before importing</div>
+        <div id="lblEntryPickerHint" style="font-size:11px;color:var(--text-muted);margin-bottom:6px;">Pilih file HTML yang terdeteksi sebelum di-import</div>
         <div id="listEntryCandidates" class="list-box" style="max-height:190px;margin-bottom:6px;"></div>
         <div style="display:flex;justify-content:flex-end;gap:6px;">
-          <button id="btnCancelEntryPick">Cancel</button>
-          <button id="btnConfirmEntryPick" class="primary">Import Selected</button>
+          <button id="btnCancelEntryPick">Batal</button>
+          <button id="btnConfirmEntryPick" class="primary">Import Terpilih</button>
         </div>
       </section>
 
       <section id="batchProgressDrawer" class="card hidden">
         <h3>
-          <span>Batch Import Status</span>
+          <span>Status Batch Import</span>
           <span style="display:flex;gap:6px;align-items:center;">
             <span id="lblBatchProgressCount" class="mono">0 / 0</span>
-            <button id="btnCloseBatchReport" style="padding:1px 6px;font-size:10px;">Hide</button>
+            <button id="btnCloseBatchReport" style="padding:1px 6px;font-size:10px;">Sembunyikan</button>
           </span>
         </h3>
         <div class="progress-track"><div id="batchProgressFill" style="width:0%;height:100%;background:linear-gradient(90deg,#0284c7,#38bdf8);"></div></div>
-        <div id="lblBatchCurrentLabel" class="mono" style="font-size:10px;color:var(--text-muted);margin-bottom:5px;">Idle</div>
+        <div id="lblBatchCurrentLabel" class="mono" style="font-size:10px;color:var(--text-muted);margin-bottom:5px;">Siap</div>
         <div id="listBatchReport" class="list-box mono" style="max-height:140px;font-size:10px;"></div>
       </section>
 
       <section id="compositionListCard" class="card">
-        <h3>Project Compositions <span id="lblCompCount" class="mono">0 / 50</span></h3>
-        <div id="lblCompWorkspaceHint" style="font-size:10px;color:var(--text-dim);margin-bottom:5px;">Open/Import replaces project · + Add to Project appends</div>
-        <div id="listCompositions" class="list-box" style="max-height:190px;">No compositions in project</div>
+        <h3>Komposisi Project <span id="lblCompCount" class="mono">0 / 100</span></h3>
+        <div id="lblCompWorkspaceHint" style="font-size:10px;color:var(--text-dim);margin-bottom:5px;">Buka/Import mengganti project · + Tambahkan ke Project menyisipkan</div>
+        <div id="listCompositions" class="list-box" style="max-height:190px;">Belum ada komposisi dalam project</div>
       </section>
 
       <section class="card">
         <h3>Composition Inspector</h3>
-        <div class="kv"><span class="kv-label">Name</span><span id="inspName" class="kv-val">-</span></div>
+        <div class="kv"><span class="kv-label">Nama</span><span id="inspName" class="kv-val">-</span></div>
         <div class="kv"><span class="kv-label">Source</span><span id="inspSourceMode" class="kv-val">-</span></div>
-        <div class="kv"><span class="kv-label">Source SHA-256</span><span id="inspDigest" class="kv-val mono">-</span></div>
+        <div class="kv"><span class="kv-label">SHA-256 Source</span><span id="inspDigest" class="kv-val mono">-</span></div>
         <div class="kv"><span class="kv-label">Origin</span><span id="inspOrigin" class="kv-val mono">-</span></div>
-        <div class="kv"><span class="kv-label">Dimensions</span><span id="inspDims" class="kv-val">-</span></div>
+        <div class="kv"><span class="kv-label">Dimensi</span><span id="inspDims" class="kv-val">-</span></div>
         <div class="kv"><span class="kv-label">FPS</span><span id="inspFps" class="kv-val">-</span></div>
-        <div class="kv"><span class="kv-label">Duration</span><span id="inspDuration" class="kv-val">-</span></div>
-        <div class="kv"><span class="kv-label">Total Frames</span><span id="inspFrames" class="kv-val">-</span></div>
+        <div class="kv"><span class="kv-label">Durasi</span><span id="inspDuration" class="kv-val">-</span></div>
+        <div class="kv"><span class="kv-label">Total Frame</span><span id="inspFrames" class="kv-val">-</span></div>
       </section>
 
       <section class="card">
-        <h3>Local Asset Tree <span id="inspAssetCount">0</span> <button id="btnRefreshAssets" style="padding:2px 6px;font-size:10px;" disabled>Refresh</button></h3>
+        <h3>Aset Lokal <span id="inspAssetCount">0</span> <button id="btnRefreshAssets" style="padding:2px 6px;font-size:10px;" disabled>Refresh</button></h3>
         <div class="kv"><span class="kv-label">Preflight</span><span id="inspPreflightStatus" class="kv-val">-</span></div>
-        <div id="listAssets" class="list-box mono" style="max-height:150px;margin-bottom:6px;">No project loaded</div>
-        <div id="listPreflightIssues" class="list-box mono">No preflight blockers</div>
+        <div id="listAssets" class="list-box mono" style="max-height:150px;margin-bottom:6px;">Belum ada project dibuka</div>
+        <div id="listPreflightIssues" class="list-box mono">Tidak ada kendala preflight</div>
+      </section>
+
+      <section id="dependenciesCard" class="card">
+        <h3>
+          <span>Dependencies</span>
+          <span style="display:flex;gap:4px;align-items:center;">
+            <span id="depRenderReadinessBadge" class="pill">-</span>
+            <button id="btnRefreshDeps" style="padding:2px 6px;font-size:10px;" disabled>Refresh</button>
+          </span>
+        </h3>
+        <div class="kv"><span class="kv-label">Status</span><span id="depPrimaryStateBadge" class="kv-val">-</span></div>
+        <div class="kv"><span class="kv-label">Kuota</span><span id="depQuotaInfo" class="kv-val mono">0 / 999 · 0 B / 500 MB</span></div>
+        <div id="depWorkflowBanner" class="dep-guide-box hidden">
+          <div class="dep-guide-title">
+            <span id="lblDepWorkflowTitle">Langkah 1 — Periksa Dependencies</span>
+          </div>
+          <div id="lblDepWorkflowBody" style="color:var(--text-main);"></div>
+          <div id="depProgressBar" class="dep-progress-bar hidden"><div class="dep-progress-bar-fill"></div></div>
+          <div id="depWorkflowActions" class="hidden" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;">
+            <button id="btnReviewPendingDepDiff" class="primary" style="padding:3px 8px;font-size:11px;">Review Changes &amp; Apply ↓</button>
+          </div>
+        </div>
+        <div id="depParityNote" style="font-size:10px;color:var(--text-muted);margin-bottom:4px;"></div>
+        <div id="depPromotionBanner" class="hidden" style="font-size:10px;color:var(--accent);margin-bottom:5px;padding:4px 6px;border:1px solid var(--border);border-radius:4px;">
+          File HTML asli di disk tidak akan diubah; sistem akan menyalinnya secara aman ke Working Copy terisolasi.
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <button id="btnAttachLocalPackage" style="padding:3px 8px;font-size:11px;" disabled>Attach Local Package...</button>
+          <button id="btnVerifyExportParity" class="hidden" style="padding:3px 8px;font-size:11px;">Verify Export Parity</button>
+        </div>
+        <div id="depConsentBox" class="hidden" style="border:1px solid var(--warn);background:rgba(245,158,11,0.08);border-radius:5px;padding:7px;margin-bottom:6px;font-size:11px;">
+          <div style="font-weight:700;color:var(--warn);margin-bottom:4px;">Persetujuan Download Diperlukan</div>
+          <div id="lblDepConsentText" style="margin-bottom:6px;line-height:1.4;"></div>
+          <div style="display:flex;gap:6px;justify-content:flex-end;">
+            <button id="btnCancelDepConsent" style="padding:2px 8px;font-size:10px;">Batal</button>
+            <button id="btnConfirmDepConsent" class="primary" style="padding:2px 8px;font-size:10px;">Approve &amp; Download</button>
+          </div>
+        </div>
+        <div id="listDependencies" class="list-box mono" style="max-height:170px;margin-bottom:6px;">No Dependencies Detected</div>
+        <div id="listDepLockFiles" class="list-box mono" style="max-height:90px;font-size:10px;">Belum ada dependency offline terkunci (.mf-deps)</div>
       </section>
 
       <section id="analyzerCard" class="card">
         <h3>
-          Smart Static Analyzer
+          Code Analyzer
           <span style="display:flex;gap:4px;align-items:center;">
             <span id="inspDiagTotal" class="mono">0</span>
-            <button id="btnRunAnalysis" style="padding:2px 6px;font-size:10px;" disabled>Re-Analyze</button>
+            <button id="btnRunAnalysis" style="padding:2px 6px;font-size:10px;" disabled>Analisis Ulang</button>
           </span>
         </h3>
         <div id="diagFilterRow" class="filter-row">
-          <button class="filter-btn active" data-diag-cat="ALL">ALL (<span id="cntCatALL">0</span>)</button>
-          <button class="filter-btn" data-diag-cat="PERSISTENT">PERSISTENT (<span id="cntCatPERSISTENT">0</span>)</button>
-          <button class="filter-btn" data-diag-cat="TRANSIENT">TRANSIENT (<span id="cntCatTRANSIENT">0</span>)</button>
-          <button class="filter-btn" data-diag-cat="TIMELINE_CONTROLLED">TIMELINE-CONTROLLED (<span id="cntCatTIMELINE_CONTROLLED">0</span>)</button>
-          <button class="filter-btn" data-diag-cat="MEDIA">MEDIA (<span id="cntCatMEDIA">0</span>)</button>
-          <button class="filter-btn" data-diag-cat="WARNING_AMBIGUOUS">WARNING / AMBIGUOUS (<span id="cntCatWARNING_AMBIGUOUS">0</span>)</button>
+          <button class="filter-btn active" data-diag-cat="ALL">All (<span id="cntCatALL">0</span>)</button>
+          <button class="filter-btn" data-diag-cat="PERSISTENT">Persistent (<span id="cntCatPERSISTENT">0</span>)</button>
+          <button class="filter-btn" data-diag-cat="TRANSIENT">Transient (<span id="cntCatTRANSIENT">0</span>)</button>
+          <button class="filter-btn" data-diag-cat="TIMELINE_CONTROLLED">Timeline Controlled (<span id="cntCatTIMELINE_CONTROLLED">0</span>)</button>
+          <button class="filter-btn" data-diag-cat="MEDIA">Media (<span id="cntCatMEDIA">0</span>)</button>
+          <button class="filter-btn" data-diag-cat="WARNING_AMBIGUOUS">Warning / Ambiguous (<span id="cntCatWARNING_AMBIGUOUS">0</span>)</button>
         </div>
-        <div id="listDiagnostics" class="list-box" style="max-height:170px;margin-bottom:6px;">No analysis run</div>
+        <div id="listDiagnostics" class="list-box" style="max-height:170px;margin-bottom:6px;">Belum ada hasil analisis kode</div>
         <div id="diagDetailBox" class="hidden" style="border-top:1px solid var(--border);padding-top:6px;display:flex;flex-direction:column;gap:4px;">
           <div class="kv"><span class="kv-label">Target</span><span id="diagDetailTarget" class="kv-val mono">-</span></div>
-          <div class="kv"><span class="kv-label">Location</span><span id="diagDetailLoc" class="kv-val mono">-</span></div>
-          <div class="kv"><span class="kv-label">Confidence / Sev</span><span id="diagDetailConf" class="kv-val">-</span></div>
+          <div class="kv"><span class="kv-label">Lokasi</span><span id="diagDetailLoc" class="kv-val mono">-</span></div>
+          <div class="kv"><span class="kv-label">Keyakinan / Keparahan</span><span id="diagDetailConf" class="kv-val">-</span></div>
           <div id="diagDetailReason" style="font-size:11px;color:var(--text-main);"></div>
           <div id="diagDetailEvidence" class="list-box mono" style="max-height:80px;font-size:10px;"></div>
           <div id="diagDetailNoFixNote" class="text-warn" style="font-size:10px;"></div>
@@ -504,15 +651,15 @@
         </div>
       </section>
 
-      <section id="codeDiffDrawer" class="card hidden">
+      <section id="codeDiffDrawer" class="card hidden" tabindex="-1">
         <h3>Code Diff Inspector <span id="lblDiffTargetFile" class="mono">-</span></h3>
-        <div id="lblDiffTitle" style="font-size:11px;margin-bottom:4px;color:var(--accent);"></div>
+        <div id="lblDiffTitle" style="font-size:11px;margin-bottom:4px;color:var(--accent);font-weight:600;"></div>
         <div id="lblDiffHashNote" class="mono" style="font-size:10px;color:var(--text-dim);margin-bottom:4px;"></div>
         <div id="diffLinesView" class="diff-pre"></div>
         <div id="lblDiffApplyStatus" class="mono" style="font-size:10px;margin-top:4px;"></div>
-        <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px;">
-          <button id="btnCancelDiff">Cancel / Revert</button>
-          <button id="btnConfirmApplyDiff" class="primary">Confirm Apply (Working Copy)</button>
+        <div class="sticky-diff-actions">
+          <button id="btnCancelDiff">Batal / Revert</button>
+          <button id="btnConfirmApplyDiff" class="primary">Apply Changes (Working Copy)</button>
         </div>
       </section>
     </aside>
@@ -521,7 +668,7 @@
     <main id="centerPanel">
       <div id="viewportHeader">
         <div class="scale-group">
-          <span>Scale:</span>
+          <span>Zoom:</span>
           <button class="scale-btn active" data-scale="fit">Fit</button>
           <button class="scale-btn" data-scale="50">50%</button>
           <button class="scale-btn" data-scale="100">100%</button>
@@ -534,19 +681,20 @@
       </div>
 
       <section id="viewportStage">
-        <div id="viewportEmptyNote">Open an HTML composition or paste offline HTML to start isolated preview</div>
+        <img id="viewportMenuBackdrop" class="hidden" alt="" />
+        <div id="viewportEmptyNote">Buka file HTML atau Paste HTML untuk memulai Preview terisolasi</div>
       </section>
 
       <section id="timelineBar">
         <div class="transport-row">
           <div class="transport-buttons">
-            <button id="btnFirstFrame" title="First Frame (Home)" disabled>|&lt;</button>
-            <button id="btnPrevFrame" title="Previous Frame (Left)" disabled>&lt;</button>
-            <button id="btnPlayPause" class="primary" title="Play / Pause (Space)" disabled>Play</button>
-            <button id="btnNextFrame" title="Next Frame (Right)" disabled>&gt;</button>
-            <button id="btnLastFrame" title="Last Frame (End)" disabled>&gt;|</button>
-            <button id="btnLoopToggle" class="active" title="Loop Playback" disabled>Loop: On</button>
-            <button id="btnSnapToggle" title="Snap to Markers (available only when markers exist)" disabled>Snap: No Markers</button>
+            <button id="btnFirstFrame" title="Frame Pertama (Home)" disabled>|&lt;</button>
+            <button id="btnPrevFrame" title="Frame Sebelumnya (Panah Kiri)" disabled>&lt;</button>
+            <button id="btnPlayPause" class="primary" title="Putar / Jeda (Spasi)" disabled>Putar</button>
+            <button id="btnNextFrame" title="Frame Berikutnya (Panah Kanan)" disabled>&gt;</button>
+            <button id="btnLastFrame" title="Frame Terakhir (End)" disabled>&gt;|</button>
+            <button id="btnLoopToggle" class="active" title="Putar Berulang (Loop)" disabled>Loop: Aktif</button>
+            <button id="btnSnapToggle" title="Tempel ke Keyframe/Marker (tersedia bila komposisi memiliki marker)" disabled>Marker: Tidak Ada</button>
           </div>
           <div class="time-readout">
             <span id="lblTimecode">00:00:00:00</span> ·
@@ -558,10 +706,10 @@
       </section>
     </main>
 
-    <!-- Panel 4: RightPanel (Export Inspector + Render Progress + Security Feed) -->
+    <!-- Panel 4: RightPanel -->
     <aside id="rightPanel">
       <section class="card">
-        <h3>Export Inspector</h3>
+        <h3>Export Settings</h3>
         <div class="field">
           <label for="selFormat">Format / Codec</label>
           <select id="selFormat">
@@ -582,36 +730,36 @@
         <div class="field">
           <label for="selExportFps">Export FPS</label>
           <select id="selExportFps" disabled>
-            <option value="">-- Select Export FPS --</option>
+            <option value="">-- Pilih Export FPS --</option>
           </select>
         </div>
 
         <div id="crfGroup" class="field">
-          <label for="inpCrf">H.264 CRF (0–51, optional)</label>
-          <input id="inpCrf" type="number" min="0" max="51" step="1" placeholder="Preset default (e.g. 18)" />
+          <label for="inpCrf">H.264 CRF (0–51, opsional)</label>
+          <input id="inpCrf" type="number" min="0" max="51" step="1" placeholder="Default preset (mis. 18)" />
         </div>
 
         <div id="proresInfoBox" class="card hidden" style="padding:7px;margin-bottom:8px;background:var(--bg-input);">
-          <div class="kv" style="margin-bottom:2px;"><span class="kv-label">ProRes Profile</span><span class="kv-val mono">4444 (validated)</span></div>
-          <div style="font-size:10px;color:var(--text-dim);">Alpha validated vs Chromium 8-bit PNG source. CRF not applicable to ProRes.</div>
+          <div class="kv" style="margin-bottom:2px;"><span class="kv-label">Profil ProRes</span><span class="kv-val mono">4444 (tervalidasi)</span></div>
+          <div style="font-size:10px;color:var(--text-dim);">Alpha tervalidasi terhadap PNG 8-bit Chromium. CRF tidak berlaku untuk ProRes.</div>
         </div>
 
         <div class="field">
-          <label>Output Destination</label>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <button id="btnChooseOutput" disabled>Save As...</button>
-            <span id="lblExportDest" class="mono" style="color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Default temp folder</span>
+          <label>Folder Output</label>
+          <div style="display:flex;gap:6px;align-items:center;min-width:0;">
+            <button id="btnChooseOutput" style="flex-shrink:0;" disabled>Pilih Folder...</button>
+            <span id="lblExportDest" class="mono" style="min-width:0;flex:1;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Folder sementara bawaan">Folder sementara bawaan</span>
           </div>
         </div>
 
         <div id="lblExportValidation" class="text-err" style="font-size:11px;min-height:14px;margin-bottom:6px;"></div>
         <div style="display:flex;gap:6px;">
-          <button id="btnRender" class="primary" style="flex:1;" disabled>Render Export</button>
-          <button id="btnAddToQueue" title="Enqueue active composition without blocking active render" disabled>+ Queue</button>
-          <button id="btnCancelRender" class="danger" disabled>Cancel</button>
+          <button id="btnRender" class="primary" style="flex:1;" disabled>Render &amp; Export</button>
+          <button id="btnAddToQueue" title="Masukkan komposisi aktif ke Render Queue tanpa memblokir render berjalan" disabled>+ Queue</button>
+          <button id="btnCancelRender" class="danger" disabled>Batal</button>
         </div>
         <div style="display:flex;gap:6px;margin-top:6px;">
-          <button id="btnQueueAllValid" style="flex:1;" title="Enqueue all valid workspace compositions (skips Unknown FPS)" disabled>Queue All Valid</button>
+          <button id="btnQueueAllValid" style="flex:1;" title="Masukkan semua komposisi valid ke Render Queue (melewati yang Source FPS-nya Tidak Diketahui)" disabled>Masukkan Semua ke Queue</button>
         </div>
       </section>
 
@@ -620,17 +768,25 @@
           <span>Render Progress</span>
           <span id="lblRenderBatchHeader" class="mono" style="color:var(--accent);">IDLE</span>
         </h3>
-        <div class="kv"><span class="kv-label">Composition</span><span id="lblRenderCompName" class="kv-val">-</span></div>
-        <div class="kv"><span class="kv-label">Stage</span><span id="lblRenderStage" class="kv-val">Idle</span></div>
-        <div class="kv"><span class="kv-label">Frames</span><span id="lblRenderFrames" class="kv-val mono">-</span></div>
-        <div class="kv"><span class="kv-label">Elapsed</span><span id="lblRenderElapsed" class="kv-val mono">-</span></div>
-        <div class="kv"><span class="kv-label">Throughput / ETA</span><span id="lblRenderThroughput" class="kv-val mono">N/A · ETA: N/A</span></div>
+        <div class="kv"><span class="kv-label">Komposisi</span><span id="lblRenderCompName" class="kv-val">-</span></div>
+        <div class="kv"><span class="kv-label">Tahap</span><span id="lblRenderStage" class="kv-val">Idle</span></div>
+        <div class="kv"><span class="kv-label">Frame</span><span id="lblRenderFrames" class="kv-val mono">-</span></div>
+        <div class="kv"><span class="kv-label">Durasi</span><span id="lblRenderElapsed" class="kv-val mono">-</span></div>
+        <div class="kv"><span class="kv-label">Kecepatan / Estimasi</span><span id="lblRenderThroughput" class="kv-val mono">T/A · Estimasi: T/A</span></div>
         <div class="progress-track"><div id="progressFill"></div></div>
+        <div id="batchLiveBox" class="hidden" style="margin-bottom:6px;padding:6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-input);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;">
+            <span id="lblBatchOverview" class="mono" style="font-size:10px;font-weight:700;color:var(--text-main);">Batch: 0 komposisi</span>
+            <button id="btnCancelBatch" class="danger" style="padding:1px 6px;font-size:10px;" disabled>Batalkan Batch</button>
+          </div>
+          <div id="lblBatchCapacityLine" class="mono" style="font-size:10px;color:var(--accent);margin-bottom:2px;">Antrean: 0 / - · Sedang render: 0 · Menunggu giliran: 0</div>
+          <div id="lblBatchActivityNote" class="mono" style="font-size:10px;color:var(--text-dim);"></div>
+        </div>
         <div id="lblRenderBatchCounts" class="mono" style="font-size:10px;color:var(--text-dim);margin-bottom:4px;">Completed: 0 · Rendering: 0 · Queued: 0 · Failed: 0</div>
-        <div id="lblRenderOutcome" class="mono" style="min-height:16px;margin-bottom:6px;">Ready</div>
-        <button id="btnOpenOutput" disabled style="width:100%;">Open Output Location</button>
+        <div id="lblRenderOutcome" class="mono" style="min-height:16px;margin-bottom:6px;">Siap</div>
+        <button id="btnOpenOutput" disabled style="width:100%;">Buka Folder Output</button>
         <div id="batchSummaryBox" class="card hidden" style="margin-top:8px;padding:7px;background:var(--bg-input);">
-          <h3 style="margin-bottom:4px;">Batch Render Summary</h3>
+          <h3 style="margin-bottom:4px;">Ringkasan Batch Render</h3>
           <div id="lblBatchSummaryStats" class="mono" style="font-size:10px;color:var(--text-main);margin-bottom:5px;"></div>
           <div id="listBatchSummaryItems" class="list-box mono" style="max-height:150px;font-size:10px;"></div>
         </div>
@@ -638,44 +794,45 @@
 
       <section id="renderQueueCard" class="card">
         <h3>
-          Render Queue
+          Antrean Aktif (Render Queue)
           <span style="display:flex;gap:4px;align-items:center;">
             <span id="lblQueueSummaryBadge" class="mono">Q:0 R:0</span>
-            <button id="btnClearCompleted" style="padding:2px 6px;font-size:10px;" disabled>Clear Completed</button>
+            <button id="btnClearCompleted" style="padding:2px 6px;font-size:10px;" disabled>Bersihkan Selesai</button>
           </span>
         </h3>
         <div id="lblQueueCountsLine" class="mono" style="font-size:10px;color:var(--text-dim);margin-bottom:5px;">
-          Queued: 0 · Active: 0 · Done: 0 · Failed: 0 · Cancelled: 0
+          Antrean: 0 / - · Sedang render: 0 · Completed: 0 · Failed: 0 · Cancelled: 0
         </div>
-        <div id="listRenderQueue" class="list-box" style="max-height:140px;">No queued render jobs</div>
+        <div id="listRenderQueue" class="list-box" style="max-height:140px;">Belum ada pekerjaan di Antrean Aktif</div>
       </section>
 
       <section id="renderLogCard" class="card">
         <h3>
           Render Log Inspector
           <span style="display:flex;gap:4px;align-items:center;">
-            <span id="lblLogSelectedJob" class="mono" style="color:var(--text-dim);">None</span>
+            <span id="lblLogSelectedJob" class="mono" style="color:var(--text-dim);">Tidak Ada</span>
             <button id="btnExportJobLog" style="padding:2px 6px;font-size:10px;" disabled>Export Log</button>
           </span>
         </h3>
-        <div id="lblLogMetaLine" class="mono" style="font-size:10px;color:var(--text-dim);margin-bottom:4px;">Select a queue job to inspect logs</div>
+        <div id="lblLogIdentity" class="mono" style="font-size:10px;color:var(--text-main);margin-bottom:3px;line-height:1.45;">Komposisi: - · Job ID: - · Session ID: -</div>
+        <div id="lblLogMetaLine" class="mono" style="font-size:10px;color:var(--text-dim);margin-bottom:4px;">Pilih item di Render Queue untuk memeriksa log</div>
         <div id="lblLogTruncationWarn" class="text-warn hidden" style="font-size:10px;margin-bottom:4px;"></div>
-        <div id="listRenderLogs" class="list-box mono" style="max-height:150px;font-size:10px;">No render log selected</div>
+        <div id="listRenderLogs" class="list-box mono" style="max-height:150px;font-size:10px;">Belum ada log render dipilih</div>
         <div id="lblLogExportStatus" class="mono" style="font-size:10px;margin-top:4px;min-height:14px;"></div>
       </section>
 
       <section class="card">
         <h3>Runtime Security Log <span id="lblViolationCountBadge">0</span></h3>
-        <div id="securityLog" class="list-box mono">No violations detected</div>
+        <div id="securityLog" class="list-box mono">Tidak ada pelanggaran keamanan terdeteksi</div>
       </section>
     </aside>
   </div>
 
   <!-- Panel 5: StatusBar -->
   <footer id="statusBar">
-    <span id="lblRuntimeVersions" class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Loading runtime versions...</span>
-    <span id="lblStatusTelemetry" class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-muted);" title="Electron processes working set memory via app.getAppMetrics(); external child RAM is N/A">Electron RAM: N/A · Ext Worker RAM: N/A · Render: N/A · ETA: N/A · Queue: 0/0</span>
-    <span id="lblSecurityBoundary" style="white-space:nowrap;">Isolated mf-asset:// · Offline</span>
+    <span id="lblRuntimeVersions" class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Memuat versi runtime...</span>
+    <span id="lblStatusTelemetry" class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-muted);" title="Pemakaian memori working set proses Electron via app.getAppMetrics(); RAM child eksternal bernilai T/A">RAM Electron: T/A · RAM Worker Ekst: T/A · Render: T/A · Estimasi: T/A · Queue: 0/0</span>
+    <span id="lblSecurityBoundary" style="white-space:nowrap;">Terisolasi mf-asset:// · Offline</span>
   </footer>
 
   <script type="module" src="../../dist/renderer/studioApp.js"></script>

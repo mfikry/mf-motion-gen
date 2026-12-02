@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>UAT 04 — PixiJS v8.23.0 UMD (Strict CSP Safe)</title>
+  <script src="https://cdn.jsdelivr.net/npm/pixi.js@8.23.0/dist/pixi.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      background: #0f172a;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    #root {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+    }
+    #hud {
+      position: absolute;
+      left: 32px;
+      top: 24px;
+      z-index: 2;
+      color: #64748b;
+      font-size: 14px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="1280" data-height="720" data-fps="30">
+    <div id="hud">UAT 04 · PixiJS v8 UMD</div>
+  </div>
+  <script>
+    const app = new PIXI.Application();
+    let card = null;
+
+    const pixiReady = app.init({
+      width: 1280,
+      height: 720,
+      backgroundColor: 0x0f172a,
+      preference: "webgl",
+      preserveDrawingBuffer: true,
+      autoStart: false,
+      antialias: false
+    }).then(() => {
+      document.getElementById("root").appendChild(app.canvas);
+      card = new PIXI.Graphics();
+      card.roundRect(-80, -80, 160, 160, 24).fill(0x22d3ee);
+      card.x = 180;
+      card.y = 360;
+      app.stage.addChild(card);
+      app.renderer.render(app.stage);
+      return app;
+    });
+
+    window.__hf = window.__hf || {};
+    window.__hf.buildReady = window.__hf.buildReady || {};
+    window.__hf.buildReady.pixi = pixiReady;
+
+    window.renderFrame = async function (tSec) {
+      await pixiReady;
+      const p = Math.max(0, Math.min(1, Number(tSec || 0) / 2));
+      card.x = 180 + p * 920;
+      card.rotation = p * Math.PI * 2;
+      app.renderer.render(app.stage);
+    };
+
+    window.__timelines = {
+      main: {
+        duration: function () { return 2; },
+        seek: function (tSec) { return window.renderFrame(tSec); }
+      }
+    };
+  </script>
+</body>
+</html>

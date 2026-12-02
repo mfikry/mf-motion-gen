@@ -1,9 +1,18 @@
+import type { DependencyUxState, RenderReadinessStatus } from "./dependencyContracts.js";
 import type { FpsFraction, RenderFormat, RenderQuality } from "./renderContracts.js";
 
 export const MFPROJ_EXTENSION = ".mfproj" as const;
 export const MFPROJ_MANIFEST_FILENAME = "mfproj.manifest.json" as const;
 export const MFPROJ_SCHEMA_VERSION = 1 as const;
-export const MAX_COMPOSITIONS_PER_PROJECT = 50 as const;
+export const MAX_COMPOSITIONS_PER_PROJECT = 100 as const;
+
+export type CompositionRenderStatus =
+  | "ready"
+  | "queued"
+  | "rendering"
+  | "rendered"
+  | "failed"
+  | "cancelled";
 
 export const MFPROJ_SHA256_INTEGRITY_NOTE =
   "Manifest SHA-256 hashes detect accidental corruption or unmanifested content edits; because .mfproj archives are unsigned, hashes are NOT cryptographic signatures, authentication, or provenance proof.";
@@ -136,6 +145,13 @@ export interface CompositionWorkspaceSummary {
   isDirty: boolean;
   activeJobIds: string[];
   queuedJobIds: string[];
+  renderStatus?: CompositionRenderStatus;
+  dependencySummary?: {
+    primaryUxState: DependencyUxState;
+    renderReadiness: RenderReadinessStatus;
+    hasPortableLock: boolean;
+    unresolvedCount: number;
+  };
 }
 
 export interface ProjectWorkspaceSnapshot {

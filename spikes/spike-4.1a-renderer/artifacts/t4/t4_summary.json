@@ -1,0 +1,1461 @@
+{
+  "guardrailNote": "Engine-version comparison fixes browser binary (C0 158.0.8127.36); browser-version comparison fixes engine version (0.9.84 or 0.9.93) and compares C0 (158.0.8127.36) vs C1 (156.0.8078.80, Near-Version Control).",
+  "axisA_engineVersionComparison_fixedC0": {
+    "round1": {
+      "isolatedCrossEngineDelta": {
+        "comparisonLabel": "0.9.84 vs 0.9.93 on fixed C0 (158.0.8127.36) [round1]",
+        "benchmarkId": "round1",
+        "allBitExact": true,
+        "minSsim": 1,
+        "avgSsim": 1,
+        "frames": [
+          {
+            "frameIndex": 0,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 30,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 120,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 186,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 210,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 233,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 239,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          }
+        ]
+      },
+      "v0_9_84": {
+        "captureMode": "screenshot",
+        "initMs": 481,
+        "samplesCaptureMs": 6611,
+        "peakNodeRssMb": 206.39,
+        "backwardDeterminism": [
+          {
+            "frameIndex": 239,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 120,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 0,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          }
+        ],
+        "fullStack": {
+          "mp4": {
+            "wallMs": 22684,
+            "fileBytes": 5068494,
+            "ffprobe": {
+              "codec_name": "h264",
+              "profile": "High",
+              "pix_fmt": "yuv420p",
+              "width": 1920,
+              "height": 1080,
+              "nb_frames": "240",
+              "r_frame_rate": "30/1",
+              "duration": "8.000000"
+            }
+          },
+          "mov": {
+            "wallMs": 60165,
+            "fileBytes": 419397389,
+            "ffprobe": {
+              "codec_name": "prores",
+              "profile": "4444",
+              "pix_fmt": "yuva444p12le",
+              "width": 1920,
+              "height": 1080,
+              "nb_frames": "240",
+              "r_frame_rate": "30/1",
+              "duration": "8.000000"
+            }
+          },
+          "parityAverages": {
+            "rendererVsMovSsim": 0.9973,
+            "rendererVsMovPsnr": 40.1494,
+            "movVsMp4Ssim": 0.9393,
+            "movVsMp4Psnr": 37.3711,
+            "isoVsMp4Ssim": 0.9377,
+            "isoVsMp4Psnr": 35.0181,
+            "vsRef576pSsim": null,
+            "vsRef576pPsnr": null
+          }
+        }
+      },
+      "v0_9_93": {
+        "captureMode": "screenshot",
+        "initMs": 326,
+        "samplesCaptureMs": 5745,
+        "peakNodeRssMb": 205.99,
+        "backwardDeterminism": [
+          {
+            "frameIndex": 239,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 120,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 0,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          }
+        ],
+        "fullStack": {
+          "mp4": {
+            "wallMs": 19661,
+            "fileBytes": 5068494,
+            "ffprobe": {
+              "codec_name": "h264",
+              "profile": "High",
+              "pix_fmt": "yuv420p",
+              "width": 1920,
+              "height": 1080,
+              "nb_frames": "240",
+              "r_frame_rate": "30/1",
+              "duration": "8.000000"
+            }
+          },
+          "mov": {
+            "wallMs": 68207,
+            "fileBytes": 419397389,
+            "ffprobe": {
+              "codec_name": "prores",
+              "profile": "4444",
+              "pix_fmt": "yuva444p12le",
+              "width": 1920,
+              "height": 1080,
+              "nb_frames": "240",
+              "r_frame_rate": "30/1",
+              "duration": "8.000000"
+            }
+          },
+          "parityAverages": {
+            "rendererVsMovSsim": 0.9973,
+            "rendererVsMovPsnr": 40.1494,
+            "movVsMp4Ssim": 0.9393,
+            "movVsMp4Psnr": 37.3711,
+            "isoVsMp4Ssim": 0.9377,
+            "isoVsMp4Psnr": 35.0181,
+            "vsRef576pSsim": null,
+            "vsRef576pPsnr": null
+          }
+        }
+      }
+    },
+    "round2": {
+      "isolatedCrossEngineDelta": {
+        "comparisonLabel": "0.9.84 vs 0.9.93 on fixed C0 (158.0.8127.36) [round2]",
+        "benchmarkId": "round2",
+        "allBitExact": true,
+        "minSsim": 1,
+        "avgSsim": 1,
+        "frames": [
+          {
+            "frameIndex": 0,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 30,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 60,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 90,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 150,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 240,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 270,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 285,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 299,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          }
+        ]
+      },
+      "v0_9_84": {
+        "captureMode": "screenshot",
+        "initMs": 330,
+        "samplesCaptureMs": 8971,
+        "peakNodeRssMb": 224.45,
+        "backwardDeterminism": [
+          {
+            "frameIndex": 299,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 150,
+            "sameRgbaSha256": false,
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 2061494,
+            "totalPixels": 2073600,
+            "exactPct": 99.4162,
+            "withinLe5Pct": 99.5891,
+            "gt50Pixels": 106,
+            "maxChannelDiff": 101,
+            "meanRgbDiff": 0.0761,
+            "psnrRgb": 45.5578,
+            "ffmpeg": {
+              "psnr": 45.557825,
+              "ssim": 0.999716,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 0,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          }
+        ],
+        "fullStack": {
+          "mp4": {
+            "wallMs": 31215,
+            "fileBytes": 6802027,
+            "ffprobe": {
+              "codec_name": "h264",
+              "profile": "High",
+              "pix_fmt": "yuv420p",
+              "width": 1920,
+              "height": 1080,
+              "nb_frames": "300",
+              "r_frame_rate": "30/1",
+              "duration": "10.000000"
+            }
+          },
+          "mov": {
+            "wallMs": 94960,
+            "fileBytes": 553142532,
+            "ffprobe": {
+              "codec_name": "prores",
+              "profile": "4444",
+              "pix_fmt": "yuva444p12le",
+              "width": 1920,
+              "height": 1080,
+              "nb_frames": "300",
+              "r_frame_rate": "30/1",
+              "duration": "10.000000"
+            }
+          },
+          "parityAverages": {
+            "rendererVsMovSsim": 0.967,
+            "rendererVsMovPsnr": 28.7269,
+            "movVsMp4Ssim": 0.9766,
+            "movVsMp4Psnr": 39.0713,
+            "isoVsMp4Ssim": 0.9456,
+            "isoVsMp4Psnr": 26.463,
+            "vsRef576pSsim": 0.5203,
+            "vsRef576pPsnr": 13.05
+          }
+        }
+      },
+      "v0_9_93": {
+        "captureMode": "screenshot",
+        "initMs": 289,
+        "samplesCaptureMs": 8477,
+        "peakNodeRssMb": 224.57,
+        "backwardDeterminism": [
+          {
+            "frameIndex": 299,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 150,
+            "sameRgbaSha256": false,
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 2061494,
+            "totalPixels": 2073600,
+            "exactPct": 99.4162,
+            "withinLe5Pct": 99.5891,
+            "gt50Pixels": 106,
+            "maxChannelDiff": 101,
+            "meanRgbDiff": 0.0761,
+            "psnrRgb": 45.5578,
+            "ffmpeg": {
+              "psnr": 45.557825,
+              "ssim": 0.999716,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 0,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          }
+        ],
+        "fullStack": {
+          "mp4": {
+            "wallMs": 32716,
+            "fileBytes": 6801614,
+            "ffprobe": {
+              "codec_name": "h264",
+              "profile": "High",
+              "pix_fmt": "yuv420p",
+              "width": 1920,
+              "height": 1080,
+              "nb_frames": "300",
+              "r_frame_rate": "30/1",
+              "duration": "10.000000"
+            }
+          },
+          "mov": {
+            "wallMs": 97280,
+            "fileBytes": 553142543,
+            "ffprobe": {
+              "codec_name": "prores",
+              "profile": "4444",
+              "pix_fmt": "yuva444p12le",
+              "width": 1920,
+              "height": 1080,
+              "nb_frames": "300",
+              "r_frame_rate": "30/1",
+              "duration": "10.000000"
+            }
+          },
+          "parityAverages": {
+            "rendererVsMovSsim": 0.967,
+            "rendererVsMovPsnr": 28.7269,
+            "movVsMp4Ssim": 0.9766,
+            "movVsMp4Psnr": 39.0703,
+            "isoVsMp4Ssim": 0.9456,
+            "isoVsMp4Psnr": 26.463,
+            "vsRef576pSsim": 0.5203,
+            "vsRef576pPsnr": 13.0499
+          }
+        }
+      }
+    }
+  },
+  "axisB_browserVersionComparison_fixedEngine": {
+    "round1": {
+      "fixedEngine_0_9_84_C0_vs_C1": {
+        "comparisonLabel": "Fixed engine 0.9.84: C0 (158.0.8127.36) vs C1 (156.0.8078.80 Near-Version) [round1]",
+        "benchmarkId": "round1",
+        "allBitExact": true,
+        "minSsim": 1,
+        "avgSsim": 1,
+        "frames": [
+          {
+            "frameIndex": 0,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 30,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 120,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 186,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 210,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 233,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 239,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          }
+        ]
+      },
+      "fixedEngine_0_9_93_C0_vs_C1": {
+        "comparisonLabel": "Fixed engine 0.9.93: C0 (158.0.8127.36) vs C1 (156.0.8078.80 Near-Version) [round1]",
+        "benchmarkId": "round1",
+        "allBitExact": true,
+        "minSsim": 1,
+        "avgSsim": 1,
+        "frames": [
+          {
+            "frameIndex": 0,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 30,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 120,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 186,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 210,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 233,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 239,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          }
+        ]
+      }
+    },
+    "round2": {
+      "fixedEngine_0_9_84_C0_vs_C1": {
+        "comparisonLabel": "Fixed engine 0.9.84: C0 (158.0.8127.36) vs C1 (156.0.8078.80 Near-Version) [round2]",
+        "benchmarkId": "round2",
+        "allBitExact": false,
+        "minSsim": 1,
+        "avgSsim": 1,
+        "frames": [
+          {
+            "frameIndex": 0,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 30,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 60,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 90,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 150,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 240,
+            "sameRgbaSha256": false,
+            "sameDimensions": true,
+            "byteExact": false,
+            "exactPixels": 2073504,
+            "totalPixels": 2073600,
+            "exactPct": 99.9954,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 1,
+            "meanRgbDiff": 0,
+            "psnrRgb": 94.3374,
+            "ffmpeg": {
+              "psnr": 94.337403,
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 270,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 285,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 299,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          }
+        ]
+      },
+      "fixedEngine_0_9_93_C0_vs_C1": {
+        "comparisonLabel": "Fixed engine 0.9.93: C0 (158.0.8127.36) vs C1 (156.0.8078.80 Near-Version) [round2]",
+        "benchmarkId": "round2",
+        "allBitExact": true,
+        "minSsim": 1,
+        "avgSsim": 1,
+        "frames": [
+          {
+            "frameIndex": 0,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 30,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 60,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 90,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 150,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 240,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 270,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 285,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          },
+          {
+            "frameIndex": 299,
+            "sameRgbaSha256": true,
+            "sameDimensions": true,
+            "byteExact": true,
+            "exactPixels": 2073600,
+            "totalPixels": 2073600,
+            "exactPct": 100,
+            "withinLe5Pct": 100,
+            "gt50Pixels": 0,
+            "maxChannelDiff": 0,
+            "meanRgbDiff": 0,
+            "psnrRgb": "Inf",
+            "ffmpeg": {
+              "psnr": "Inf",
+              "ssim": 1,
+              "psnrExit": 0,
+              "ssimExit": 0
+            }
+          }
+        ]
+      }
+    }
+  }
+}

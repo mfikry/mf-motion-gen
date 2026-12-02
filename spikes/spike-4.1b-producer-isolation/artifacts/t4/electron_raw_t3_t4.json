@@ -1,0 +1,866 @@
+{
+  "t3": {
+    "phaseA_compileOrStart": {
+      "testId": "T3_a_compile_or_start_browsers",
+      "workerPid": 9920,
+      "cancelSent": true,
+      "cancelTriggerStage": "compile",
+      "cancelTriggerFrames": 0,
+      "seenStages": [
+        "compile"
+      ],
+      "observedDescendants": [],
+      "result": {
+        "type": "error",
+        "jobId": "t3_a",
+        "pid": 9920,
+        "wallMs": 740,
+        "abortToExitMs": 4,
+        "name": "RenderCancelledError",
+        "reason": "aborted",
+        "message": "render_cancelled",
+        "isRenderCancelledError": true,
+        "jobStatus": "cancelled",
+        "jobOutcome": "cancelled",
+        "failedStage": null,
+        "responseAfterCancelMs": 694
+      },
+      "orphansAfterCancel": [],
+      "txState": {
+        "txDirExists": false,
+        "tempFilesInStage": [],
+        "outputExists": false,
+        "outputSize": 0
+      },
+      "workerAliveAfterCancel": true,
+      "emergencyCleanup": []
+    },
+    "phaseB_midCapture": {
+      "testId": "T3_b_mid_capture",
+      "workerPid": 9920,
+      "cancelSent": true,
+      "cancelTriggerStage": "capture",
+      "cancelTriggerFrames": 60,
+      "seenStages": [
+        "compile",
+        "extract_video",
+        "process_audio",
+        "start_browsers",
+        "capture"
+      ],
+      "observedDescendants": [
+        14392,
+        17980,
+        17064,
+        14868,
+        9068,
+        10504,
+        10308
+      ],
+      "result": {
+        "type": "error",
+        "jobId": "t3_b",
+        "pid": 9920,
+        "wallMs": 13454,
+        "abortToExitMs": 1143,
+        "name": "RenderCancelledError",
+        "reason": "aborted",
+        "message": "render_cancelled",
+        "isRenderCancelledError": true,
+        "jobStatus": "cancelled",
+        "jobOutcome": "cancelled",
+        "failedStage": null,
+        "responseAfterCancelMs": 1757
+      },
+      "orphansAfterCancel": [],
+      "txState": {
+        "txDirExists": false,
+        "tempFilesInStage": [],
+        "outputExists": false,
+        "outputSize": 0
+      },
+      "workerAliveAfterCancel": true,
+      "emergencyCleanup": []
+    },
+    "phaseC_encode": {
+      "testId": "T3_c_encode_stage",
+      "workerPid": 9920,
+      "cancelSent": false,
+      "cancelTriggerStage": null,
+      "cancelTriggerFrames": null,
+      "seenStages": [
+        "compile",
+        "extract_video",
+        "process_audio",
+        "start_browsers",
+        "capture"
+      ],
+      "observedDescendants": [
+        17316,
+        10604,
+        20276,
+        19892,
+        16392,
+        15292,
+        17400
+      ],
+      "result": {
+        "timedOut": true
+      },
+      "orphansAfterCancel": [
+        {
+          "pid": 17316,
+          "parentPid": 9920,
+          "name": "ffmpeg.exe",
+          "cmdSample": "C:\\ProgramData\\chocolatey\\bin\\ffmpeg.exe -f image2pipe -vcodec png -framerate 30 -i - -r 30 -c:v prores_ks -profile:v 4444 -vendor apl0 -vf "
+        },
+        {
+          "pid": 10604,
+          "parentPid": 9920,
+          "name": "chrome-headless-shell.exe",
+          "cmdSample": "C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe --al"
+        },
+        {
+          "pid": 20276,
+          "parentPid": 17316,
+          "name": "ffmpeg.exe",
+          "cmdSample": "\"C:\\ProgramData\\chocolatey\\lib\\ffmpeg\\tools\\ffmpeg\\bin\\ffmpeg.exe\" -f image2pipe -vcodec png -framerate 30 -i - -r 30 -c:v prores_ks -profil"
+        },
+        {
+          "pid": 19892,
+          "parentPid": 10604,
+          "name": "chrome-headless-shell.exe",
+          "cmdSample": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --"
+        },
+        {
+          "pid": 16392,
+          "parentPid": 10604,
+          "name": "chrome-headless-shell.exe",
+          "cmdSample": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --"
+        },
+        {
+          "pid": 15292,
+          "parentPid": 10604,
+          "name": "chrome-headless-shell.exe",
+          "cmdSample": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --"
+        },
+        {
+          "pid": 17400,
+          "parentPid": 10604,
+          "name": "chrome-headless-shell.exe",
+          "cmdSample": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --"
+        }
+      ],
+      "txState": {
+        "txDirExists": false,
+        "tempFilesInStage": [],
+        "outputExists": false,
+        "outputSize": 0
+      },
+      "workerAliveAfterCancel": true,
+      "emergencyCleanup": [
+        {
+          "target": "tracked_descendant",
+          "pid": 17316,
+          "includeTree": true,
+          "status": 0,
+          "stdout": "SUCCESS: The process with PID 6312 (child process of PID 17316) has been terminated.\r\nSUCCESS: The process with PID 20276 (child process of PID 17316) has been terminated.\r\nSUCCESS: The process with PID 17316 (child process of PID 9920) has been terminated.",
+          "stderr": ""
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 10604,
+          "includeTree": true,
+          "status": 0,
+          "stdout": "SUCCESS: The process with PID 5680 (child process of PID 10604) has been terminated.\r\nSUCCESS: The process with PID 19892 (child process of PID 10604) has been terminated.\r\nSUCCESS: The process with PID 16392 (child process of PID 10604) has been terminated.\r\nSUCCESS: The process with PID 15292 (child process of PID 10604) has been terminated.\r\nSUCCESS: The process with PID 17400 (child process of PID 10604) has been terminated.\r\nSUCCESS: The process with PID 10604 (child process of PID 9920) has been terminated.",
+          "stderr": ""
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 20276,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"20276\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 19892,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"19892\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 16392,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"16392\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 15292,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"15292\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 17400,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"17400\" not found."
+        }
+      ]
+    },
+    "workerPid": 9920,
+    "workerReadyInfo": {
+      "type": "ready",
+      "pid": 9920,
+      "nodeVersion": "v24.22.3",
+      "electronVersion": "45.4.1"
+    }
+  },
+  "t4": {
+    "scenario1_normalCancellation": {
+      "workerHealthyAfterCancel": true,
+      "phaseSummary": {
+        "a": {
+          "type": "error",
+          "jobId": "t3_a",
+          "pid": 9920,
+          "wallMs": 740,
+          "abortToExitMs": 4,
+          "name": "RenderCancelledError",
+          "reason": "aborted",
+          "message": "render_cancelled",
+          "isRenderCancelledError": true,
+          "jobStatus": "cancelled",
+          "jobOutcome": "cancelled",
+          "failedStage": null,
+          "responseAfterCancelMs": 694
+        },
+        "b": {
+          "type": "error",
+          "jobId": "t3_b",
+          "pid": 9920,
+          "wallMs": 13454,
+          "abortToExitMs": 1143,
+          "name": "RenderCancelledError",
+          "reason": "aborted",
+          "message": "render_cancelled",
+          "isRenderCancelledError": true,
+          "jobStatus": "cancelled",
+          "jobOutcome": "cancelled",
+          "failedStage": null,
+          "responseAfterCancelMs": 1757
+        },
+        "c": {
+          "timedOut": true
+        }
+      }
+    },
+    "scenario2a_workerCrashAbort": {
+      "scenarioId": "2a_crash_abort",
+      "mode": "crash_abort",
+      "workerPid": 15772,
+      "workerReadyInfo": {
+        "type": "ready",
+        "pid": 15772,
+        "nodeVersion": "v24.22.3",
+        "electronVersion": "45.4.1"
+      },
+      "mainProcessAlive": true,
+      "activeCaptureReached": true,
+      "hookFiredMsg": null,
+      "abortWaitTimedOut": false,
+      "actionResult": null,
+      "exitInfo": {
+        "code": 134,
+        "exitedAt": 1795663411793
+      },
+      "trackedDescendantsDuringRun": [
+        15540,
+        2568,
+        2916,
+        15688,
+        16612,
+        20112,
+        21436
+      ],
+      "survivingOrphansImmediatelyAfterEvent": [],
+      "cleanupActions": [
+        {
+          "target": "worker_tree",
+          "pid": 15772,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"15772\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 15540,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"15540\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 2568,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"2568\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 2916,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"2916\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 15688,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"15688\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 16612,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"16612\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 20112,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"20112\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 21436,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"21436\" not found."
+        }
+      ],
+      "orphansAfterExplicitTreeCleanup": [],
+      "stderrTail": "-----\r\n\r\n 1: 00007FF75BF81F26 node::SetAbortHandler+54\r\n 2: 00007FF75BFEA778 node::MultiIsolatePlatform::DisposeIsolate+5512\r\n 3: 00007FF75B1D86D4 v8::internal::compiler::CompilationDependencies::CompilationDependencies+84708\r\n 4: 00007FF75B1D6941 v8::internal::compiler::CompilationDependencies::CompilationDependencies+77137\r\n 5: 00007FF7BB36F1D9 \r\n\r\n----- JavaScript stack trace -----\r\n\r\n1: file:///F:/PROJECT/MF%20Motion%20Gen/spikes/spike-4.1b-producer-isolation/electron-host/worker.mjs:110:25\r\n2: listOnTimeout (node:internal/timers:685:17)\r\n3: processTimers (node:internal/timers:618:7)\r\n\r\n\r\n"
+    },
+    "scenario2b_taskkillWorkerOnlyWithoutTree": {
+      "scenarioId": "2b_taskkill_worker_only",
+      "mode": "taskkill_worker_only",
+      "workerPid": 22088,
+      "workerReadyInfo": {
+        "type": "ready",
+        "pid": 22088,
+        "nodeVersion": "v24.22.3",
+        "electronVersion": "45.4.1"
+      },
+      "mainProcessAlive": true,
+      "activeCaptureReached": true,
+      "hookFiredMsg": null,
+      "abortWaitTimedOut": false,
+      "actionResult": {
+        "pid": 22088,
+        "includeTree": false,
+        "status": 0,
+        "stdout": "SUCCESS: The process with PID 22088 has been terminated.",
+        "stderr": ""
+      },
+      "exitInfo": {
+        "code": 1,
+        "exitedAt": 1795663429136
+      },
+      "trackedDescendantsDuringRun": [
+        20748,
+        18220,
+        22324,
+        1852,
+        14400,
+        3868,
+        15052
+      ],
+      "survivingOrphansImmediatelyAfterEvent": [],
+      "cleanupActions": [
+        {
+          "target": "worker_tree",
+          "pid": 22088,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"22088\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 20748,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"20748\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 18220,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"18220\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 22324,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"22324\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 1852,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"1852\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 14400,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"14400\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 3868,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"3868\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 15052,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"15052\" not found."
+        }
+      ],
+      "orphansAfterExplicitTreeCleanup": [],
+      "stderrTail": "8f0-b11a-d48d3c471cc1\",\"phase\":\"capture_streaming\",\"status\":\"start\",\"elapsedMs\":2263,\"stagePhase\":\"capturing\",\"workerCount\":1,\"forceScreenshot\":true,\"totalFrames\":300,\"framesCompleted\":0,\"captureMode\":\"screenshot\",\"captureOperation\":\"captureScreenshot\"}\n[INFO] [Compiler] Fetched 11 font face(s) for \"Inter\" from Google Fonts (cached to C:\\Users\\User\\.cache\\hyperframes\\fonts\\inter)\n[INFO] [Compiler] Fetched 11 font face(s) for \"Inter\" from Google Fonts (cached to C:\\Users\\User\\.cache\\hyperframes\\fonts\\inter)\n[INFO] [Compiler] Injected deterministic @font-face rules for 3 requested font families\n"
+    },
+    "scenario3_workerHangAndWatchdogKill": {
+      "scenarioId": "3_hang_watchdog",
+      "mode": "hang_event_loop",
+      "workerPid": 17100,
+      "workerReadyInfo": {
+        "type": "ready",
+        "pid": 17100,
+        "nodeVersion": "v24.22.3",
+        "electronVersion": "45.4.1"
+      },
+      "mainProcessAlive": true,
+      "activeCaptureReached": true,
+      "hookFiredMsg": {
+        "type": "test_hook_fired",
+        "mode": "hang_event_loop",
+        "jobId": "job_3_hang_watchdog_1795663435224",
+        "pid": 17100,
+        "framesRendered": 6
+      },
+      "abortWaitTimedOut": true,
+      "actionResult": {
+        "hangDetectedNoPongMs": 5217,
+        "utilityProcessKillReturned": true
+      },
+      "exitInfo": {
+        "code": 0,
+        "exitedAt": 1795663449584
+      },
+      "trackedDescendantsDuringRun": [
+        13476,
+        12664,
+        6556,
+        3668,
+        16160,
+        3012,
+        2156
+      ],
+      "survivingOrphansImmediatelyAfterEvent": [],
+      "cleanupActions": [
+        {
+          "target": "worker_tree",
+          "pid": 17100,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"17100\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 13476,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"13476\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 12664,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"12664\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 6556,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"6556\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 3668,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"3668\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 16160,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"16160\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 3012,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"3012\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 2156,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"2156\" not found."
+        }
+      ],
+      "orphansAfterExplicitTreeCleanup": [],
+      "stderrTail": "682-ae4e-fc735507b1d7\",\"phase\":\"capture_streaming\",\"status\":\"start\",\"elapsedMs\":2354,\"stagePhase\":\"capturing\",\"workerCount\":1,\"forceScreenshot\":true,\"totalFrames\":300,\"framesCompleted\":0,\"captureMode\":\"screenshot\",\"captureOperation\":\"captureScreenshot\"}\n[INFO] [Compiler] Fetched 11 font face(s) for \"Inter\" from Google Fonts (cached to C:\\Users\\User\\.cache\\hyperframes\\fonts\\inter)\n[INFO] [Compiler] Fetched 11 font face(s) for \"Inter\" from Google Fonts (cached to C:\\Users\\User\\.cache\\hyperframes\\fonts\\inter)\n[INFO] [Compiler] Injected deterministic @font-face rules for 3 requested font families\n"
+    },
+    "scenario4a_utilityProcessKillOnly": {
+      "scenarioId": "4a_utility_kill_only",
+      "mode": "utility_kill_only_test",
+      "workerPid": 19756,
+      "workerReadyInfo": {
+        "type": "ready",
+        "pid": 19756,
+        "nodeVersion": "v24.22.3",
+        "electronVersion": "45.4.1"
+      },
+      "mainProcessAlive": true,
+      "activeCaptureReached": true,
+      "hookFiredMsg": null,
+      "abortWaitTimedOut": false,
+      "actionResult": {
+        "utilityProcessKillReturned": true
+      },
+      "exitInfo": {
+        "code": 0,
+        "exitedAt": 1795663468027
+      },
+      "trackedDescendantsDuringRun": [
+        11988,
+        21140,
+        384,
+        21000,
+        3988,
+        4272,
+        3884
+      ],
+      "survivingOrphansImmediatelyAfterEvent": [],
+      "cleanupActions": [
+        {
+          "target": "worker_tree",
+          "pid": 19756,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"19756\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 11988,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"11988\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 21140,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"21140\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 384,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"384\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 21000,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"21000\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 3988,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"3988\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 4272,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"4272\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 3884,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"3884\" not found."
+        }
+      ],
+      "orphansAfterExplicitTreeCleanup": [],
+      "stderrTail": "202-8473-ad9bb436856a\",\"phase\":\"capture_streaming\",\"status\":\"start\",\"elapsedMs\":2550,\"stagePhase\":\"capturing\",\"workerCount\":1,\"forceScreenshot\":true,\"totalFrames\":300,\"framesCompleted\":0,\"captureMode\":\"screenshot\",\"captureOperation\":\"captureScreenshot\"}\n[INFO] [Compiler] Fetched 11 font face(s) for \"Inter\" from Google Fonts (cached to C:\\Users\\User\\.cache\\hyperframes\\fonts\\inter)\n[INFO] [Compiler] Fetched 11 font face(s) for \"Inter\" from Google Fonts (cached to C:\\Users\\User\\.cache\\hyperframes\\fonts\\inter)\n[INFO] [Compiler] Injected deterministic @font-face rules for 3 requested font families\n"
+    },
+    "scenario4b_utilityProcessKillWithTreeCleanup": {
+      "scenarioId": "4b_utility_kill_plus_tree",
+      "mode": "utility_kill_plus_tree_cleanup",
+      "workerPid": 11808,
+      "workerReadyInfo": {
+        "type": "ready",
+        "pid": 11808,
+        "nodeVersion": "v24.22.3",
+        "electronVersion": "45.4.1"
+      },
+      "mainProcessAlive": true,
+      "activeCaptureReached": true,
+      "hookFiredMsg": null,
+      "abortWaitTimedOut": false,
+      "actionResult": {
+        "utilityProcessKillReturned": false,
+        "treeCleanup": [
+          {
+            "target": "worker_tree",
+            "pid": 11808,
+            "includeTree": true,
+            "status": 0,
+            "stdout": "SUCCESS: The process with PID 6508 (child process of PID 4196) has been terminated.\r\nSUCCESS: The process with PID 17132 (child process of PID 4196) has been terminated.\r\nSUCCESS: The process with PID 14732 (child process of PID 18796) has been terminated.\r\nSUCCESS: The process with PID 17532 (child process of PID 18796) has been terminated.\r\nSUCCESS: The process with PID 21324 (child process of PID 18796) has been terminated.\r\nSUCCESS: The process with PID 14264 (child process of PID 18796) has been terminated.\r\nSUCCESS: The process with PID 22208 (child process of PID 18796) has been terminated.\r\nSUCCESS: The process with PID 4196 (child process of PID 11808) has been terminated.\r\nSUCCESS: The process with PID 18796 (child process of PID 11808) has been terminated.\r\nSUCCESS: The process with PID 11808 (child process of PID 20284) has been terminated.",
+            "stderr": ""
+          },
+          {
+            "target": "tracked_descendant",
+            "pid": 4196,
+            "includeTree": true,
+            "status": 128,
+            "stdout": "",
+            "stderr": "ERROR: The process \"4196\" not found."
+          },
+          {
+            "target": "tracked_descendant",
+            "pid": 18796,
+            "includeTree": true,
+            "status": 128,
+            "stdout": "",
+            "stderr": "ERROR: The process \"18796\" not found."
+          },
+          {
+            "target": "tracked_descendant",
+            "pid": 17132,
+            "includeTree": true,
+            "status": 128,
+            "stdout": "",
+            "stderr": "ERROR: The process \"17132\" not found."
+          },
+          {
+            "target": "tracked_descendant",
+            "pid": 17532,
+            "includeTree": true,
+            "status": 128,
+            "stdout": "",
+            "stderr": "ERROR: The process \"17532\" not found."
+          },
+          {
+            "target": "tracked_descendant",
+            "pid": 21324,
+            "includeTree": true,
+            "status": 128,
+            "stdout": "",
+            "stderr": "ERROR: The process \"21324\" not found."
+          },
+          {
+            "target": "tracked_descendant",
+            "pid": 14264,
+            "includeTree": true,
+            "status": 128,
+            "stdout": "",
+            "stderr": "ERROR: The process \"14264\" not found."
+          },
+          {
+            "target": "tracked_descendant",
+            "pid": 22208,
+            "includeTree": true,
+            "status": 128,
+            "stdout": "",
+            "stderr": "ERROR: The process \"22208\" not found."
+          }
+        ]
+      },
+      "exitInfo": {
+        "code": 1,
+        "exitedAt": 1795663488313
+      },
+      "trackedDescendantsDuringRun": [
+        4196,
+        18796,
+        17132,
+        17532,
+        21324,
+        14264,
+        22208
+      ],
+      "survivingOrphansImmediatelyAfterEvent": [],
+      "cleanupActions": [
+        {
+          "target": "worker_tree",
+          "pid": 11808,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"11808\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 4196,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"4196\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 18796,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"18796\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 17132,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"17132\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 17532,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"17532\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 21324,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"21324\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 14264,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"14264\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 22208,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"22208\" not found."
+        }
+      ],
+      "orphansAfterExplicitTreeCleanup": [],
+      "stderrTail": "d17-b9a9-dcec1d331524\",\"phase\":\"capture_streaming\",\"status\":\"start\",\"elapsedMs\":2466,\"stagePhase\":\"capturing\",\"workerCount\":1,\"forceScreenshot\":true,\"totalFrames\":300,\"framesCompleted\":0,\"captureMode\":\"screenshot\",\"captureOperation\":\"captureScreenshot\"}\n[INFO] [Compiler] Fetched 11 font face(s) for \"Inter\" from Google Fonts (cached to C:\\Users\\User\\.cache\\hyperframes\\fonts\\inter)\n[INFO] [Compiler] Fetched 11 font face(s) for \"Inter\" from Google Fonts (cached to C:\\Users\\User\\.cache\\hyperframes\\fonts\\inter)\n[INFO] [Compiler] Injected deterministic @font-face rules for 3 requested font families\n"
+    },
+    "recoveryJob": {
+      "workerPid": 13140,
+      "workerReadyInfo": {
+        "type": "ready",
+        "pid": 13140,
+        "nodeVersion": "v24.22.3",
+        "electronVersion": "45.4.1"
+      },
+      "result": {
+        "type": "done",
+        "jobId": "job_recovery_1795663494883",
+        "pid": 13140,
+        "wallMs": 7677,
+        "outcome": "completed",
+        "status": "complete",
+        "framesRendered": 60,
+        "totalFrames": 60,
+        "outputPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1b-producer-isolation\\artifacts\\t4\\recovery_out.mp4"
+      },
+      "outputExists": true,
+      "outputSize": 66607,
+      "orphansAfterRecovery": []
+    }
+  }
+}

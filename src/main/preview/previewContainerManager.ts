@@ -2,19 +2,22 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { BrowserWindow, WebContentsView, session } from "electron";
-import type {
-  ApplyDiagnosticFixResult,
-  AssetTreeNode,
-  CompositionAnalysisReport,
-  CompositionSourceMode,
-  InspectElementResult,
-  PreviewBounds,
-  PreviewSessionInfo,
-  PreviewTimelineState,
-  PreviewViewportState,
-  SecurityViolationEvent,
-  ViewportScaleMode,
+import {
+  computePreviewViewportGeometry,
+  type ApplyDiagnosticFixResult,
+  type AssetTreeNode,
+  type CompositionAnalysisReport,
+  type CompositionSourceMode,
+  type InspectElementResult,
+  type PreviewBounds,
+  type PreviewOverlayVisibilityResult,
+  type PreviewSessionInfo,
+  type PreviewTimelineState,
+  type PreviewViewportState,
+  type SecurityViolationEvent,
+  type ViewportScaleMode,
 } from "../../shared/previewContracts.js";
+export { computePreviewViewportGeometry };
 import { computeTotalFrames } from "../../shared/frameMath.js";
 import type { FpsFraction, PreflightResult } from "../../shared/renderContracts.js";
 import { applyFixProposalToWorkingCopy, type ServerFixProposalRecord } from "../analysis/codeDiffEngine.js";
@@ -59,6 +62,8 @@ export interface ManagedPreviewSession {
   previewSession: Electron.Session;
   view: WebContentsView;
   preflight: PreflightResult;
+  fitCssKeys?: string[];
+  fitCssSeq?: number;
 }
 
 export class PreviewContainerManager {
@@ -66,6 +71,8 @@ export class PreviewContainerManager {
   private activeSession: ManagedPreviewSession | null = null;
   private panelRect: PreviewBounds = { x: 320, y: 88, width: 640, height: 420 };
   private viewportMode: ViewportScaleMode = "fit";
+  private overlaySuspended = false;
+  private overlayTransitionSeq = 0;
   private readonly onViolation?: (ev: SecurityViolationEvent) => void;
   private beforeSessionPurge?: (sessionId: string) => Promise<void>;
 
@@ -106,39 +113,152 @@ export class PreviewContainerManager {
     return this.applyViewportGeometry();
   }
 
-  private applyViewportGeometry(): PreviewViewportState {
-    const s = this.activeSession;
-    const compW = s?.width ?? this.panelRect.width;
-    const compH = s?.height ?? this.panelRect.height;
+  isOverlaySuspended(): boolean {
+    return this.overlaySuspended;
+  }
 
-    let rawScale: number;
-    if (this.viewportMode === "50") rawScale = 0.5;
-    else if (this.viewportMode === "100") rawScale = 1.0;
-    else if (this.viewportMode === "200") rawScale = 2.0;
-    else {
-      rawScale = Math.min(this.panelRect.width / compW, this.panelRect.height / compH);
+  /**
+   * Coordinates native WebContentsView visibility when an overlapping Studio UI dropdown
+   * opens over the Video Preview area, returning a snapshot frame so the stage stays visual.
+   */
+  async setOverlaySuspended(
+    suspended: boolean,
+    options: { captureOnly?: boolean } = {}
+  ): Promise<PreviewOverlayVisibilityResult> {
+    const seq = ++this.overlayTransitionSeq;
+    const captureOnly = Boolean(options.captureOnly);
+    const s = this.activeSession;
+    const geom = computePreviewViewportGeometry({
+      panelRect: this.panelRect,
+      mode: this.viewportMode,
+      compWidth: s?.width ?? null,
+      compHeight: s?.height ?? null,
+    });
+
+    if (!suspended) {
+      this.overlaySuspended = false;
+      try {
+        s?.view.setVisible(true);
+      } catch {
+        // View may be disposing
+      }
+      return {
+        suspended: false,
+        snapshotDataUrl: null,
+        bounds: s ? geom.bounds : null,
+        panelRect: { ...this.panelRect },
+      };
     }
 
-    const scaleFactor = Math.max(0.1, Math.min(3.0, Number(rawScale.toFixed(4))));
-    const desiredW = Math.round(compW * scaleFactor);
-    const desiredH = Math.round(compH * scaleFactor);
+    if (!s) {
+      this.overlaySuspended = true;
+      return {
+        suspended: true,
+        snapshotDataUrl: null,
+        bounds: null,
+        panelRect: { ...this.panelRect },
+      };
+    }
 
-    const boundedW = Math.max(80, Math.min(this.panelRect.width, desiredW));
-    const boundedH = Math.max(80, Math.min(this.panelRect.height, desiredH));
-    const x = this.panelRect.x + Math.floor((this.panelRect.width - boundedW) / 2);
-    const y = this.panelRect.y + Math.floor((this.panelRect.height - boundedH) / 2);
+    let snapshotDataUrl: string | null = null;
+    if (captureOnly) {
+      try {
+        const img = await Promise.race([
+          s.view.webContents.capturePage(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 350)),
+        ]);
+        if (img && !img.isEmpty()) {
+          snapshotDataUrl = img.toDataURL();
+        }
+      } catch {
+        snapshotDataUrl = null;
+      }
+      return {
+        suspended: this.overlaySuspended,
+        snapshotDataUrl,
+        bounds: geom.bounds,
+        panelRect: { ...this.panelRect },
+      };
+    }
 
-    const bounds: PreviewBounds = { x, y, width: boundedW, height: boundedH };
+    if (this.overlayTransitionSeq !== seq || this.activeSession !== s) {
+      return {
+        suspended: this.overlaySuspended,
+        snapshotDataUrl: null,
+        bounds: null,
+        panelRect: { ...this.panelRect },
+      };
+    }
+
+    this.overlaySuspended = true;
+    try {
+      s.view.setVisible(false);
+    } catch {
+      // View may be disposing
+    }
+
+    return {
+      suspended: true,
+      snapshotDataUrl: null,
+      bounds: geom.bounds,
+      panelRect: { ...this.panelRect },
+    };
+  }
+
+  private applyViewportGeometry(): PreviewViewportState {
+    const s = this.activeSession;
+    const result = computePreviewViewportGeometry({
+      panelRect: this.panelRect,
+      mode: this.viewportMode,
+      compWidth: s?.width ?? null,
+      compHeight: s?.height ?? null,
+    });
+    const { scaleFactor, bounds } = result;
     if (s) {
       s.view.setBounds(bounds);
       try {
-        // Clamp Electron zoom factor within Chromium supported range [0.25..3.0]
-        s.view.webContents.setZoomFactor(Math.max(0.25, Math.min(3.0, scaleFactor)));
+        s.fitCssSeq = (s.fitCssSeq ?? 0) + 1;
+        const mySeq = s.fitCssSeq;
+        if (s.fitCssKeys && s.fitCssKeys.length > 0) {
+          for (const prevKey of s.fitCssKeys.splice(0)) {
+            void s.view.webContents.removeInsertedCSS(prevKey).catch(() => {});
+          }
+        }
+        if (scaleFactor < 0.25) {
+          // Chromium clamps webContents.setZoomFactor at 0.25; scale the isolated preview root cleanly via CSS for <25% Fit (e.g. 4K in compact windows).
+          const compW = Math.max(1, s.width ?? bounds.width);
+          const compH = Math.max(1, s.height ?? bounds.height);
+          s.view.webContents.setZoomFactor(1.0);
+          const css = `
+            html {
+              width: ${compW}px !important;
+              height: ${compH}px !important;
+              min-width: ${compW}px !important;
+              min-height: ${compH}px !important;
+              overflow: hidden !important;
+              transform-origin: 0 0 !important;
+              transform: scale(${scaleFactor}) !important;
+            }
+          `;
+          void s.view.webContents
+            .insertCSS(css)
+            .then((key) => {
+              if (this.activeSession === s && s.fitCssSeq === mySeq) {
+                if (!s.fitCssKeys) s.fitCssKeys = [];
+                s.fitCssKeys.push(key);
+              } else {
+                void s.view.webContents.removeInsertedCSS(key).catch(() => {});
+              }
+            })
+            .catch(() => {});
+        } else {
+          s.view.webContents.setZoomFactor(Math.min(3.0, scaleFactor));
+        }
       } catch {
         // Ignore if webContents not ready
       }
     }
-    return { scaleFactor, bounds };
+    return result;
   }
 
   getSession(sessionId: string): ManagedPreviewSession | null {
@@ -208,6 +328,8 @@ export class PreviewContainerManager {
       workingCopyModified?: boolean;
       ownedTempDir?: string | null;
       ownsTempDirLifecycle?: boolean;
+      precomputedPreflight?: PreflightResult;
+      precomputedAssetTree?: AssetTreeNode[];
     } = {}
   ): Promise<
     | { ok: true; session: PreviewSessionInfo }
@@ -217,13 +339,17 @@ export class PreviewContainerManager {
     const sourceMode: CompositionSourceMode =
       options.sourceMode ?? (options.ownedTempDir ? "working_copy" : "original_file");
     const ownsTempDirLifecycle = options.ownsTempDirLifecycle ?? true;
-    const preflight = validateCompositionPreflight(rawStageDir, { entryFile });
+    const preflight = options.precomputedPreflight ?? validateCompositionPreflight(rawStageDir, { entryFile });
     if (!preflight.ok || !preflight.entryPath) {
       let failedTree: AssetTreeNode[] | undefined;
       let failedAnalysis: CompositionAnalysisReport | undefined;
       if (fs.existsSync(rawStageDir)) {
         try {
-          failedTree = buildLocalAssetTree(rawStageDir, entryFile, preflight, options.hashesByRelPath);
+          failedTree =
+            options.precomputedAssetTree ??
+            buildLocalAssetTree(rawStageDir, entryFile, preflight, options.hashesByRelPath, {
+              sourceMode,
+            });
         } catch {
           failedTree = undefined;
         }
@@ -322,12 +448,11 @@ export class PreviewContainerManager {
     const localAssets = preflight.checkedLocalAssets.map((absPath) =>
       path.relative(preflight.stageDir, absPath).replace(/\\/g, "/")
     );
-    const assetTree = buildLocalAssetTree(
-      preflight.stageDir,
-      entryFile,
-      preflight,
-      options.hashesByRelPath
-    );
+    const assetTree =
+      options.precomputedAssetTree ??
+      buildLocalAssetTree(preflight.stageDir, entryFile, preflight, options.hashesByRelPath, {
+        sourceMode,
+      });
     const analyzed = analyzeComposition(preflight.stageDir, {
       entryFile,
       sessionId,
@@ -366,7 +491,14 @@ export class PreviewContainerManager {
       preflight,
     };
 
+    this.overlaySuspended = false;
+    this.overlayTransitionSeq += 1;
     this.activeSession = managed;
+    view.webContents.on("did-finish-load", () => {
+      if (this.activeSession === managed) {
+        this.applyViewportGeometry();
+      }
+    });
     if (this.hostWindow) {
       this.hostWindow.contentView.addChildView(view);
     }
@@ -412,7 +544,9 @@ export class PreviewContainerManager {
       throw new Error(`No active preview session "${sessionId}"`);
     }
     const preflight = validateCompositionPreflight(s.stageDir, { entryFile: s.entryFile });
-    const assetTree = buildLocalAssetTree(s.stageDir, s.entryFile, preflight, s.hashesByRelPath);
+    const assetTree = buildLocalAssetTree(s.stageDir, s.entryFile, preflight, s.hashesByRelPath, {
+      sourceMode: s.sourceMode,
+    });
     const localAssets = preflight.checkedLocalAssets.map((absPath) =>
       path.relative(preflight.stageDir, absPath).replace(/\\/g, "/")
     );
@@ -613,7 +747,7 @@ export class PreviewContainerManager {
     }
     const safeTime = Math.max(0, Number.isFinite(timeSec) ? timeSec : 0);
     const fallbackDur = s.durationSec === null ? "null" : String(s.durationSec);
-    return s.view.webContents.executeJavaScript(`(() => {
+    return s.view.webContents.executeJavaScript(`(async () => {
       const t = ${safeTime};
       const collectMarkers = (tl) => {
         const out = [];
@@ -631,14 +765,21 @@ export class PreviewContainerManager {
       };
 
       if (window.__hf && typeof window.__hf.seek === "function") {
-        window.__hf.seek(t);
+        const hfSeekRes = window.__hf.seek(t);
+        if (hfSeekRes instanceof Promise) {
+          await hfSeekRes;
+        }
         const dur = typeof window.__hf.duration === "number" && window.__hf.duration > 0 ? window.__hf.duration : ${fallbackDur};
         return { ready: true, hasTimeline: true, durationSec: dur, currentTimeSec: t, seekSupported: true, markersSec: collectMarkers(null) };
       }
       const tl = window.__timelines && window.__timelines.main;
       if (tl && typeof tl.seek === "function") {
         if (typeof tl.pause === "function") tl.pause();
-        tl.seek(t, true);
+        // Guard with instanceof Promise because GSAP Timelines expose .then() and would hang if awaited while paused.
+        const tlSeekRes = tl.seek(t, true);
+        if (tlSeekRes instanceof Promise) {
+          await tlSeekRes;
+        }
         const dur = typeof tl.duration === "function" && tl.duration() > 0 ? tl.duration() : ${fallbackDur};
         return { ready: true, hasTimeline: true, durationSec: dur, currentTimeSec: t, seekSupported: true, markersSec: collectMarkers(tl) };
       }
@@ -691,6 +832,8 @@ export class PreviewContainerManager {
   }
 
   async disposeActiveSession(options: { preserveWorkingCopy?: boolean } = {}): Promise<void> {
+    this.overlaySuspended = false;
+    this.overlayTransitionSeq += 1;
     const current = this.activeSession;
     if (!current) return;
     this.activeSession = null;

@@ -1,0 +1,285 @@
+{
+  "track": "4.1B-T3",
+  "engineVersion": "0.9.93",
+  "electronVersion": "45.4.1",
+  "workerNodeVersion": "v24.22.3",
+  "results": {
+    "phaseA_compileOrStart": {
+      "testId": "T3_a_compile_or_start_browsers",
+      "workerPid": 9920,
+      "cancelSent": true,
+      "cancelTriggerStage": "compile",
+      "cancelTriggerFrames": 0,
+      "seenStages": [
+        "compile"
+      ],
+      "observedDescendants": [],
+      "result": {
+        "type": "error",
+        "jobId": "t3_a",
+        "pid": 9920,
+        "wallMs": 740,
+        "abortToExitMs": 4,
+        "name": "RenderCancelledError",
+        "reason": "aborted",
+        "message": "render_cancelled",
+        "isRenderCancelledError": true,
+        "jobStatus": "cancelled",
+        "jobOutcome": "cancelled",
+        "failedStage": null,
+        "responseAfterCancelMs": 694
+      },
+      "orphansAfterCancel": [],
+      "txState": {
+        "txDirExists": false,
+        "tempFilesInStage": [],
+        "outputExists": false,
+        "outputSize": 0
+      },
+      "workerAliveAfterCancel": true,
+      "emergencyCleanup": []
+    },
+    "phaseB_midCapture": {
+      "testId": "T3_b_mid_capture",
+      "workerPid": 9920,
+      "cancelSent": true,
+      "cancelTriggerStage": "capture",
+      "cancelTriggerFrames": 60,
+      "seenStages": [
+        "compile",
+        "extract_video",
+        "process_audio",
+        "start_browsers",
+        "capture"
+      ],
+      "observedDescendants": [
+        14392,
+        17980,
+        17064,
+        14868,
+        9068,
+        10504,
+        10308
+      ],
+      "result": {
+        "type": "error",
+        "jobId": "t3_b",
+        "pid": 9920,
+        "wallMs": 13454,
+        "abortToExitMs": 1143,
+        "name": "RenderCancelledError",
+        "reason": "aborted",
+        "message": "render_cancelled",
+        "isRenderCancelledError": true,
+        "jobStatus": "cancelled",
+        "jobOutcome": "cancelled",
+        "failedStage": null,
+        "responseAfterCancelMs": 1757
+      },
+      "orphansAfterCancel": [],
+      "txState": {
+        "txDirExists": false,
+        "tempFilesInStage": [],
+        "outputExists": false,
+        "outputSize": 0
+      },
+      "workerAliveAfterCancel": true,
+      "emergencyCleanup": []
+    },
+    "phaseC_encode": {
+      "testId": "T3_c_encode_stage",
+      "workerPid": 9920,
+      "cancelSent": false,
+      "cancelTriggerStage": null,
+      "cancelTriggerFrames": null,
+      "seenStages": [
+        "compile",
+        "extract_video",
+        "process_audio",
+        "start_browsers",
+        "capture"
+      ],
+      "observedDescendants": [
+        17316,
+        10604,
+        20276,
+        19892,
+        16392,
+        15292,
+        17400
+      ],
+      "result": {
+        "timedOut": true
+      },
+      "orphansAfterCancel": [
+        {
+          "pid": 17316,
+          "parentPid": 9920,
+          "name": "ffmpeg.exe",
+          "cmdSample": "C:\\ProgramData\\chocolatey\\bin\\ffmpeg.exe -f image2pipe -vcodec png -framerate 30 -i - -r 30 -c:v prores_ks -profile:v 4444 -vendor apl0 -vf "
+        },
+        {
+          "pid": 10604,
+          "parentPid": 9920,
+          "name": "chrome-headless-shell.exe",
+          "cmdSample": "C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe --al"
+        },
+        {
+          "pid": 20276,
+          "parentPid": 17316,
+          "name": "ffmpeg.exe",
+          "cmdSample": "\"C:\\ProgramData\\chocolatey\\lib\\ffmpeg\\tools\\ffmpeg\\bin\\ffmpeg.exe\" -f image2pipe -vcodec png -framerate 30 -i - -r 30 -c:v prores_ks -profil"
+        },
+        {
+          "pid": 19892,
+          "parentPid": 10604,
+          "name": "chrome-headless-shell.exe",
+          "cmdSample": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --"
+        },
+        {
+          "pid": 16392,
+          "parentPid": 10604,
+          "name": "chrome-headless-shell.exe",
+          "cmdSample": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --"
+        },
+        {
+          "pid": 15292,
+          "parentPid": 10604,
+          "name": "chrome-headless-shell.exe",
+          "cmdSample": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --"
+        },
+        {
+          "pid": 17400,
+          "parentPid": 10604,
+          "name": "chrome-headless-shell.exe",
+          "cmdSample": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --"
+        }
+      ],
+      "txState": {
+        "txDirExists": false,
+        "tempFilesInStage": [],
+        "outputExists": false,
+        "outputSize": 0
+      },
+      "workerAliveAfterCancel": true,
+      "emergencyCleanup": [
+        {
+          "target": "tracked_descendant",
+          "pid": 17316,
+          "includeTree": true,
+          "status": 0,
+          "stdout": "SUCCESS: The process with PID 6312 (child process of PID 17316) has been terminated.\r\nSUCCESS: The process with PID 20276 (child process of PID 17316) has been terminated.\r\nSUCCESS: The process with PID 17316 (child process of PID 9920) has been terminated.",
+          "stderr": ""
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 10604,
+          "includeTree": true,
+          "status": 0,
+          "stdout": "SUCCESS: The process with PID 5680 (child process of PID 10604) has been terminated.\r\nSUCCESS: The process with PID 19892 (child process of PID 10604) has been terminated.\r\nSUCCESS: The process with PID 16392 (child process of PID 10604) has been terminated.\r\nSUCCESS: The process with PID 15292 (child process of PID 10604) has been terminated.\r\nSUCCESS: The process with PID 17400 (child process of PID 10604) has been terminated.\r\nSUCCESS: The process with PID 10604 (child process of PID 9920) has been terminated.",
+          "stderr": ""
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 20276,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"20276\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 19892,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"19892\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 16392,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"16392\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 15292,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"15292\" not found."
+        },
+        {
+          "target": "tracked_descendant",
+          "pid": 17400,
+          "includeTree": true,
+          "status": 128,
+          "stdout": "",
+          "stderr": "ERROR: The process \"17400\" not found."
+        }
+      ]
+    },
+    "workerPid": 9920,
+    "workerReadyInfo": {
+      "type": "ready",
+      "pid": 9920,
+      "nodeVersion": "v24.22.3",
+      "electronVersion": "45.4.1"
+    },
+    "phaseC_encode_discrete_workers2": {
+      "testId": "T3_c_encode_stage_multiworker",
+      "workerPid": 17724,
+      "cancelSent": true,
+      "cancelTriggerStage": "encode",
+      "cancelTriggerFrames": 120,
+      "seenStages": [
+        "compile",
+        "extract_video",
+        "process_audio",
+        "start_browsers",
+        "capture",
+        "encode"
+      ],
+      "observedDescendants": [
+        6344,
+        14036,
+        16108,
+        8892,
+        20780,
+        14388,
+        6928,
+        17752,
+        4736,
+        20056,
+        18720,
+        9304
+      ],
+      "result": {
+        "type": "error",
+        "jobId": "t3_c_mw",
+        "pid": 17724,
+        "wallMs": 16350,
+        "abortToExitMs": 3232,
+        "name": "RenderCancelledError",
+        "reason": "aborted",
+        "message": "render_cancelled",
+        "isRenderCancelledError": true,
+        "jobStatus": "cancelled",
+        "jobOutcome": "cancelled",
+        "failedStage": null,
+        "responseAfterCancelMs": 3619
+      },
+      "orphansAfterCancel": [],
+      "txState": {
+        "txDirExists": false,
+        "tempFilesInStage": [],
+        "outputExists": false,
+        "outputSize": 0
+      },
+      "workerAliveAfterCancel": true,
+      "emergencyCleanup": []
+    }
+  }
+}

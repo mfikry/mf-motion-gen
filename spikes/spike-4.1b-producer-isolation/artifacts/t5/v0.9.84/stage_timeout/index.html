@@ -1,0 +1,7 @@
+<!DOCTYPE html><html><head><script src="./assets/gsap.min.js"></script></head>
+    <body>
+      <div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1280" data-height="720" data-fps="30">
+        <div id="bx" style="width:100px;height:100px;background:#0f0;"></div>
+      </div>
+      <script>window.__timelines = { main: gsap.timeline({ paused: true }).to("#bx", { x: 400, duration: 5 }) };</script>
+    </body></html>

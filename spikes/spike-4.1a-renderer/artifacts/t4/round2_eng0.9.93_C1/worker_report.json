@@ -1,0 +1,211 @@
+{
+  "engineVersion": "0.9.93",
+  "chromePath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\browsers\\156.0.8078.80\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
+  "chromeLabel": "C1_156.0.8078.80_NearVersion",
+  "benchmarkId": "round2",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "totalFrames": 300,
+  "isolated": {
+    "captureMode": "screenshot",
+    "launchCaptureMode": "screenshot",
+    "compileMs": 10506,
+    "initMs": 482,
+    "samplesTotalCaptureMs": 9204,
+    "peakNodeRssMb": 224.93,
+    "perfSummary": {
+      "frames": 12,
+      "avgTotalMs": 550,
+      "avgSeekMs": 27,
+      "avgBeforeCaptureMs": 3,
+      "avgScreenshotMs": 520,
+      "captureBeyondViewport": false,
+      "p50TotalMs": 546,
+      "p95TotalMs": 740,
+      "p99TotalMs": 740,
+      "subTimelineWaitOutcome": "ready",
+      "initDurationMs": 460,
+      "initTweenCount": 31,
+      "initElementCount": 5025,
+      "warnings": [],
+      "staticDedupReused": 0,
+      "staticDedupEnabled": true,
+      "staticDedupArmed": false,
+      "staticDedupPredicted": 0,
+      "staticDedupVerified": 0,
+      "staticDedupSkipReason": "ineligible",
+      "staticDedupIneligibleCause": "no_static_frames",
+      "beginFrameNoDamage": 0,
+      "beginFrameHasDamage": 0,
+      "captureMode": "screenshot",
+      "chromeBrowserRssPeakMb": 73,
+      "chromeRendererRssPeakMb": 149,
+      "chromeRssLastMb": 366,
+      "chromeGpuProcessSeenLastSample": true,
+      "chromeMemorySamples": 3,
+      "deWorkerEncode": false,
+      "deVerifyArmed": 0,
+      "deVerifyInitMs": 0,
+      "deBoundaryFrames": 0,
+      "deRiskFrames": 0,
+      "deNcprFallbacks": 0,
+      "deFrameTimeouts": 0
+    },
+    "forwardFrames": [
+      {
+        "frameIndex": 0,
+        "t": 0,
+        "captureTimeMs": 546,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1507646,
+        "rgbaSha256": "1c7847d38eeb74ffd79b7aa84217e36f09d3b2f56f44b36f2f9033e562069f0b",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round2_eng0.9.93_C1\\isolated\\fwd_F0.png"
+      },
+      {
+        "frameIndex": 30,
+        "t": 1,
+        "captureTimeMs": 505,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1375959,
+        "rgbaSha256": "62d4e2e126cc44fe69facb889fca2987e85707f37dad7e778c1c8e6a4d04053e",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round2_eng0.9.93_C1\\isolated\\fwd_F30.png"
+      },
+      {
+        "frameIndex": 60,
+        "t": 2,
+        "captureTimeMs": 515,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1427104,
+        "rgbaSha256": "8cdf6eebca70c75734060f0a85c38c8337f518eb092970de0f48bdc422610b16",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round2_eng0.9.93_C1\\isolated\\fwd_F60.png"
+      },
+      {
+        "frameIndex": 90,
+        "t": 3,
+        "captureTimeMs": 502,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1354506,
+        "rgbaSha256": "723a99ae9a718213305f67984ad01a9eae5d5e4bacf27835a6d4f364efcdc1a8",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round2_eng0.9.93_C1\\isolated\\fwd_F90.png"
+      },
+      {
+        "frameIndex": 150,
+        "t": 5,
+        "captureTimeMs": 539,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1357930,
+        "rgbaSha256": "619ae4c0ea6138b97d7b9b706a66ec0d389d18dba90a9d4ece76172870c49453",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round2_eng0.9.93_C1\\isolated\\fwd_F150.png"
+      },
+      {
+        "frameIndex": 240,
+        "t": 8,
+        "captureTimeMs": 481,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1361549,
+        "rgbaSha256": "78f8ff20371aca30b2b192afe13a91f631d3fad27e22cad9948f90266404299e",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round2_eng0.9.93_C1\\isolated\\fwd_F240.png"
+      },
+      {
+        "frameIndex": 270,
+        "t": 9,
+        "captureTimeMs": 561,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1511798,
+        "rgbaSha256": "bf9324e6033b67e6583e53b36032711d57dbc7341025e1fca5ec999249bfe448",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round2_eng0.9.93_C1\\isolated\\fwd_F270.png"
+      },
+      {
+        "frameIndex": 285,
+        "t": 9.5,
+        "captureTimeMs": 740,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1509545,
+        "rgbaSha256": "f918f7d8d74fbba8bda54b4aa2a6c2ac32d36d6997f9912cdd20f08a5c62a972",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round2_eng0.9.93_C1\\isolated\\fwd_F285.png"
+      },
+      {
+        "frameIndex": 299,
+        "t": 9.966666666666667,
+        "captureTimeMs": 563,
+        "width": 1920,
+        "height": 1080,
+        "pngBytes": 1508415,
+        "rgbaSha256": "ceaa65bf3e5375383e86f8c2905647fb94e3dac5a364c7cbb16a0cfa31fd3f36",
+        "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t4\\round2_eng0.9.93_C1\\isolated\\fwd_F299.png"
+      }
+    ],
+    "backwardDeterminism": [
+      {
+        "frameIndex": 299,
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf",
+        "ffmpeg": {
+          "psnr": "Inf",
+          "ssim": 1,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "frameIndex": 150,
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2061494,
+        "totalPixels": 2073600,
+        "exactPct": 99.4162,
+        "withinLe5Pct": 99.5891,
+        "gt50Pixels": 106,
+        "maxChannelDiff": 101,
+        "meanRgbDiff": 0.0761,
+        "psnrRgb": 45.5578,
+        "ffmpeg": {
+          "psnr": 45.557825,
+          "ssim": 0.999716,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "frameIndex": 0,
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf",
+        "ffmpeg": {
+          "psnr": "Inf",
+          "ssim": 1,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      }
+    ]
+  },
+  "fullStack": null
+}

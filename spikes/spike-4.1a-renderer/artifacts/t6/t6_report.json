@@ -1,0 +1,1512 @@
+{
+  "engines": [
+    {
+      "engineVersion": "0.9.84",
+      "chromePath": "C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
+      "clipBoundary": [
+        {
+          "label": "before_start",
+          "t": 0.9667,
+          "frameIndex": 29,
+          "domState": {
+            "exists": true,
+            "isConnected": true,
+            "display": "block",
+            "visibility": "hidden",
+            "opacity": "1",
+            "hiddenAttr": null,
+            "inlineStyle": "translate: none; rotate: none; scale: none; transform: translate(84.9861px, 0px); visibility: hidden !important;",
+            "rect": {
+              "x": 184.98609924316406,
+              "y": 100,
+              "w": 300,
+              "h": 200
+            }
+          },
+          "samplePixelAtBox": {
+            "x": 198,
+            "y": 150,
+            "rgb": [
+              16,
+              24,
+              40
+            ]
+          },
+          "rgbaSha256": "964c9ec6bf26d3b23717b0e061e727c3073f1862cc458b80e4327af4edb8a0f5"
+        },
+        {
+          "label": "exact_start",
+          "t": 1,
+          "frameIndex": 30,
+          "domState": {
+            "exists": true,
+            "isConnected": true,
+            "display": "block",
+            "visibility": "visible",
+            "opacity": "1",
+            "hiddenAttr": null,
+            "inlineStyle": "translate: none; rotate: none; scale: none; transform: translate(87.5px, 0px); visibility: visible;",
+            "rect": {
+              "x": 187.5,
+              "y": 100,
+              "w": 300,
+              "h": 200
+            }
+          },
+          "samplePixelAtBox": {
+            "x": 200,
+            "y": 150,
+            "rgb": [
+              0,
+              229,
+              255
+            ]
+          },
+          "rgbaSha256": "63c5b6315bae6a344839015e5c79714468ed1cdad5afdd5f1aa1cfed6547219c"
+        },
+        {
+          "label": "inside_window",
+          "t": 2,
+          "frameIndex": 60,
+          "domState": {
+            "exists": true,
+            "isConnected": true,
+            "display": "block",
+            "visibility": "visible",
+            "opacity": "1",
+            "hiddenAttr": null,
+            "inlineStyle": "translate: none; rotate: none; scale: none; transform: translate(150px, 0px); visibility: visible;",
+            "rect": {
+              "x": 250,
+              "y": 100,
+              "w": 300,
+              "h": 200
+            }
+          },
+          "samplePixelAtBox": {
+            "x": 250,
+            "y": 150,
+            "rgb": [
+              0,
+              229,
+              255
+            ]
+          },
+          "rgbaSha256": "5bee09fd6f917441fbd24652026136e6a994a49ad8c392d2557f8ec4ab7167ec"
+        },
+        {
+          "label": "exact_end_boundary",
+          "t": 3,
+          "frameIndex": 90,
+          "domState": {
+            "exists": true,
+            "isConnected": true,
+            "display": "block",
+            "visibility": "hidden",
+            "opacity": "1",
+            "hiddenAttr": null,
+            "inlineStyle": "translate: none; rotate: none; scale: none; transform: translate(187.5px, 0px); visibility: hidden !important;",
+            "rect": {
+              "x": 287.5,
+              "y": 100,
+              "w": 300,
+              "h": 200
+            }
+          },
+          "samplePixelAtBox": {
+            "x": 300,
+            "y": 150,
+            "rgb": [
+              16,
+              24,
+              40
+            ]
+          },
+          "rgbaSha256": "964c9ec6bf26d3b23717b0e061e727c3073f1862cc458b80e4327af4edb8a0f5"
+        },
+        {
+          "label": "after_end",
+          "t": 3.0333,
+          "frameIndex": 91,
+          "domState": {
+            "exists": true,
+            "isConnected": true,
+            "display": "block",
+            "visibility": "hidden",
+            "opacity": "1",
+            "hiddenAttr": null,
+            "inlineStyle": "translate: none; rotate: none; scale: none; transform: translate(187.5px, 0px); visibility: hidden !important;",
+            "rect": {
+              "x": 287.5,
+              "y": 100,
+              "w": 300,
+              "h": 200
+            }
+          },
+          "samplePixelAtBox": {
+            "x": 302,
+            "y": 150,
+            "rgb": [
+              16,
+              24,
+              40
+            ]
+          },
+          "rgbaSha256": "964c9ec6bf26d3b23717b0e061e727c3073f1862cc458b80e4327af4edb8a0f5"
+        }
+      ],
+      "suppressEventsMatrix": [
+        {
+          "suppressEvents": true,
+          "seekPattern": "forward_to_end",
+          "steps": [
+            {
+              "seekTime": 0.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 2.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 4,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            }
+          ],
+          "finalCallbacksFired": [],
+          "callbacksCount": {
+            "onUpdate": 0,
+            "call_mid": 0,
+            "onComplete": 0
+          }
+        },
+        {
+          "suppressEvents": true,
+          "seekPattern": "backward_from_end",
+          "steps": [
+            {
+              "seekTime": 4,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 2.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 0.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            }
+          ],
+          "finalCallbacksFired": [],
+          "callbacksCount": {
+            "onUpdate": 0,
+            "call_mid": 0,
+            "onComplete": 0
+          }
+        },
+        {
+          "suppressEvents": true,
+          "seekPattern": "random",
+          "steps": [
+            {
+              "seekTime": 3.2,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 0.4,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 4,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 0.1,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            }
+          ],
+          "finalCallbacksFired": [],
+          "callbacksCount": {
+            "onUpdate": 0,
+            "call_mid": 0,
+            "onComplete": 0
+          }
+        },
+        {
+          "suppressEvents": false,
+          "seekPattern": "forward_to_end",
+          "steps": [
+            {
+              "seekTime": 0.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 0.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 0.5
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "3"
+            },
+            {
+              "seekTime": 2.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 0.5
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 2.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "4"
+            },
+            {
+              "seekTime": 4,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 0.5
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 2.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 4
+                },
+                {
+                  "type": "onComplete",
+                  "t": 4
+                }
+              ],
+              "textContent": "COMPLETED",
+              "dataCalled": "mid",
+              "dataOnUpdate": "5"
+            }
+          ],
+          "finalCallbacksFired": [
+            {
+              "type": "onUpdate",
+              "t": 0.5
+            },
+            {
+              "type": "call_mid",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 2.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 4
+            },
+            {
+              "type": "onComplete",
+              "t": 4
+            }
+          ],
+          "callbacksCount": {
+            "onUpdate": 4,
+            "call_mid": 1,
+            "onComplete": 1
+          }
+        },
+        {
+          "suppressEvents": false,
+          "seekPattern": "backward_from_end",
+          "steps": [
+            {
+              "seekTime": 4,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "5"
+            },
+            {
+              "seekTime": 2.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 2.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 2.5
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "3"
+            },
+            {
+              "seekTime": 0.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 2.5
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "4"
+            }
+          ],
+          "finalCallbacksFired": [
+            {
+              "type": "onUpdate",
+              "t": 2.5
+            },
+            {
+              "type": "call_mid",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 0.5
+            }
+          ],
+          "callbacksCount": {
+            "onUpdate": 3,
+            "call_mid": 1,
+            "onComplete": 0
+          }
+        },
+        {
+          "suppressEvents": false,
+          "seekPattern": "random",
+          "steps": [
+            {
+              "seekTime": 3.2,
+              "log": [
+                {
+                  "type": "call_mid",
+                  "t": 3.2
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 3.2
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "2"
+            },
+            {
+              "seekTime": 0.4,
+              "log": [
+                {
+                  "type": "call_mid",
+                  "t": 3.2
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 3.2
+                },
+                {
+                  "type": "call_mid",
+                  "t": 0.4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.4
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "4"
+            },
+            {
+              "seekTime": 4,
+              "log": [
+                {
+                  "type": "call_mid",
+                  "t": 3.2
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 3.2
+                },
+                {
+                  "type": "call_mid",
+                  "t": 0.4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.4
+                },
+                {
+                  "type": "call_mid",
+                  "t": 4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 4
+                },
+                {
+                  "type": "onComplete",
+                  "t": 4
+                }
+              ],
+              "textContent": "COMPLETED",
+              "dataCalled": "mid",
+              "dataOnUpdate": "6"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [
+                {
+                  "type": "call_mid",
+                  "t": 3.2
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 3.2
+                },
+                {
+                  "type": "call_mid",
+                  "t": 0.4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.4
+                },
+                {
+                  "type": "call_mid",
+                  "t": 4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 4
+                },
+                {
+                  "type": "onComplete",
+                  "t": 4
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                }
+              ],
+              "textContent": "COMPLETED",
+              "dataCalled": "mid",
+              "dataOnUpdate": "9"
+            },
+            {
+              "seekTime": 0.1,
+              "log": [
+                {
+                  "type": "call_mid",
+                  "t": 3.2
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 3.2
+                },
+                {
+                  "type": "call_mid",
+                  "t": 0.4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.4
+                },
+                {
+                  "type": "call_mid",
+                  "t": 4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 4
+                },
+                {
+                  "type": "onComplete",
+                  "t": 4
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.1
+                }
+              ],
+              "textContent": "COMPLETED",
+              "dataCalled": "mid",
+              "dataOnUpdate": "10"
+            }
+          ],
+          "finalCallbacksFired": [
+            {
+              "type": "call_mid",
+              "t": 3.2
+            },
+            {
+              "type": "onUpdate",
+              "t": 3.2
+            },
+            {
+              "type": "call_mid",
+              "t": 0.4
+            },
+            {
+              "type": "onUpdate",
+              "t": 0.4
+            },
+            {
+              "type": "call_mid",
+              "t": 4
+            },
+            {
+              "type": "onUpdate",
+              "t": 4
+            },
+            {
+              "type": "onComplete",
+              "t": 4
+            },
+            {
+              "type": "call_mid",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 0.1
+            }
+          ],
+          "callbacksCount": {
+            "onUpdate": 5,
+            "call_mid": 4,
+            "onComplete": 1
+          }
+        }
+      ],
+      "engineDefaultCaptureFrameToBufferCallbacks": {
+        "log": [
+          {
+            "type": "call_mid",
+            "t": 1.5
+          },
+          {
+            "type": "onUpdate",
+            "t": 1.5
+          },
+          {
+            "type": "onUpdate",
+            "t": 4
+          },
+          {
+            "type": "onComplete",
+            "t": 4
+          },
+          {
+            "type": "call_mid",
+            "t": 0.5
+          },
+          {
+            "type": "onUpdate",
+            "t": 0.5
+          }
+        ],
+        "textContent": "COMPLETED",
+        "dataCalled": "mid",
+        "dataOnUpdate": "6"
+      }
+    },
+    {
+      "engineVersion": "0.9.93",
+      "chromePath": "C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
+      "clipBoundary": [
+        {
+          "label": "before_start",
+          "t": 0.9667,
+          "frameIndex": 29,
+          "domState": {
+            "exists": true,
+            "isConnected": true,
+            "display": "block",
+            "visibility": "hidden",
+            "opacity": "1",
+            "hiddenAttr": null,
+            "inlineStyle": "translate: none; rotate: none; scale: none; transform: translate(84.9861px, 0px); visibility: hidden !important;",
+            "rect": {
+              "x": 184.98609924316406,
+              "y": 100,
+              "w": 300,
+              "h": 200
+            }
+          },
+          "samplePixelAtBox": {
+            "x": 198,
+            "y": 150,
+            "rgb": [
+              16,
+              24,
+              40
+            ]
+          },
+          "rgbaSha256": "964c9ec6bf26d3b23717b0e061e727c3073f1862cc458b80e4327af4edb8a0f5"
+        },
+        {
+          "label": "exact_start",
+          "t": 1,
+          "frameIndex": 30,
+          "domState": {
+            "exists": true,
+            "isConnected": true,
+            "display": "block",
+            "visibility": "visible",
+            "opacity": "1",
+            "hiddenAttr": null,
+            "inlineStyle": "translate: none; rotate: none; scale: none; transform: translate(87.5px, 0px); visibility: visible;",
+            "rect": {
+              "x": 187.5,
+              "y": 100,
+              "w": 300,
+              "h": 200
+            }
+          },
+          "samplePixelAtBox": {
+            "x": 200,
+            "y": 150,
+            "rgb": [
+              0,
+              229,
+              255
+            ]
+          },
+          "rgbaSha256": "63c5b6315bae6a344839015e5c79714468ed1cdad5afdd5f1aa1cfed6547219c"
+        },
+        {
+          "label": "inside_window",
+          "t": 2,
+          "frameIndex": 60,
+          "domState": {
+            "exists": true,
+            "isConnected": true,
+            "display": "block",
+            "visibility": "visible",
+            "opacity": "1",
+            "hiddenAttr": null,
+            "inlineStyle": "translate: none; rotate: none; scale: none; transform: translate(150px, 0px); visibility: visible;",
+            "rect": {
+              "x": 250,
+              "y": 100,
+              "w": 300,
+              "h": 200
+            }
+          },
+          "samplePixelAtBox": {
+            "x": 250,
+            "y": 150,
+            "rgb": [
+              0,
+              229,
+              255
+            ]
+          },
+          "rgbaSha256": "5bee09fd6f917441fbd24652026136e6a994a49ad8c392d2557f8ec4ab7167ec"
+        },
+        {
+          "label": "exact_end_boundary",
+          "t": 3,
+          "frameIndex": 90,
+          "domState": {
+            "exists": true,
+            "isConnected": true,
+            "display": "block",
+            "visibility": "hidden",
+            "opacity": "1",
+            "hiddenAttr": null,
+            "inlineStyle": "translate: none; rotate: none; scale: none; transform: translate(187.5px, 0px); visibility: hidden !important;",
+            "rect": {
+              "x": 287.5,
+              "y": 100,
+              "w": 300,
+              "h": 200
+            }
+          },
+          "samplePixelAtBox": {
+            "x": 300,
+            "y": 150,
+            "rgb": [
+              16,
+              24,
+              40
+            ]
+          },
+          "rgbaSha256": "964c9ec6bf26d3b23717b0e061e727c3073f1862cc458b80e4327af4edb8a0f5"
+        },
+        {
+          "label": "after_end",
+          "t": 3.0333,
+          "frameIndex": 91,
+          "domState": {
+            "exists": true,
+            "isConnected": true,
+            "display": "block",
+            "visibility": "hidden",
+            "opacity": "1",
+            "hiddenAttr": null,
+            "inlineStyle": "translate: none; rotate: none; scale: none; transform: translate(187.5px, 0px); visibility: hidden !important;",
+            "rect": {
+              "x": 287.5,
+              "y": 100,
+              "w": 300,
+              "h": 200
+            }
+          },
+          "samplePixelAtBox": {
+            "x": 302,
+            "y": 150,
+            "rgb": [
+              16,
+              24,
+              40
+            ]
+          },
+          "rgbaSha256": "964c9ec6bf26d3b23717b0e061e727c3073f1862cc458b80e4327af4edb8a0f5"
+        }
+      ],
+      "suppressEventsMatrix": [
+        {
+          "suppressEvents": true,
+          "seekPattern": "forward_to_end",
+          "steps": [
+            {
+              "seekTime": 0.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 2.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 4,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            }
+          ],
+          "finalCallbacksFired": [],
+          "callbacksCount": {
+            "onUpdate": 0,
+            "call_mid": 0,
+            "onComplete": 0
+          }
+        },
+        {
+          "suppressEvents": true,
+          "seekPattern": "backward_from_end",
+          "steps": [
+            {
+              "seekTime": 4,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 2.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 0.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            }
+          ],
+          "finalCallbacksFired": [],
+          "callbacksCount": {
+            "onUpdate": 0,
+            "call_mid": 0,
+            "onComplete": 0
+          }
+        },
+        {
+          "suppressEvents": true,
+          "seekPattern": "random",
+          "steps": [
+            {
+              "seekTime": 3.2,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 0.4,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 4,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 0.1,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            }
+          ],
+          "finalCallbacksFired": [],
+          "callbacksCount": {
+            "onUpdate": 0,
+            "call_mid": 0,
+            "onComplete": 0
+          }
+        },
+        {
+          "suppressEvents": false,
+          "seekPattern": "forward_to_end",
+          "steps": [
+            {
+              "seekTime": 0.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 0.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": null,
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 0.5
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "3"
+            },
+            {
+              "seekTime": 2.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 0.5
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 2.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "4"
+            },
+            {
+              "seekTime": 4,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 0.5
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 2.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 4
+                },
+                {
+                  "type": "onComplete",
+                  "t": 4
+                }
+              ],
+              "textContent": "COMPLETED",
+              "dataCalled": "mid",
+              "dataOnUpdate": "5"
+            }
+          ],
+          "finalCallbacksFired": [
+            {
+              "type": "onUpdate",
+              "t": 0.5
+            },
+            {
+              "type": "call_mid",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 2.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 4
+            },
+            {
+              "type": "onComplete",
+              "t": 4
+            }
+          ],
+          "callbacksCount": {
+            "onUpdate": 4,
+            "call_mid": 1,
+            "onComplete": 1
+          }
+        },
+        {
+          "suppressEvents": false,
+          "seekPattern": "backward_from_end",
+          "steps": [
+            {
+              "seekTime": 4,
+              "log": [],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "5"
+            },
+            {
+              "seekTime": 2.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 2.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "1"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 2.5
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "3"
+            },
+            {
+              "seekTime": 0.5,
+              "log": [
+                {
+                  "type": "onUpdate",
+                  "t": 2.5
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.5
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "4"
+            }
+          ],
+          "finalCallbacksFired": [
+            {
+              "type": "onUpdate",
+              "t": 2.5
+            },
+            {
+              "type": "call_mid",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 0.5
+            }
+          ],
+          "callbacksCount": {
+            "onUpdate": 3,
+            "call_mid": 1,
+            "onComplete": 0
+          }
+        },
+        {
+          "suppressEvents": false,
+          "seekPattern": "random",
+          "steps": [
+            {
+              "seekTime": 3.2,
+              "log": [
+                {
+                  "type": "call_mid",
+                  "t": 3.2
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 3.2
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "2"
+            },
+            {
+              "seekTime": 0.4,
+              "log": [
+                {
+                  "type": "call_mid",
+                  "t": 3.2
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 3.2
+                },
+                {
+                  "type": "call_mid",
+                  "t": 0.4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.4
+                }
+              ],
+              "textContent": "RESET",
+              "dataCalled": "mid",
+              "dataOnUpdate": "4"
+            },
+            {
+              "seekTime": 4,
+              "log": [
+                {
+                  "type": "call_mid",
+                  "t": 3.2
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 3.2
+                },
+                {
+                  "type": "call_mid",
+                  "t": 0.4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.4
+                },
+                {
+                  "type": "call_mid",
+                  "t": 4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 4
+                },
+                {
+                  "type": "onComplete",
+                  "t": 4
+                }
+              ],
+              "textContent": "COMPLETED",
+              "dataCalled": "mid",
+              "dataOnUpdate": "6"
+            },
+            {
+              "seekTime": 1.5,
+              "log": [
+                {
+                  "type": "call_mid",
+                  "t": 3.2
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 3.2
+                },
+                {
+                  "type": "call_mid",
+                  "t": 0.4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.4
+                },
+                {
+                  "type": "call_mid",
+                  "t": 4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 4
+                },
+                {
+                  "type": "onComplete",
+                  "t": 4
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                }
+              ],
+              "textContent": "COMPLETED",
+              "dataCalled": "mid",
+              "dataOnUpdate": "9"
+            },
+            {
+              "seekTime": 0.1,
+              "log": [
+                {
+                  "type": "call_mid",
+                  "t": 3.2
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 3.2
+                },
+                {
+                  "type": "call_mid",
+                  "t": 0.4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.4
+                },
+                {
+                  "type": "call_mid",
+                  "t": 4
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 4
+                },
+                {
+                  "type": "onComplete",
+                  "t": 4
+                },
+                {
+                  "type": "call_mid",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 1.5
+                },
+                {
+                  "type": "onUpdate",
+                  "t": 0.1
+                }
+              ],
+              "textContent": "COMPLETED",
+              "dataCalled": "mid",
+              "dataOnUpdate": "10"
+            }
+          ],
+          "finalCallbacksFired": [
+            {
+              "type": "call_mid",
+              "t": 3.2
+            },
+            {
+              "type": "onUpdate",
+              "t": 3.2
+            },
+            {
+              "type": "call_mid",
+              "t": 0.4
+            },
+            {
+              "type": "onUpdate",
+              "t": 0.4
+            },
+            {
+              "type": "call_mid",
+              "t": 4
+            },
+            {
+              "type": "onUpdate",
+              "t": 4
+            },
+            {
+              "type": "onComplete",
+              "t": 4
+            },
+            {
+              "type": "call_mid",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 1.5
+            },
+            {
+              "type": "onUpdate",
+              "t": 0.1
+            }
+          ],
+          "callbacksCount": {
+            "onUpdate": 5,
+            "call_mid": 4,
+            "onComplete": 1
+          }
+        }
+      ],
+      "engineDefaultCaptureFrameToBufferCallbacks": {
+        "log": [
+          {
+            "type": "call_mid",
+            "t": 1.5
+          },
+          {
+            "type": "onUpdate",
+            "t": 1.5
+          },
+          {
+            "type": "onUpdate",
+            "t": 4
+          },
+          {
+            "type": "onComplete",
+            "t": 4
+          },
+          {
+            "type": "call_mid",
+            "t": 0.5
+          },
+          {
+            "type": "onUpdate",
+            "t": 0.5
+          }
+        ],
+        "textContent": "COMPLETED",
+        "dataCalled": "mid",
+        "dataOnUpdate": "6"
+      }
+    }
+  ]
+}

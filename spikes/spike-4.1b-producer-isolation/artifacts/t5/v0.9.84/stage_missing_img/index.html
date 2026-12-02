@@ -1,0 +1,7 @@
+<!DOCTYPE html><html><head><script src="./assets/gsap.min.js"></script></head>
+    <body>
+      <div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="640" data-height="360" data-fps="30">
+        <img id="broken" src="./does_not_exist_12345.png" />
+      </div>
+      <script>window.__timelines = { main: gsap.timeline({ paused: true }).to("#broken", { opacity: 1, duration: 2 }) };</script>
+    </body></html>

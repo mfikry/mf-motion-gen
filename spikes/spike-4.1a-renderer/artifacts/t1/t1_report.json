@@ -1,0 +1,303 @@
+{
+  "track": "T1-PositiveControl-C0",
+  "binary": "C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
+  "binaryExists": true,
+  "startedAt": "2026-11-25T05:29:49.911Z",
+  "versionInfo": {
+    "Browser": "HeadlessChrome/158.0.8127.36",
+    "File-Path-Style": "windows",
+    "Protocol-Version": "1.3",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+    "V8-Version": "15.8.62.31",
+    "WebKit-Version": "537.36 (@14d6f648e8cd7ad750a4044200ce94d3321be260)",
+    "webSocketDebuggerUrl": "ws://127.0.0.1:51547/devtools/browser/21be26c1-43fe-4b49-9c28-d1f3ba7136d5"
+  },
+  "requestedArgs": [
+    "--remote-debugging-address=127.0.0.1",
+    "--remote-debugging-port=51547",
+    "--deterministic-mode",
+    "--enable-begin-frame-control",
+    "--run-all-compositor-stages-before-draw",
+    "--disable-new-content-rendering-timeout",
+    "--disable-threaded-animation",
+    "--disable-threaded-scrolling",
+    "--disable-checker-imaging",
+    "--disable-image-animation-resync",
+    "--enable-surface-synchronization",
+    "--disable-gpu",
+    "--disable-gpu-compositing",
+    "--headless",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--user-data-dir=C:\\Users\\User\\AppData\\Local\\Temp\\spike-t1-c0-6q5LNP",
+    "about:blank"
+  ],
+  "osInspection": {
+    "strictlyLoopback": true,
+    "tcpBindings": [
+      {
+        "LocalAddress": "127.0.0.1",
+        "LocalPort": 51547,
+        "State": 5,
+        "OwningProcess": 12184
+      },
+      {
+        "LocalAddress": "127.0.0.1",
+        "LocalPort": 51547,
+        "State": 2,
+        "OwningProcess": 12184
+      }
+    ],
+    "mainProcess": {
+      "ProcessId": 12184,
+      "Name": "chrome-headless-shell.exe",
+      "CommandLine": "C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe --remote-debugging-address=127.0.0.1 --remote-debugging-port=51547 --deterministic-mode --enable-begin-frame-control --run-all-compositor-stages-before-draw --disable-new-content-rendering-timeout --disable-threaded-animation --disable-threaded-scrolling --disable-checker-imaging --disable-image-animation-resync --enable-surface-synchronization --disable-gpu --disable-gpu-compositing --headless --no-first-run --no-default-browser-check --user-data-dir=C:\\Users\\User\\AppData\\Local\\Temp\\spike-t1-c0-6q5LNP about:blank"
+    },
+    "childProcesses": [
+      {
+        "ProcessId": 6928,
+        "Name": "chrome-headless-shell.exe",
+        "CommandLine": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --type=gpu-process --gpu-recent-crash-count=0 --headless --run-all-compositor-stages-before-draw --use-angle=swiftshader-webgl --gpu-preferences=WAAAAAAAAABgAACBAAAAAAAAAAAAAGAAQAAAAAAAAAAAAAAAAAAAADgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAAAAgAAAAAAAAADAAAAAEAAAAAAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --field-trial-handle=1636,i,2401777110015564179,8125516589393357298,262144 --disable-features=PaintHolding --variations-seed-version --pseudonymization-salt-handle=1640,i,4198567682999660835,367677546336952072,4 --trace-process-track-uuid=3190708988185955192 --enable-logging=handle --log-file=1676 --mojo-platform-channel-handle=1632 /prefetch:2"
+      },
+      {
+        "ProcessId": 16488,
+        "Name": "chrome-headless-shell.exe",
+        "CommandLine": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=en-US --service-sandbox-type=none --use-angle=swiftshader-webgl --use-gl=angle --headless=old --field-trial-handle=1636,i,2401777110015564179,8125516589393357298,262144 --disable-features=PaintHolding --variations-seed-version --pseudonymization-salt-handle=1640,i,4198567682999660835,367677546336952072,4 --trace-process-track-uuid=3190708989122997041 --enable-logging=handle --log-file=1884 --mojo-platform-channel-handle=1876 /prefetch:11"
+      },
+      {
+        "ProcessId": 4824,
+        "Name": "chrome-headless-shell.exe",
+        "CommandLine": "\"C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --type=renderer --headless=old --remote-debugging-port=51547 --allow-pre-commit-input --disable-image-animation-resync --disable-checker-imaging --disable-threaded-animation --run-all-compositor-stages-before-draw --disable-gpu-compositing --video-capture-use-gpu-memory-buffer --lang=en-US --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=4 --launch-time-ticks=81672751721 --field-trial-handle=1636,i,2401777110015564179,8125516589393357298,262144 --disable-features=PaintHolding --variations-seed-version --pseudonymization-salt-handle=1640,i,4198567682999660835,367677546336952072,4 --trace-process-track-uuid=3190708990060038890 --enable-logging=handle --log-file=2556 --mojo-platform-channel-handle=2552 /prefetch:1"
+      }
+    ],
+    "exitCode": 0
+  },
+  "targetCreate": {
+    "ok": true,
+    "targetId": "40493B0656B2AE5B83E3D3AA1F97CA3D"
+  },
+  "attachChildSession": {
+    "ok": true,
+    "sessionId": "E4D4CA9AEAD6312B10E3AE9EEBDDE45F"
+  },
+  "headlessExperimentalEnableDiagnostic": {
+    "ok": true
+  },
+  "preflight": {
+    "ok": true,
+    "hasWindowHf": false,
+    "duration": 10,
+    "fontCount": 0
+  },
+  "virtualTimePolicyAfterLoad": {
+    "ok": true,
+    "result": {
+      "virtualTimeTicksBase": 81674567.634
+    }
+  },
+  "timeTicksProbeWithVirtualBase": {
+    "ok": true,
+    "candidateBase": 81674567.634,
+    "testedFrameTimeTicks": 81674600.96733333
+  },
+  "clockDomainSummary": {
+    "timeTicksMode": "virtualTimeTicksBase",
+    "baseTicks": 81674567.634,
+    "intervalMs": 33.333333333333336,
+    "warmupSteps": 2
+  },
+  "samples": [
+    {
+      "label": "fwd_F0",
+      "frameIndex": 0,
+      "compositionSeekSec": 0,
+      "reportedTimelineSec": 0,
+      "rendererFrameTimeTicksMs": 81674667.634,
+      "hasDamage": true,
+      "width": 1920,
+      "height": 1080,
+      "pngBytes": 1507646,
+      "rgbaSha256": "1c7847d38eeb74ffd79b7aa84217e36f09d3b2f56f44b36f2f9033e562069f0b",
+      "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t1\\fwd_F0.png"
+    },
+    {
+      "label": "fwd_F30",
+      "frameIndex": 30,
+      "compositionSeekSec": 1,
+      "reportedTimelineSec": 1,
+      "rendererFrameTimeTicksMs": 81674700.9673,
+      "hasDamage": true,
+      "width": 1920,
+      "height": 1080,
+      "pngBytes": 1494166,
+      "rgbaSha256": "1fe3cb4d55c6b43abf2ff1bb31762b7a677eb96d7bf7cf54ee51aec0ee52f8a4",
+      "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t1\\fwd_F30.png"
+    },
+    {
+      "label": "fwd_F150",
+      "frameIndex": 150,
+      "compositionSeekSec": 5,
+      "reportedTimelineSec": 5,
+      "rendererFrameTimeTicksMs": 81674734.3007,
+      "hasDamage": true,
+      "width": 1920,
+      "height": 1080,
+      "pngBytes": 1455016,
+      "rgbaSha256": "55f1b02a47b202e416f14df8bca7fbfd0f58315d3b964964fbc7b22d8cd26d82",
+      "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t1\\fwd_F150.png"
+    },
+    {
+      "label": "fwd_F270",
+      "frameIndex": 270,
+      "compositionSeekSec": 9,
+      "reportedTimelineSec": 9,
+      "rendererFrameTimeTicksMs": 81674767.634,
+      "hasDamage": true,
+      "width": 1920,
+      "height": 1080,
+      "pngBytes": 1638093,
+      "rgbaSha256": "5dda1b9c01dc2b73485248a914bb722b2af8d9039d3835e0e905adc5b23ea717",
+      "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t1\\fwd_F270.png"
+    },
+    {
+      "label": "fwd_F299",
+      "frameIndex": 299,
+      "compositionSeekSec": 9.966666666666667,
+      "reportedTimelineSec": 9.9666667,
+      "rendererFrameTimeTicksMs": 81674800.9673,
+      "hasDamage": true,
+      "width": 1920,
+      "height": 1080,
+      "pngBytes": 1637336,
+      "rgbaSha256": "27d13a2d823d0e6007ca6740fec01b0f62dc12bf6dd8a7f7281db12e75d30d00",
+      "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t1\\fwd_F299.png"
+    },
+    {
+      "label": "repeat_F150",
+      "frameIndex": 150,
+      "compositionSeekSec": 5,
+      "reportedTimelineSec": 5,
+      "rendererFrameTimeTicksMs": 81674834.3007,
+      "hasDamage": true,
+      "width": 1920,
+      "height": 1080,
+      "pngBytes": 1455059,
+      "rgbaSha256": "b4220912e7c766cacd8504a11030415b8f9f004b3f9f47c5b56f63f5e2158c45",
+      "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t1\\repeat_F150.png"
+    },
+    {
+      "label": "bwd_F0",
+      "frameIndex": 0,
+      "compositionSeekSec": 0,
+      "reportedTimelineSec": 0,
+      "rendererFrameTimeTicksMs": 81674867.634,
+      "hasDamage": true,
+      "width": 1920,
+      "height": 1080,
+      "pngBytes": 1507646,
+      "rgbaSha256": "1c7847d38eeb74ffd79b7aa84217e36f09d3b2f56f44b36f2f9033e562069f0b",
+      "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t1\\bwd_F0.png"
+    },
+    {
+      "label": "bwd_F30",
+      "frameIndex": 30,
+      "compositionSeekSec": 1,
+      "reportedTimelineSec": 1,
+      "rendererFrameTimeTicksMs": 81674900.9673,
+      "hasDamage": true,
+      "width": 1920,
+      "height": 1080,
+      "pngBytes": 1494166,
+      "rgbaSha256": "1fe3cb4d55c6b43abf2ff1bb31762b7a677eb96d7bf7cf54ee51aec0ee52f8a4",
+      "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t1\\bwd_F30.png"
+    },
+    {
+      "label": "rand_F270",
+      "frameIndex": 270,
+      "compositionSeekSec": 9,
+      "reportedTimelineSec": 9,
+      "rendererFrameTimeTicksMs": 81674934.3007,
+      "hasDamage": true,
+      "width": 1920,
+      "height": 1080,
+      "pngBytes": 1638087,
+      "rgbaSha256": "6ca6b5ce16b88784047aab9e1189c89e63681d110724c5b66cc8c7d28671e465",
+      "pngPath": "F:\\PROJECT\\MF Motion Gen\\spikes\\spike-4.1a-renderer\\artifacts\\t1\\rand_F270.png"
+    }
+  ],
+  "determinism": [
+    {
+      "frameIndex": 0,
+      "baseLabel": "fwd_F0",
+      "compareLabel": "bwd_F0",
+      "sameRgbaSha256": true,
+      "sameDimensions": true,
+      "byteExact": true,
+      "exactPixels": 2073600,
+      "totalPixels": 2073600,
+      "exactPct": 100,
+      "withinLe5Pct": 100,
+      "gt50Pixels": 0,
+      "maxChannelDiff": 0,
+      "meanRgbDiff": 0,
+      "psnrRgb": "Inf"
+    },
+    {
+      "frameIndex": 30,
+      "baseLabel": "fwd_F30",
+      "compareLabel": "bwd_F30",
+      "sameRgbaSha256": true,
+      "sameDimensions": true,
+      "byteExact": true,
+      "exactPixels": 2073600,
+      "totalPixels": 2073600,
+      "exactPct": 100,
+      "withinLe5Pct": 100,
+      "gt50Pixels": 0,
+      "maxChannelDiff": 0,
+      "meanRgbDiff": 0,
+      "psnrRgb": "Inf"
+    },
+    {
+      "frameIndex": 150,
+      "baseLabel": "fwd_F150",
+      "compareLabel": "repeat_F150",
+      "sameRgbaSha256": false,
+      "sameDimensions": true,
+      "byteExact": false,
+      "exactPixels": 2071627,
+      "totalPixels": 2073600,
+      "exactPct": 99.9049,
+      "withinLe5Pct": 99.9958,
+      "gt50Pixels": 0,
+      "maxChannelDiff": 15,
+      "meanRgbDiff": 0.0009,
+      "psnrRgb": 72.3553
+    },
+    {
+      "frameIndex": 270,
+      "baseLabel": "fwd_F270",
+      "compareLabel": "rand_F270",
+      "sameRgbaSha256": false,
+      "sameDimensions": true,
+      "byteExact": false,
+      "exactPixels": 2070568,
+      "totalPixels": 2073600,
+      "exactPct": 99.8538,
+      "withinLe5Pct": 99.9953,
+      "gt50Pixels": 0,
+      "maxChannelDiff": 16,
+      "meanRgbDiff": 0.0013,
+      "psnrRgb": 71.5176
+    }
+  ],
+  "allSamplesCaptured": true,
+  "allDeterminismBitExact": false,
+  "passed": false,
+  "portClosedAfterTeardown": {
+    "closed": true,
+    "code": "ECONNREFUSED"
+  },
+  "finishedAt": "2026-11-25T05:29:57.816Z",
+  "stderrTail": "\r\nDevTools listening on ws://127.0.0.1:51547/devtools/browser/21be26c1-43fe-4b49-9c28-d1f3ba7136d5\r\n"
+}

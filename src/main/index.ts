@@ -7,6 +7,11 @@ import { PINNED_RUNTIME } from "../shared/renderContracts.js";
 import { PreviewContainerManager } from "./preview/previewContainerManager.js";
 import { registerStudioIpcHandlers, type StudioIpcController } from "./ipc/studioIpcHandler.js";
 import { RenderCoordinator } from "./render/renderCoordinator.js";
+import {
+  GIB_BYTES,
+  resolveStartupQueueCapacityFromOs,
+  type QueueCapacityDecision,
+} from "./render/queueCapacityPolicy.js";
 import { registerCustomSchemes } from "./security/assetProtocolHandler.js";
 
 export { RenderCoordinator, RenderPreflightError } from "./render/renderCoordinator.js";
@@ -56,11 +61,13 @@ export function attachApplicationCloseGuard(
 
 export async function createStudioWindow(
   previewManager: PreviewContainerManager,
-  coordinator: RenderCoordinator
+  coordinator: RenderCoordinator,
+  queueCapacityDecision?: QueueCapacityDecision
 ): Promise<BrowserWindow> {
   const studioHtmlPath = path.join(repoRoot, "src", "renderer", "index.html");
   const studioOrigin = pathToFileURL(studioHtmlPath).href;
   const preloadPath = path.join(__dirname, "..", "preload", "studioPreload.cjs");
+  const startupQueueCapacity = queueCapacityDecision ?? resolveStartupQueueCapacityFromOs();
 
   const win = new BrowserWindow({
     width: 1280,
@@ -78,7 +85,9 @@ export async function createStudioWindow(
   });
 
   previewManager.attachHostWindow(win);
-  const ipcCtrl = registerStudioIpcHandlers(win, studioOrigin, previewManager, coordinator);
+  const ipcCtrl = registerStudioIpcHandlers(win, studioOrigin, previewManager, coordinator, {
+    queueCapacityDecision: startupQueueCapacity,
+  });
   attachApplicationCloseGuard(win, ipcCtrl);
 
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -95,6 +104,8 @@ export async function createStudioWindow(
 async function bootstrap(): Promise<void> {
   await app.whenReady();
 
+  const startupQueueCapacity = resolveStartupQueueCapacityFromOs();
+
   const smokeScriptEnv = process.env.MF_E2E_SCRIPT;
   if (smokeScriptEnv) {
     const mod = await import(pathToFileURL(path.resolve(smokeScriptEnv)).href);
@@ -109,6 +120,7 @@ async function bootstrap(): Promise<void> {
       registerStudioIpcHandlers,
       attachApplicationCloseGuard,
       PINNED_RUNTIME,
+      startupQueueCapacity,
     });
     app.exit(exitCode);
     return;
@@ -139,7 +151,18 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  mainWindow = await createStudioWindow(previewManager, coordinator);
+  const totalGiB =
+    startupQueueCapacity.totalMemoryBytes !== null
+      ? (startupQueueCapacity.totalMemoryBytes / GIB_BYTES).toFixed(1)
+      : "unknown";
+  const freeGiB =
+    startupQueueCapacity.freeMemoryBytes !== null
+      ? (startupQueueCapacity.freeMemoryBytes / GIB_BYTES).toFixed(1)
+      : "unknown";
+  console.info(
+    `[MF Motion Gen] Startup queue capacity=${startupQueueCapacity.capacity} (${startupQueueCapacity.policyTier}, total=${totalGiB}GiB, free=${freeGiB}GiB)`
+  );
+  mainWindow = await createStudioWindow(previewManager, coordinator, startupQueueCapacity);
   mainWindow.on("closed", () => {
     mainWindow = null;
     void Promise.all([previewManager.disposeActiveSession(), coordinator.shutdown()]).finally(() => {

@@ -34,8 +34,10 @@ import {
   type ProjectSessionSummary,
   type ProjectWorkspaceSnapshot,
 } from "../../shared/projectContracts.js";
+import { UI_STRINGS } from "../../shared/uiStrings.js";
 import {
   PINNED_RUNTIME,
+  type BatchRenderStateSnapshot,
   type ExportRenderLogResult,
   type PreflightResult,
   type RenderJobLogSummary,
@@ -56,7 +58,20 @@ import {
   type PendingCandidateBatch,
 } from "../project/projectWorkspaceManager.js";
 import { RenderCoordinator } from "../render/renderCoordinator.js";
+import {
+  BatchRenderOrchestrator,
+  type BatchSubmissionCandidate,
+} from "../render/batchRenderOrchestrator.js";
+import {
+  buildUniqueRenderOutputPath,
+  validateWritableOutputDirectory,
+  type OutputDirectoryFsProbeOps,
+} from "../render/renderOutputDestination.js";
 import { RenderQueueManager } from "../render/renderQueueManager.js";
+import {
+  resolveStartupQueueCapacityFromOs,
+  type QueueCapacityDecision,
+} from "../render/queueCapacityPolicy.js";
 import { RuntimeTelemetryService } from "../telemetry/runtimeTelemetryService.js";
 
 const MAX_PASTE_HTML_BYTES = 2 * 1024 * 1024;
@@ -143,13 +158,17 @@ function validateChooseExportPath(raw: unknown): ChooseExportPathPayload {
   if (!raw || typeof raw !== "object") throw new Error("Invalid export dialog payload");
   const p = raw as Record<string, unknown>;
   const sessionId = assertNonEmptyString(p.sessionId, "sessionId");
-  const format = assertNonEmptyString(p.format, "format");
-  if (!ALLOWED_FORMATS.has(format)) {
-    throw new Error(`Unsupported render format: "${format}"`);
+  let format: ChooseExportPathPayload["format"];
+  if (p.format !== undefined && p.format !== null) {
+    const rawFmt = assertNonEmptyString(p.format, "format");
+    if (!ALLOWED_FORMATS.has(rawFmt)) {
+      throw new Error(`Unsupported render format: "${rawFmt}"`);
+    }
+    format = rawFmt as ChooseExportPathPayload["format"];
   }
   return {
     sessionId,
-    format: format as ChooseExportPathPayload["format"],
+    format,
   };
 }
 
@@ -293,6 +312,8 @@ export interface StudioIpcController {
     mode: "selected" | "all_valid",
     compositionIds?: string[]
   ): BatchQueueEnqueueResult;
+  cancelBatchRender(batchId?: string, reason?: string): ReturnType<BatchRenderOrchestrator["cancelBatch"]>;
+  getBatchRenderState(): BatchRenderStateSnapshot | null;
   getWorkspaceSnapshot(): ProjectWorkspaceSnapshot | null;
   saveProjectToPath(
     sessionId: string,
@@ -315,13 +336,18 @@ export interface StudioIpcController {
     }) => Promise<ConfirmReplaceSessionResult["action"]>
   ): Promise<boolean>;
   getCompletedOutputPath(jobId: string): string | null;
+  getStartupQueueCapacityDecision(): QueueCapacityDecision;
+  setOnDemandResolverTestOverride(opts: {
+    overrideSourceUrlsForTest?: Record<string, string[]>;
+    allowLocalHttpForTest?: boolean;
+  } | null): void;
+  setOutputDirFsProbeOverrideForTest(ops: OutputDirectoryFsProbeOps | null): void;
   dispose(): Promise<void>;
 }
 
 interface ExportTicket {
   sessionId: string;
-  format: "mp4" | "mov";
-  outputPath: string;
+  outputDir: string;
 }
 
 /**
@@ -332,16 +358,27 @@ export function registerStudioIpcHandlers(
   studioWindow: BrowserWindow,
   studioOrigin: string,
   previewManager: PreviewContainerManager,
-  coordinator: RenderCoordinator
+  coordinator: RenderCoordinator,
+  options: { dependencyCacheDir?: string; queueCapacityDecision?: QueueCapacityDecision } = {}
 ): StudioIpcController {
+  const startupQueueCapacity: QueueCapacityDecision =
+    options.queueCapacityDecision ?? resolveStartupQueueCapacityFromOs();
   const studioContents = studioWindow.webContents;
   const projectsTempBase = path.join(os.tmpdir(), "mf-motion-gen", "projects");
   const renderOutputBase = path.join(os.tmpdir(), "mf-motion-gen", "renders");
   fs.mkdirSync(projectsTempBase, { recursive: true });
   fs.mkdirSync(renderOutputBase, { recursive: true });
 
-  const workspaceManager = new ProjectWorkspaceManager(projectsTempBase);
+  const workspaceManager = new ProjectWorkspaceManager(projectsTempBase, {
+    dependencyCacheDir: options.dependencyCacheDir,
+  });
+  let testOnDemandOverride: {
+    overrideSourceUrlsForTest?: Record<string, string[]>;
+    allowLocalHttpForTest?: boolean;
+  } | null = null;
+  let testOutputDirProbeOverride: OutputDirectoryFsProbeOps | null = null;
   const exportTickets = new Map<string, ExportTicket>();
+  let customRenderOutputDir: string | null = null;
   const completedOutputs = new Map<string, string>();
   const pendingImports = new Map<string, PendingCandidateBatch>();
   let renderJobSeq = 0;
@@ -366,15 +403,20 @@ export function registerStudioIpcHandlers(
     }
   }
 
+  let isBatchJobProtected: (jobId: string) => boolean = () => false;
+  let batchChangedDuringQueueHook = false;
+
   const logStore = new RenderLogStore({
     onLogUpdated: (jobId, entry) => {
       if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
         studioContents.send(IPC_CHANNELS.eventRenderLogUpdated, { jobId, entry });
       }
     },
+    isJobProtected: (jobId): boolean => isBatchJobProtected(jobId),
   });
 
   const renderQueue = new RenderQueueManager({
+    maxQueueCapacity: startupQueueCapacity.capacity,
     runner: coordinator,
     logStore,
     isCompositionValid: (projectId, compositionId, boundStageDir) =>
@@ -389,21 +431,51 @@ export function registerStudioIpcHandlers(
       }
     },
     onQueueChanged: (snapshot) => {
-      workspaceManager.syncQueueSnapshot(snapshot);
-      emitWorkspaceUpdated();
+      batchChangedDuringQueueHook = false;
+      batchOrchestrator.handleQueueChanged(snapshot);
+      if (!batchChangedDuringQueueHook && !batchOrchestrator.isCoalescingBurst()) {
+        workspaceManager.syncQueueSnapshot(
+          snapshot,
+          batchOrchestrator.getLatestBatchState() ?? null
+        );
+        emitWorkspaceUpdated();
+      }
       if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
         studioContents.send(IPC_CHANNELS.eventQueueUpdated, snapshot);
       }
     },
-    onJobCompleted: (_item, result) => {
+    onJobCompleted: (item, result) => {
       if (result.status === "complete") {
         completedOutputs.set(result.jobId, result.outputPath);
       }
+      workspaceManager.recordJobOutcomeForComposition(item, result);
       if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
         studioContents.send(IPC_CHANNELS.eventRenderComplete, result);
       }
+      batchChangedDuringQueueHook = false;
+      batchOrchestrator.handleJobCompleted(item, result);
+      if (!batchChangedDuringQueueHook) {
+        workspaceManager.syncQueueSnapshot(
+          renderQueue.getSnapshot(),
+          batchOrchestrator.getLatestBatchState() ?? null
+        );
+        emitWorkspaceUpdated();
+      }
     },
   });
+
+  const batchOrchestrator = new BatchRenderOrchestrator({
+    queueManager: renderQueue,
+    onBatchChanged: (batchState) => {
+      batchChangedDuringQueueHook = true;
+      workspaceManager.syncQueueSnapshot(renderQueue.getSnapshot(), batchState);
+      emitWorkspaceUpdated();
+      if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
+        studioContents.send(IPC_CHANNELS.eventBatchRenderUpdated, batchState);
+      }
+    },
+  });
+  isBatchJobProtected = (jobId: string) => batchOrchestrator.hasActiveOrPendingJob(jobId);
 
   const telemetryService = new RuntimeTelemetryService({
     getAppMetrics: () => app.getAppMetrics(),
@@ -428,10 +500,12 @@ export function registerStudioIpcHandlers(
   );
 
   const invalidateProjectFn = async (projectId: string): Promise<void> => {
+    batchOrchestrator.cancelBatch(undefined, "project_closed_or_replaced");
     await renderQueue.invalidateProject(projectId, "project_closed_or_replaced");
   };
 
   const invalidateScopeFn = async (projectId: string, compositionId: string): Promise<void> => {
+    batchOrchestrator.cancelComposition(compositionId, "composition_removed");
     await renderQueue.invalidateScope(projectId, compositionId, "composition_removed");
   };
 
@@ -746,15 +820,16 @@ export function registerStudioIpcHandlers(
       supportedFormats: ["mp4", "mov"],
       crfSupportedFormats: ["mp4"],
       proresValidatedProfile: "4444",
+      queueCapacityPolicy: { ...startupQueueCapacity },
     };
   });
 
   ipcMain.handle(IPC_CHANNELS.openCompositionDialog, async (event): Promise<ImportProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
     const picked = await dialog.showOpenDialog(studioWindow, {
-      title: "Select Composition HTML File(s)",
+      title: UI_STRINGS.dialogs.openHtmlTitle,
       properties: ["openFile", "multiSelections"],
-      filters: [{ name: "HTML Compositions", extensions: ["html", "htm"] }],
+      filters: [{ name: UI_STRINGS.dialogs.filterHtml, extensions: ["html", "htm"] }],
     });
     if (picked.canceled || picked.filePaths.length === 0) {
       return { canceled: true };
@@ -775,7 +850,13 @@ export function registerStudioIpcHandlers(
           session: single.session,
           workspace: single.workspace,
           restoredExportSettings: latestUiExportSettings ?? undefined,
+          dependencyStatus:
+            workspaceManager.getCompositionDependencyStatus("comp-1", false) ?? undefined,
         };
+      }
+      if (single.workspace) {
+        projectDirty = false;
+        emitWorkspaceUpdated();
       }
       return {
         canceled: false,
@@ -783,6 +864,8 @@ export function registerStudioIpcHandlers(
         preflight: single.preflight,
         assetTree: single.assetTree,
         analysis: single.analysis,
+        workspace: single.workspace,
+        dependencyStatus: single.dependencyStatus,
       };
     }
     return importBatchHtmlFiles(picked.filePaths, false);
@@ -791,9 +874,9 @@ export function registerStudioIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.importBatchHtmlDialog, async (event): Promise<ImportProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
     const picked = await dialog.showOpenDialog(studioWindow, {
-      title: "Select Batch HTML Compositions",
+      title: UI_STRINGS.dialogs.openBatchHtmlTitle,
       properties: ["openFile", "multiSelections"],
-      filters: [{ name: "HTML Compositions", extensions: ["html", "htm"] }],
+      filters: [{ name: UI_STRINGS.dialogs.filterHtml, extensions: ["html", "htm"] }],
     });
     if (picked.canceled || picked.filePaths.length === 0) {
       return { canceled: true };
@@ -804,7 +887,7 @@ export function registerStudioIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.openFolderDialog, async (event): Promise<ImportProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
     const picked = await dialog.showOpenDialog(studioWindow, {
-      title: "Select Composition Project Folder",
+      title: UI_STRINGS.dialogs.openFolderTitle,
       properties: ["openDirectory"],
     });
     if (picked.canceled || picked.filePaths.length === 0) {
@@ -824,9 +907,9 @@ export function registerStudioIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.openZipDialog, async (event): Promise<ImportProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
     const picked = await dialog.showOpenDialog(studioWindow, {
-      title: "Import Project ZIP Archive",
+      title: UI_STRINGS.dialogs.importZipTitle,
       properties: ["openFile"],
-      filters: [{ name: "ZIP Project Archives (*.zip)", extensions: ["zip"] }],
+      filters: [{ name: UI_STRINGS.dialogs.filterZip, extensions: ["zip"] }],
     });
     if (picked.canceled || picked.filePaths.length === 0) {
       return { canceled: true };
@@ -849,7 +932,7 @@ export function registerStudioIpcHandlers(
 
     if (kind === "folder") {
       const picked = await dialog.showOpenDialog(studioWindow, {
-        title: "Add Folder Compositions to Project",
+        title: UI_STRINGS.dialogs.addFolderTitle,
         properties: ["openDirectory"],
       });
       if (picked.canceled || picked.filePaths.length === 0) return { canceled: true };
@@ -862,9 +945,9 @@ export function registerStudioIpcHandlers(
 
     if (kind === "zip") {
       const picked = await dialog.showOpenDialog(studioWindow, {
-        title: "Add ZIP Compositions to Project",
+        title: UI_STRINGS.dialogs.addZipTitle,
         properties: ["openFile"],
-        filters: [{ name: "ZIP Project Archives (*.zip)", extensions: ["zip"] }],
+        filters: [{ name: UI_STRINGS.dialogs.filterZip, extensions: ["zip"] }],
       });
       if (picked.canceled || picked.filePaths.length === 0) return { canceled: true };
       try {
@@ -875,9 +958,9 @@ export function registerStudioIpcHandlers(
     }
 
     const picked = await dialog.showOpenDialog(studioWindow, {
-      title: "Add HTML Composition(s) to Project",
+      title: UI_STRINGS.dialogs.addHtmlTitle,
       properties: ["openFile", "multiSelections"],
-      filters: [{ name: "HTML Compositions", extensions: ["html", "htm"] }],
+      filters: [{ name: UI_STRINGS.dialogs.filterHtml, extensions: ["html", "htm"] }],
     });
     if (picked.canceled || picked.filePaths.length === 0) return { canceled: true };
     return importBatchHtmlFiles(picked.filePaths, true);
@@ -1065,6 +1148,8 @@ export function registerStudioIpcHandlers(
     await workspaceManager.closeWorkspace(invalidateProjectFn, previewManager);
     projectDirty = false;
     latestUiExportSettings = null;
+    customRenderOutputDir = null;
+    exportTickets.clear();
     emitWorkspaceUpdated();
     return { ok: true };
   });
@@ -1079,6 +1164,14 @@ export function registerStudioIpcHandlers(
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
     const valid = validateViewportPayload(payload);
     return previewManager.setViewport(valid.panelRect, valid.mode);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.previewSetOverlayVisibility, async (event, payload) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const p = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : null;
+    const suspended = p?.suspended === true;
+    const captureOnly = p?.captureOnly === true;
+    return previewManager.setOverlaySuspended(suspended, { captureOnly });
   });
 
   ipcMain.handle(IPC_CHANNELS.previewSeek, async (event, payload) => {
@@ -1103,35 +1196,47 @@ export function registerStudioIpcHandlers(
         throw new Error(`Session "${valid.sessionId}" is not active`);
       }
 
-      const ext = valid.format === "mov" ? "mov" : "mp4";
-      const baseTitle = path.parse(session.title).name.replace(/[^a-zA-Z0-9_-]/g, "_") || "render";
-      const defaultPath = path.join(renderOutputBase, `${baseTitle}.${ext}`);
-
-      const picked = await dialog.showSaveDialog(studioWindow, {
-        title: valid.format === "mov" ? "Export ProRes 4444 MOV" : "Export H.264 MP4",
-        defaultPath,
-        filters: [
-          valid.format === "mov"
-            ? { name: "QuickTime ProRes 4444 (*.mov)", extensions: ["mov"] }
-            : { name: "MPEG-4 H.264 (*.mp4)", extensions: ["mp4"] },
-        ],
+      const picked = await dialog.showOpenDialog(studioWindow, {
+        title: UI_STRINGS.dialogs.chooseOutputDirTitle,
+        defaultPath: customRenderOutputDir ?? renderOutputBase,
+        properties: ["openDirectory", "createDirectory"],
       });
 
-      if (picked.canceled || !picked.filePath) {
-        return { canceled: true };
+      if (picked.canceled || picked.filePaths.length === 0) {
+        return {
+          canceled: true,
+          ok: true,
+          outputDir: customRenderOutputDir ?? undefined,
+        };
       }
 
+      const validation = validateWritableOutputDirectory(
+        picked.filePaths[0],
+        testOutputDirProbeOverride ?? undefined
+      );
+      if (!validation.ok || !validation.resolvedDir) {
+        return {
+          canceled: false,
+          ok: false,
+          outputDir: customRenderOutputDir ?? undefined,
+          errorCode: validation.errorCode,
+          error: validation.error,
+        };
+      }
+
+      customRenderOutputDir = validation.resolvedDir;
       const exportTicketId = crypto.randomUUID();
       exportTickets.set(exportTicketId, {
         sessionId: valid.sessionId,
-        format: valid.format,
-        outputPath: picked.filePath,
+        outputDir: validation.resolvedDir,
       });
 
       return {
         canceled: false,
+        ok: true,
         exportTicketId,
-        displayFileName: path.basename(picked.filePath),
+        outputDir: validation.resolvedDir,
+        displayFileName: validation.resolvedDir,
       };
     }
   );
@@ -1155,17 +1260,34 @@ export function registerStudioIpcHandlers(
 
     renderJobSeq += 1;
     const jobId = `render_${session.sessionId.slice(0, 8)}_${Date.now()}_${renderJobSeq}`;
-    const ext = valid.format === "mov" ? "mov" : "mp4";
-    let outputPath = path.join(renderOutputBase, `${jobId}.${ext}`);
 
+    let targetOutputDir = customRenderOutputDir ?? renderOutputBase;
     if (valid.exportTicketId) {
       const ticket = exportTickets.get(valid.exportTicketId);
-      if (!ticket || ticket.sessionId !== valid.sessionId || ticket.format !== valid.format) {
+      if (!ticket || ticket.sessionId !== valid.sessionId) {
         throw new Error("Invalid or expired export destination ticket");
       }
       exportTickets.delete(valid.exportTicketId);
-      outputPath = ticket.outputPath;
+      targetOutputDir = ticket.outputDir;
     }
+
+    if (targetOutputDir !== renderOutputBase) {
+      const dirCheck = validateWritableOutputDirectory(targetOutputDir);
+      if (!dirCheck.ok || !dirCheck.resolvedDir) {
+        throw new Error(dirCheck.error ?? UI_STRINGS.exportPanel.outputDirInaccessible);
+      }
+      targetOutputDir = dirCheck.resolvedDir;
+    }
+
+    const reservedPaths = new Set(
+      renderQueue.getSnapshot().items.map((item) => item.outputPath.toLowerCase())
+    );
+    const outputPath = buildUniqueRenderOutputPath({
+      outputDir: targetOutputDir,
+      compositionTitle,
+      format: valid.format,
+      reservedPaths,
+    });
 
     const exportSettingsSnapshot = {
       format: valid.format,
@@ -1182,6 +1304,8 @@ export function registerStudioIpcHandlers(
       compositionTitle,
       stageDir: session.stageDir,
       entryFile: session.entryFile,
+      sourceMode: session.sourceMode,
+      initialAssetMetrics: activeComp?.preflight?.assetMetrics ?? session.preflight?.assetMetrics,
       outputPath,
       format: valid.format,
       quality: valid.quality,
@@ -1226,16 +1350,33 @@ export function registerStudioIpcHandlers(
             .map((id) => ws.compositions.get(id))
             .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
-    const enqueuedItems: BatchQueueEnqueueResult["enqueuedItems"] = [];
     const skipped: BatchQueueEnqueueResult["skipped"] = [];
+    const candidates: BatchSubmissionCandidate[] = [];
     const activePreviewSess = previewManager.getActiveSession();
 
+    let batchOutputDir = customRenderOutputDir ?? renderOutputBase;
+    if (customRenderOutputDir) {
+      const dirCheck = validateWritableOutputDirectory(customRenderOutputDir);
+      if (!dirCheck.ok || !dirCheck.resolvedDir) {
+        throw new Error(dirCheck.error ?? UI_STRINGS.exportPanel.outputDirInaccessible);
+      }
+      batchOutputDir = dirCheck.resolvedDir;
+    }
+    const reservedPaths = new Set([
+      ...renderQueue.getSnapshot().items.map((item) => item.outputPath.toLowerCase()),
+      ...batchOrchestrator.getReservedOutputPaths(),
+    ]);
+
     for (const comp of targets) {
+      if (mode === "all_valid" && batchOrchestrator.hasPendingOrActiveComposition(comp.compositionId)) {
+        continue;
+      }
+
       if (!comp.preflight.ok) {
         skipped.push({
           compositionId: comp.compositionId,
           title: comp.title,
-          reason: "Failed offline preflight validation",
+          reason: UI_STRINGS.mainMessages.failedPreflightValidation,
         });
         continue;
       }
@@ -1250,15 +1391,19 @@ export function registerStudioIpcHandlers(
         skipped.push({
           compositionId: comp.compositionId,
           title: comp.title,
-          reason: "Export FPS not selected (source FPS is Unknown)",
+          reason: UI_STRINGS.mainMessages.exportFpsUnsetSkipped,
         });
         continue;
       }
 
       renderJobSeq += 1;
       const jobId = `render_${comp.compositionId}_${Date.now()}_${renderJobSeq}`;
-      const ext = comp.exportSettings.format === "mov" ? "mov" : "mp4";
-      const outputPath = path.join(renderOutputBase, `${jobId}.${ext}`);
+      const outputPath = buildUniqueRenderOutputPath({
+        outputDir: batchOutputDir,
+        compositionTitle: comp.title,
+        format: comp.exportSettings.format,
+        reservedPaths,
+      });
       const exportSettingsSnapshot = {
         format: comp.exportSettings.format,
         quality: comp.exportSettings.quality,
@@ -1279,6 +1424,8 @@ export function registerStudioIpcHandlers(
         compositionTitle: comp.title,
         stageDir: comp.stageDir,
         entryFile: comp.entryFile,
+        sourceMode: comp.sourceMode,
+        initialAssetMetrics: comp.preflight?.assetMetrics,
         outputPath,
         format: comp.exportSettings.format,
         quality: comp.exportSettings.quality,
@@ -1291,8 +1438,11 @@ export function registerStudioIpcHandlers(
         exportSettingsSnapshot,
       };
 
-      const { item } = renderQueue.enqueue({
+      candidates.push({
+        jobId,
         sessionId: boundSessionId,
+        compositionId: comp.compositionId,
+        compositionTitle: comp.title,
         title: comp.title,
         request: req,
         onProgress: (progressEvent) => {
@@ -1301,10 +1451,15 @@ export function registerStudioIpcHandlers(
           }
         },
       });
-      enqueuedItems.push(item);
     }
 
-    return { enqueuedItems, skipped };
+    const started = batchOrchestrator.startBatch({ candidates, skipped });
+    return {
+      enqueuedItems: started.enqueuedItems,
+      skipped: started.skipped,
+      batchId: started.batchId,
+      batchState: started.batchState,
+    };
   }
 
   ipcMain.handle(IPC_CHANNELS.enqueueBatchRender, async (event, payload) => {
@@ -1318,6 +1473,23 @@ export function registerStudioIpcHandlers(
       ? p.compositionIds.map((id) => assertNonEmptyString(id, "compositionIds[]"))
       : undefined;
     return enqueueBatchRender(mode, compositionIds);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.cancelBatchRender,
+    async (event, payload?: { batchId?: string }) => {
+      assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+      const batchId =
+        payload && typeof payload.batchId === "string" && payload.batchId.trim().length > 0
+          ? payload.batchId.trim()
+          : undefined;
+      return batchOrchestrator.cancelBatch(batchId, "studio_ui_batch_cancelled");
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.getBatchRenderState, async (event) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    return batchOrchestrator.getLatestBatchState();
   });
 
   ipcMain.handle(IPC_CHANNELS.startSessionRender, async (event, payload) => {
@@ -1396,7 +1568,7 @@ export function registerStudioIpcHandlers(
     const jobId = validateRenderJobId(payload?.jobId);
     const outputPath = completedOutputs.get(jobId);
     if (!outputPath || !fs.existsSync(outputPath)) {
-      return { opened: false, reason: "Output file unavailable for this jobId" };
+      return { opened: false, reason: UI_STRINGS.mainMessages.outputUnavailable };
     }
     shell.showItemInFolder(outputPath);
     return { opened: true };
@@ -1430,9 +1602,9 @@ export function registerStudioIpcHandlers(
       }
       const defaultPath = ws?.targetMfprojPath ?? path.join(defaultDir, `${safeBase}${MFPROJ_EXTENSION}`);
       const picked = await dialog.showSaveDialog(studioWindow, {
-        title: params.saveAs ? "Save MF Motion Project As" : "Save MF Motion Project",
+        title: params.saveAs ? UI_STRINGS.dialogs.saveProjectAsTitle : UI_STRINGS.dialogs.saveProjectTitle,
         defaultPath,
-        filters: [{ name: "MF Motion Project (*.mfproj)", extensions: ["mfproj"] }],
+        filters: [{ name: UI_STRINGS.dialogs.filterMfproj, extensions: ["mfproj"] }],
       });
       if (picked.canceled || !picked.filePath) {
         return { ok: false, canceled: true };
@@ -1467,24 +1639,26 @@ export function registerStudioIpcHandlers(
 
     const detailLines: string[] = [];
     if (effectiveDirty) {
-      detailLines.push("Current project has unsaved edits or export setting changes.");
+      detailLines.push(UI_STRINGS.dialogs.guardUnsavedDetail);
     }
     if (activeOrQueuedCount > 0) {
-      detailLines.push(
-        `Render queue currently has ${activeOrQueuedCount} active or queued job(s) that will be cancelled if the current session is closed.`
-      );
+      detailLines.push(UI_STRINGS.dialogs.guardQueueDetail(activeOrQueuedCount));
     }
 
     if (effectiveDirty) {
       const res = await dialog.showMessageBox(studioWindow, {
         type: "warning",
         title: actionLabel,
-        message: `Proceed with "${actionLabel}"?`,
+        message: UI_STRINGS.dialogs.guardConfirmDirty(actionLabel),
         detail: detailLines.join("\n"),
         buttons: [
-          "Cancel",
-          activeOrQueuedCount > 0 ? "Discard & Cancel Queue" : "Discard Changes",
-          activeOrQueuedCount > 0 ? "Save & Cancel Queue" : "Save & Continue",
+          UI_STRINGS.dialogs.guardCancelBtn,
+          activeOrQueuedCount > 0
+            ? UI_STRINGS.dialogs.guardDiscardQueueBtn
+            : UI_STRINGS.dialogs.guardDiscardChangesBtn,
+          activeOrQueuedCount > 0
+            ? UI_STRINGS.dialogs.guardSaveQueueBtn
+            : UI_STRINGS.dialogs.guardSaveContinueBtn,
         ],
         defaultId: 2,
         cancelId: 0,
@@ -1497,9 +1671,9 @@ export function registerStudioIpcHandlers(
     const res = await dialog.showMessageBox(studioWindow, {
       type: "warning",
       title: actionLabel,
-      message: `Cancel active/queued renders and "${actionLabel}"?`,
+      message: UI_STRINGS.dialogs.guardConfirmQueueOnly(actionLabel),
       detail: detailLines.join("\n"),
-      buttons: ["Cancel", "Cancel Queue & Continue"],
+      buttons: [UI_STRINGS.dialogs.guardCancelBtn, UI_STRINGS.dialogs.guardCancelQueueContinueBtn],
       defaultId: 0,
       cancelId: 0,
     });
@@ -1515,7 +1689,8 @@ export function registerStudioIpcHandlers(
     const hasLiveSession = previewManager.getActiveSession() !== null;
     const effectiveDirty = hasLiveSession && (projectDirty || Boolean(ws?.isDirty));
     const snap = renderQueue.getSnapshot();
-    const activeOrQueuedCount = snap.activeCount + snap.queuedCount;
+    const activeOrQueuedCount =
+      snap.activeCount + snap.queuedCount + batchOrchestrator.getWaitingSubmissionCount();
     return {
       needsPrompt: effectiveDirty || activeOrQueuedCount > 0,
       isDirty: effectiveDirty,
@@ -1537,12 +1712,12 @@ export function registerStudioIpcHandlers(
 
     const action = promptOverride
       ? await promptOverride({
-          actionLabel: "Close MF Motion Gen 2.0",
+          actionLabel: UI_STRINGS.dialogs.actionCloseApp,
           isDirty: guard.isDirty,
           activeOrQueuedCount: guard.activeOrQueuedCount,
         })
       : await showGuardPromptDialog(
-          "Close MF Motion Gen 2.0",
+          UI_STRINGS.dialogs.actionCloseApp,
           guard.isDirty,
           guard.activeOrQueuedCount
         );
@@ -1608,14 +1783,178 @@ export function registerStudioIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.openProjectDialog, async (event): Promise<OpenProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
     const picked = await dialog.showOpenDialog(studioWindow, {
-      title: "Open MF Motion Project",
+      title: UI_STRINGS.dialogs.openProjectTitle,
       properties: ["openFile"],
-      filters: [{ name: "MF Motion Project (*.mfproj)", extensions: ["mfproj"] }],
+      filters: [{ name: UI_STRINGS.dialogs.filterMfproj, extensions: ["mfproj"] }],
     });
     if (picked.canceled || picked.filePaths.length === 0) {
       return { canceled: true };
     }
     return openProjectFromPath(picked.filePaths[0]);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.getDependencyStatus, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const p = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+    const compId =
+      typeof p.compositionId === "string" && p.compositionId.trim()
+        ? p.compositionId.trim()
+        : workspaceManager.getActiveComposition()?.compositionId;
+    if (!compId) return null;
+    const ws = workspaceManager.getActiveWorkspace();
+    const isLocked = ws ? renderQueue.hasPendingOrActiveForScope(ws.projectId, compId) : false;
+    return workspaceManager.getCompositionDependencyStatus(compId, isLocked);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.previewDependencyResolution, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid previewDependencyResolution payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const compositionId = assertNonEmptyString(p.compositionId, "compositionId");
+    const findingId = assertNonEmptyString(p.findingId, "findingId");
+    const userApproved = p.userApproved === true;
+    return workspaceManager.previewDependencyResolution(
+      {
+        compositionId,
+        findingId,
+        userApproved,
+        overrideTestResolverOpts: testOnDemandOverride ?? undefined,
+      },
+      (projectId, compId) => renderQueue.hasPendingOrActiveForScope(projectId, compId)
+    );
+  });
+
+  ipcMain.handle(IPC_CHANNELS.applyDependencyResolution, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid applyDependencyResolution payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const proposalId = assertNonEmptyString(p.proposalId, "proposalId");
+    const res = await workspaceManager.applyPendingDependencyOperation({
+      proposalId,
+      previewManager,
+      hasPendingOrActiveRender: (projectId, compId) =>
+        renderQueue.hasPendingOrActiveForScope(projectId, compId),
+    });
+    if (res.ok) {
+      projectDirty = true;
+      latestUiExportSettings = workspaceManager.getActiveComposition()?.exportSettings ?? null;
+      emitWorkspaceUpdated();
+    }
+    return res;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.attachUserPackageDialog, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid attachUserPackageDialog payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const compositionId = assertNonEmptyString(p.compositionId, "compositionId");
+    const targetPackageName =
+      typeof p.targetPackageName === "string" && p.targetPackageName.trim()
+        ? p.targetPackageName.trim()
+        : undefined;
+    const picked = await dialog.showOpenDialog(studioWindow, {
+      title: UI_STRINGS.dialogs.attachLocalPkgTitle,
+      properties: ["openFile"],
+      filters: [{ name: UI_STRINGS.dialogs.filterLocalPkg, extensions: ["js", "mjs", "zip"] }],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    const res = await workspaceManager.previewUserPackageAttachment(
+      { compositionId, filePath: picked.filePaths[0], targetPackageName },
+      (projectId, compId) => renderQueue.hasPendingOrActiveForScope(projectId, compId)
+    );
+    return { canceled: false, ...res };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.previewUserPackageAttachment, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid previewUserPackageAttachment payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const compositionId = assertNonEmptyString(p.compositionId, "compositionId");
+    const filePath = assertNonEmptyString(p.filePath, "filePath");
+    const targetPackageName =
+      typeof p.targetPackageName === "string" && p.targetPackageName.trim()
+        ? p.targetPackageName.trim()
+        : undefined;
+    return workspaceManager.previewUserPackageAttachment(
+      { compositionId, filePath, targetPackageName },
+      (projectId, compId) => renderQueue.hasPendingOrActiveForScope(projectId, compId)
+    );
+  });
+
+  ipcMain.handle(IPC_CHANNELS.applyUserPackageAttachment, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid applyUserPackageAttachment payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const proposalId = assertNonEmptyString(p.proposalId, "proposalId");
+    const res = await workspaceManager.applyPendingDependencyOperation({
+      proposalId,
+      previewManager,
+      hasPendingOrActiveRender: (projectId, compId) =>
+        renderQueue.hasPendingOrActiveForScope(projectId, compId),
+    });
+    if (res.ok) {
+      projectDirty = true;
+      latestUiExportSettings = workspaceManager.getActiveComposition()?.exportSettings ?? null;
+      emitWorkspaceUpdated();
+    }
+    return res;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.cancelDependencyDiff, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const p = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+    workspaceManager.cancelPendingDependencyOp(
+      typeof p.proposalId === "string" ? p.proposalId : undefined
+    );
+    return { ok: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.runParityVerification, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid runParityVerification payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const compositionId = assertNonEmptyString(p.compositionId, "compositionId");
+    const result = await workspaceManager.verifyCompositionWebGlParityAutomated({
+      compositionId,
+      previewManager,
+      renderCoordinator: coordinator,
+      onStageProgress: (ev) => {
+        if (!studioContents.isDestroyed()) {
+          studioContents.send(IPC_CHANNELS.eventParityProgress, ev);
+        }
+      },
+    });
+    emitWorkspaceUpdated();
+    return result;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.markParityVerified, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid markParityVerified payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const compositionId = assertNonEmptyString(p.compositionId, "compositionId");
+    if (p.verified !== false) {
+      throw new Error(UI_STRINGS.mainMessages.manualParityOverrideForbidden);
+    }
+    const status = workspaceManager.invalidateCompositionParityEvidence(compositionId);
+    emitWorkspaceUpdated();
+    return { ok: Boolean(status), dependencyStatus: status };
   });
 
   ipcMain.handle(
@@ -1631,7 +1970,8 @@ export function registerStudioIpcHandlers(
       const ws = workspaceManager.getActiveWorkspace();
       const hasLiveSession = previewManager.getActiveSession() !== null;
       const snap = renderQueue.getSnapshot();
-      const liveQueueCount = snap.activeCount + snap.queuedCount;
+      const liveQueueCount =
+        snap.activeCount + snap.queuedCount + batchOrchestrator.getWaitingSubmissionCount();
       const reportedQueueCount =
         typeof p.activeOrQueuedCount === "number" &&
         Number.isInteger(p.activeOrQueuedCount) &&
@@ -1659,6 +1999,9 @@ export function registerStudioIpcHandlers(
     removeComposition,
     updateCompositionExportSettings,
     enqueueBatchRender,
+    cancelBatchRender: (batchId?: string, reason?: string) =>
+      batchOrchestrator.cancelBatch(batchId, reason),
+    getBatchRenderState: () => batchOrchestrator.getLatestBatchState(),
     getWorkspaceSnapshot: () => workspaceManager.getSnapshot(),
     saveProjectToPath,
     openProjectFromPath,
@@ -1670,9 +2013,20 @@ export function registerStudioIpcHandlers(
     getCompletedOutputPath(jobId: string) {
       return completedOutputs.get(jobId) ?? null;
     },
+    getStartupQueueCapacityDecision() {
+      return { ...startupQueueCapacity };
+    },
+    setOnDemandResolverTestOverride(opts) {
+      testOnDemandOverride = opts;
+    },
+    setOutputDirFsProbeOverrideForTest(ops) {
+      testOutputDirProbeOverride = ops;
+    },
     async dispose() {
+      batchOrchestrator.cancelBatch(undefined, "controller_disposed");
       telemetryService.dispose();
       exportTickets.clear();
+      customRenderOutputDir = null;
       completedOutputs.clear();
       for (const pending of pendingImports.values()) {
         await purgeSessionDirectoryAsync(pending.workingDir).catch(() => {});

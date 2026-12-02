@@ -1,0 +1,56 @@
+{
+  "t3cDiscrete": {
+    "testId": "T3_c_encode_stage_multiworker",
+    "workerPid": 17724,
+    "cancelSent": true,
+    "cancelTriggerStage": "encode",
+    "cancelTriggerFrames": 120,
+    "seenStages": [
+      "compile",
+      "extract_video",
+      "process_audio",
+      "start_browsers",
+      "capture",
+      "encode"
+    ],
+    "observedDescendants": [
+      6344,
+      14036,
+      16108,
+      8892,
+      20780,
+      14388,
+      6928,
+      17752,
+      4736,
+      20056,
+      18720,
+      9304
+    ],
+    "result": {
+      "type": "error",
+      "jobId": "t3_c_mw",
+      "pid": 17724,
+      "wallMs": 16350,
+      "abortToExitMs": 3232,
+      "name": "RenderCancelledError",
+      "reason": "aborted",
+      "message": "render_cancelled",
+      "isRenderCancelledError": true,
+      "jobStatus": "cancelled",
+      "jobOutcome": "cancelled",
+      "failedStage": null,
+      "responseAfterCancelMs": 3619
+    },
+    "orphansAfterCancel": [],
+    "txState": {
+      "txDirExists": false,
+      "tempFilesInStage": [],
+      "outputExists": false,
+      "outputSize": 0
+    },
+    "workerAliveAfterCancel": true,
+    "emergencyCleanup": []
+  },
+  "workerPid": 17724
+}

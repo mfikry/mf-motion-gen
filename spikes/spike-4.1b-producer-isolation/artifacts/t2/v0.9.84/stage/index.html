@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <script src="./assets/gsap.min.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; background: #000; overflow: hidden; }
+    #root { position: relative; width: 1920px; height: 1080px; background: #000; }
+    #flash { position: absolute; left: 760px; top: 340px; width: 400px; height: 400px; background: #ffffff; opacity: 0; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="7" data-width="1920" data-height="1080" data-fps="30">
+    <div id="flash"></div>
+    <audio id="click-track" src="./impulse_7s.wav" data-start="0" data-duration="7"></audio>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    // Flash active exclusively on F30 (1.0000s), F90 (3.0000s), F150 (5.0000s) with 2s tail to 7.0s
+    const eps = 0.001;
+    for (const sec of [1.0, 3.0, 5.0]) {
+      tl.set("#flash", { opacity: 1 }, sec - eps);
+      tl.set("#flash", { opacity: 0 }, sec + (1 / 30) - eps);
+    }
+    tl.to({}, { duration: 7.0 }, 0);
+    window.__timelines["main"] = tl;
+  </script>
+</body>
+</html>

@@ -26,6 +26,8 @@ if (!fs.existsSync(electronExe)) {
 
 const cleanEnv = { ...process.env };
 delete cleanEnv.ELECTRON_RUN_AS_NODE;
+delete cleanEnv.MF_E2E_SCRIPT;
+delete cleanEnv.MF_SMOKE_REQUEST_JSON;
 
 const child = spawn(electronExe, [mainEntry, ...process.argv.slice(2)], {
   cwd: repoRoot,

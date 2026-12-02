@@ -26,6 +26,8 @@ export interface RenderWorkerHostOptions {
   workerReadyTimeoutMs?: number;
   heartbeatIntervalMs?: number;
   hangTimeoutMs?: number;
+  startupTimeoutMs?: number;
+  captureStallTimeoutMs?: number;
   cancelGraceTimeoutMs?: number;
 }
 
@@ -58,6 +60,13 @@ interface PendingJobState {
   stagePattern: string;
   startedAt: number;
   lastHeartbeatAt: number;
+  lastPongAt: number;
+  lastProgressAt: number;
+  lastAdvanceAt: number;
+  lastFramesRendered: number;
+  hasCapturedFirstFrame: boolean;
+  startupTimeoutMs: number;
+  captureStallTimeoutMs: number;
   onProgress?: (event: RenderProgressEvent) => void;
   onDiagnostic?: (signal: WorkerDiagnosticSignal) => void;
   jobStderrTail: string;
@@ -86,6 +95,8 @@ export class RenderWorkerHost {
   private readonly workerReadyTimeoutMs: number;
   private readonly heartbeatIntervalMs: number;
   private readonly hangTimeoutMs: number;
+  private readonly startupTimeoutMs: number;
+  private readonly captureStallTimeoutMs: number;
   private readonly cancelGraceTimeoutMs: number;
 
   private child: Electron.UtilityProcess | null = null;
@@ -104,9 +115,11 @@ export class RenderWorkerHost {
 
   constructor(options: RenderWorkerHostOptions = {}) {
     this.workerEntryPath = options.workerEntryPath ?? DEFAULT_WORKER_ENTRY;
-    this.workerReadyTimeoutMs = options.workerReadyTimeoutMs ?? 15_000;
+    this.workerReadyTimeoutMs = options.workerReadyTimeoutMs ?? 20_000;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 2_000;
-    this.hangTimeoutMs = options.hangTimeoutMs ?? 10_000;
+    this.hangTimeoutMs = options.hangTimeoutMs ?? 15_000;
+    this.startupTimeoutMs = options.startupTimeoutMs ?? Math.max(60_000, this.hangTimeoutMs);
+    this.captureStallTimeoutMs = options.captureStallTimeoutMs ?? Math.max(45_000, this.hangTimeoutMs);
     this.cancelGraceTimeoutMs = options.cancelGraceTimeoutMs ?? 4_500;
   }
 
@@ -231,12 +244,12 @@ export class RenderWorkerHost {
         }
       });
       child.once("spawn", () => {
-        setTimeout(done, 350);
+        setTimeout(done, 2_500);
       });
     });
 
     child.once("exit", (code) => {
-      this.handleUnexpectedOrPostExit(code);
+      this.handleUnexpectedOrPostExit(code, child);
     });
 
     await pidPromise;
@@ -247,12 +260,49 @@ export class RenderWorkerHost {
     return readyPromise;
   }
 
+  private recordStageTransition(job: PendingJobState, stage: string | null | undefined, timestampMs: number): boolean {
+    if (!stage || stage === job.lastStage) return false;
+    job.lastStage = stage;
+    job.stageHistory.push({
+      stage,
+      timestamp: new Date(timestampMs).toISOString(),
+      elapsedMs: Math.max(0, timestampMs - job.startedAt),
+    });
+    return true;
+  }
+
   private handleWorkerMessage(msg: WorkerToMainMessage): void {
     if (!msg || typeof msg !== "object") return;
 
     if (msg.type === "pong") {
       if (this.activeJob) {
-        this.activeJob.lastHeartbeatAt = Date.now();
+        const now = Date.now();
+        this.activeJob.lastPongAt = now;
+        this.activeJob.lastHeartbeatAt = now;
+        if (msg.stage) {
+          this.recordStageTransition(this.activeJob, msg.stage, now);
+        }
+      }
+      return;
+    }
+
+    if (msg.type === "workerDiagnosticLog") {
+      const lineText = `${msg.line}\n`;
+      this.stderrTail = (this.stderrTail + lineText).slice(-4000);
+      if (this.activeJob && this.activeJob.request.jobId === msg.jobId) {
+        this.activeJob.jobStderrTail = (this.activeJob.jobStderrTail + lineText).slice(-4000);
+        if (msg.stageHint) {
+          this.recordStageTransition(this.activeJob, msg.stageHint, msg.timestampMs);
+        }
+        if (msg.level === "error" || msg.level === "warning") {
+          this.activeJob.onDiagnostic?.({
+            jobId: msg.jobId,
+            level: msg.level,
+            event: "worker_stderr",
+            stage: msg.stageHint ?? this.activeJob.lastStage,
+            message: msg.line,
+          });
+        }
       }
       return;
     }
@@ -266,17 +316,21 @@ export class RenderWorkerHost {
 
     if (msg.type === "progress") {
       if (this.activeJob && this.activeJob.request.jobId === msg.event.jobId) {
-        this.activeJob.lastHeartbeatAt = Date.now();
+        const job = this.activeJob;
+        const now = Date.now();
+        job.lastHeartbeatAt = now;
+        job.lastProgressAt = now;
         const stage = msg.event.stageCode || msg.event.currentStage || null;
-        if (stage && stage !== this.activeJob.lastStage) {
-          this.activeJob.lastStage = stage;
-          this.activeJob.stageHistory.push({
-            stage,
-            timestamp: new Date(msg.event.timestampMs).toISOString(),
-            elapsedMs: Math.max(0, msg.event.timestampMs - this.activeJob.startedAt),
-          });
+        const stageChanged = this.recordStageTransition(job, stage, msg.event.timestampMs);
+        const frames = typeof msg.event.framesRendered === "number" ? msg.event.framesRendered : 0;
+        if (frames >= 1 || stage === "capture" || stage === "encode" || stage === "finalizing") {
+          job.hasCapturedFirstFrame = true;
         }
-        this.activeJob.onProgress?.(msg.event);
+        if (stageChanged || frames > job.lastFramesRendered || msg.event.stageDone !== null) {
+          job.lastFramesRendered = Math.max(job.lastFramesRendered, frames);
+          job.lastAdvanceAt = now;
+        }
+        job.onProgress?.(msg.event);
       }
       return;
     }
@@ -304,7 +358,11 @@ export class RenderWorkerHost {
     }
   }
 
-  private handleUnexpectedOrPostExit(exitCode: number): void {
+  private handleUnexpectedOrPostExit(exitCode: number, exitedChild?: Electron.UtilityProcess): void {
+    if (exitedChild && this.child && this.child !== exitedChild) {
+      // Stale exit event from a previously terminated worker must never clobber a newly spawned worker.
+      return;
+    }
     this.stopHeartbeatMonitor();
     const exitedPid = this.workerPid;
     const job = this.activeJob;
@@ -350,20 +408,43 @@ export class RenderWorkerHost {
       const job = this.activeJob;
       if (!job || job.settled || !this.port) return;
 
-      const silentMs = Date.now() - job.lastHeartbeatAt;
-      if (silentMs > this.hangTimeoutMs) {
+      const now = Date.now();
+      const pongSilentMs = now - job.lastPongAt;
+      if (pongSilentMs > this.hangTimeoutMs) {
         this.forceTerminateForWatchdog(
           job.request.jobId,
-          `Worker unresponsive to heartbeat ping for ${silentMs}ms (limit ${this.hangTimeoutMs}ms)`
+          `Worker unresponsive to heartbeat ping for ${pongSilentMs}ms (limit ${this.hangTimeoutMs}ms, stage=${job.lastStage ?? "worker_ready"}, pingSeq=${this.pingSeq})`
         );
         return;
+      }
+
+      if (!job.hasCapturedFirstFrame && job.startupTimeoutMs > 0) {
+        const startupElapsedMs = now - job.startedAt;
+        if (startupElapsedMs > job.startupTimeoutMs) {
+          this.forceTerminateForWatchdog(
+            job.request.jobId,
+            `Render startup/first-frame exceeded ${job.startupTimeoutMs}ms at stage "${job.lastStage ?? "worker_ready"}" (elapsed=${startupElapsedMs}ms, workerPongAge=${pongSilentMs}ms)`
+          );
+          return;
+        }
+      }
+
+      if (job.hasCapturedFirstFrame && job.captureStallTimeoutMs > 0) {
+        const stallMs = now - job.lastAdvanceAt;
+        if (stallMs > job.captureStallTimeoutMs) {
+          this.forceTerminateForWatchdog(
+            job.request.jobId,
+            `Render capture/encode stalled for ${stallMs}ms at stage "${job.lastStage ?? "capture"}" (limit=${job.captureStallTimeoutMs}ms, framesRendered=${job.lastFramesRendered})`
+          );
+          return;
+        }
       }
 
       this.pingSeq += 1;
       const pingMsg: MainToWorkerMessage = {
         type: "ping",
         seq: this.pingSeq,
-        sentAtMs: Date.now(),
+        sentAtMs: now,
       };
       this.port.postMessage(pingMsg);
     }, this.heartbeatIntervalMs);
@@ -480,6 +561,15 @@ export class RenderWorkerHost {
 
     let readyInfo: { pid: number; nodeVersion: string; electronVersion: string | null };
     const wasCold = !this.child || !this.port || this.workerPid === null;
+    if (wasCold) {
+      onDiagnostic?.({
+        jobId: request.jobId,
+        level: "info",
+        event: "stage_transition",
+        stage: "worker_starting",
+        message: "Entered render stage \"worker_starting\"",
+      });
+    }
     try {
       readyInfo = await this.ensureWorkerReady();
     } catch (err) {
@@ -561,7 +651,7 @@ export class RenderWorkerHost {
         jobId: request.jobId,
         level: "info",
         event: "worker_spawned",
-        stage: "worker_init",
+        stage: "worker_starting",
         message: `Spawned isolated RenderWorker (pid=${readyInfo.pid})`,
         metadata: { workerPid: readyInfo.pid, nodeVersion: readyInfo.nodeVersion },
       });
@@ -570,7 +660,7 @@ export class RenderWorkerHost {
       jobId: request.jobId,
       level: "info",
       event: "worker_ready",
-      stage: "worker_init",
+      stage: "worker_ready",
       message: `RenderWorker ready (pid=${readyInfo.pid}, reused=${!wasCold})`,
       metadata: { workerPid: readyInfo.pid, reused: !wasCold },
     });
@@ -582,6 +672,9 @@ export class RenderWorkerHost {
 
     return new Promise<WorkerRenderExecution>((resolve) => {
       const now = Date.now();
+      const effectiveStartupTimeoutMs = request.startupTimeoutMs ?? this.startupTimeoutMs;
+      const effectiveCaptureStallTimeoutMs = request.captureStallTimeoutMs ?? this.captureStallTimeoutMs;
+      const initialStage = "worker_ready";
       this.activeJob = {
         request,
         baselinePids,
@@ -589,13 +682,26 @@ export class RenderWorkerHost {
         stagePattern,
         startedAt: now,
         lastHeartbeatAt: now,
+        lastPongAt: now,
+        lastProgressAt: now,
+        lastAdvanceAt: now,
+        lastFramesRendered: 0,
+        hasCapturedFirstFrame: false,
+        startupTimeoutMs: effectiveStartupTimeoutMs,
+        captureStallTimeoutMs: effectiveCaptureStallTimeoutMs,
         onProgress,
         onDiagnostic,
         jobStderrTail: "",
         workerExitCode: null,
         watchdogReason: null,
-        stageHistory: [],
-        lastStage: null,
+        stageHistory: [
+          {
+            stage: initialStage,
+            timestamp: new Date(now).toISOString(),
+            elapsedMs: 0,
+          },
+        ],
+        lastStage: initialStage,
         cleanupActions: [],
         settled: false,
         cancelTimer: null,

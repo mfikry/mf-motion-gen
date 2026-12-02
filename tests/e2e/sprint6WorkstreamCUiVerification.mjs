@@ -71,9 +71,9 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
   assert.equal(initUi.state.queueSnapshot.activeCount, 0);
   assert.equal(initUi.state.queueSnapshot.queuedCount, 0);
   assert.ok(initUi.state.telemetry, "Initial telemetry snapshot must load");
-  assert.match(initUi.telemetryText, /Electron RAM:/);
-  assert.match(initUi.telemetryText, /Ext Worker RAM: N\/A/);
-  assert.match(initUi.telemetryText, /ETA: N\/A/);
+  assert.match(initUi.telemetryText, /RAM Electron:/);
+  assert.match(initUi.telemetryText, /RAM Worker Ekst: T\/A/);
+  assert.match(initUi.telemetryText, /Estimasi: T\/A/);
 
   const firstSampleMs = initUi.state.telemetry.sampledAtMs;
   await sleep(1750);
@@ -220,7 +220,7 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
     await studioWin.webContents.executeJavaScript(`document.getElementById("btnExportJobLog").click()`);
     await sleep(150);
     const cancelMsg = await studioWin.webContents.executeJavaScript(`document.getElementById("lblLogExportStatus").textContent`);
-    assert.match(cancelMsg, /canceled/i);
+    assert.match(cancelMsg, /dibatalkan/i);
     assert.equal(fs.existsSync(canceledPathProbe), false);
 
     const exportOutPath = path.join(workRoot, "exported-ui-log.json");
@@ -228,7 +228,7 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
     await studioWin.webContents.executeJavaScript(`document.getElementById("btnExportJobLog").click()`);
     await sleep(150);
     const okMsg = await studioWin.webContents.executeJavaScript(`document.getElementById("lblLogExportStatus").textContent`);
-    assert.match(okMsg, /Exported:/);
+    assert.match(okMsg, /Log berhasil di-export:/);
     assert.equal(fs.existsSync(exportOutPath), true);
     const exportedJson = JSON.parse(fs.readFileSync(exportOutPath, "utf8"));
     assert.equal(exportedJson.jobLog.jobId, job2.jobId);

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <script src="/assets/gsap.min.js"></script>
+  <script>
+    // Original window.__timelines created and cached BEFORE adapter attaches Proxy
+    window.__timelines = {};
+    const __cachedOriginalTimelinesRef = window.__timelines;
+    window.__cachedOriginalTimelinesRef_ref = __cachedOriginalTimelinesRef;
+  </script>
+  <script>
+(() => {
+  const warnings = [];
+  const trapEvents = [];
+  let activeMainTimeline = null;
+
+  function resolveTimelineFromStore(store) {
+    if (!store || typeof store !== "object") return null;
+    if (store.main && typeof store.main.seek === "function") return store.main;
+    return null;
+  }
+
+  function makeTimelinesProxy(targetObj) {
+    const obj = targetObj && typeof targetObj === "object" ? targetObj : {};
+    return new Proxy(obj, {
+      set(target, prop, value) {
+        trapEvents.push({ via: "proxy_set", prop: String(prop) });
+        const res = Reflect.set(target, prop, value);
+        if (prop === "main") {
+          if (value && typeof value.seek === "function") {
+            activeMainTimeline = value;
+          } else {
+            warnings.push("[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] __timelines.main missing seek()");
+          }
+        } else {
+          if (!target.main) {
+            warnings.push("[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] registered key=" + String(prop) + " without 'main'");
+          }
+        }
+        return res;
+      },
+      deleteProperty(target, prop) {
+        if (prop === "main") activeMainTimeline = null;
+        return Reflect.deleteProperty(target, prop);
+      }
+    });
+  }
+
+  let proxiedTimelines = makeTimelinesProxy(
+    typeof window.__timelines === "object" && window.__timelines !== null ? window.__timelines : {}
+  );
+  activeMainTimeline = resolveTimelineFromStore(proxiedTimelines);
+
+  try {
+    Object.defineProperty(window, "__timelines", {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return proxiedTimelines;
+      },
+      set(newVal) {
+        if (!newVal || typeof newVal !== "object") {
+          warnings.push("[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] __timelines assigned non-object");
+          return;
+        }
+        proxiedTimelines = makeTimelinesProxy(newVal);
+        const foundMain = resolveTimelineFromStore(newVal);
+        if (foundMain) {
+          activeMainTimeline = foundMain;
+        } else {
+          const keys = Object.keys(newVal);
+          if (keys.length > 0) {
+            warnings.push("[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] keys=" + keys.join(",") + " without 'main'");
+          }
+        }
+      }
+    });
+  } catch (e) {
+    warnings.push("[WARNING: UNSUPPORTED / NON-CONFIGURABLE TIMELINE PROPERTY] __timelines defineProperty failed: " + e.message);
+  }
+
+  // Preflight check before hooking window.timeline
+  const timelineDesc = Object.getOwnPropertyDescriptor(window, "timeline");
+  if (timelineDesc && timelineDesc.configurable === false) {
+    warnings.push("[WARNING: UNSUPPORTED / NON-CONFIGURABLE TIMELINE PROPERTY] window.timeline is configurable: false; skipped safely without breaking __timelines");
+  } else {
+    try {
+      let legacyTimeline = timelineDesc && "value" in timelineDesc ? timelineDesc.value : undefined;
+      Object.defineProperty(window, "timeline", {
+        configurable: true,
+        enumerable: true,
+        get() {
+          return legacyTimeline;
+        },
+        set(val) {
+          legacyTimeline = val;
+          if (val && typeof val.seek === "function") {
+            if (!proxiedTimelines.main) {
+              proxiedTimelines.main = val;
+            }
+            activeMainTimeline = proxiedTimelines.main || val;
+          } else {
+            warnings.push("[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] window.timeline assigned non-seekable object");
+          }
+        }
+      });
+    } catch (e) {
+      warnings.push("[WARNING: UNSUPPORTED / NON-CONFIGURABLE TIMELINE PROPERTY] window.timeline hook error: " + e.message);
+    }
+  }
+
+  function getActiveTimeline() {
+    if (proxiedTimelines && proxiedTimelines.main && typeof proxiedTimelines.main.seek === "function") {
+      return proxiedTimelines.main;
+    }
+    return activeMainTimeline;
+  }
+
+  window.__hf = {
+    get duration() {
+      const tl = getActiveTimeline();
+      if (!tl || typeof tl.duration !== "function") return 0;
+      return tl.duration();
+    },
+    async seek(t) {
+      const tl = getActiveTimeline();
+      if (!tl || typeof tl.seek !== "function") {
+        throw new Error("NO_ACTIVE_SEEKABLE_TIMELINE");
+      }
+      if (typeof tl.pause === "function") tl.pause();
+      tl.seek(t, true);
+      return tl.time();
+    },
+    __getDiagnostics() {
+      return {
+        hasActiveTimeline: Boolean(getActiveTimeline()),
+        hasInterceptedSetEvent: trapEvents.length > 0 || Boolean(activeMainTimeline),
+        trapEvents: [...trapEvents],
+        warnings: [...warnings],
+        keys: proxiedTimelines ? Object.keys(proxiedTimelines) : [],
+      };
+    }
+  };
+
+  window.addEventListener("load", () => {
+    setTimeout(() => {
+      if (!getActiveTimeline() && warnings.length === 0) {
+        warnings.push("[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] No timeline registered on load (possible closed IIFE scope or uncaptured raw reference)");
+      }
+    }, 0);
+  });
+})();
+</script>
+</head>
+<body>
+  <div id="box" style="width:100px;height:100px;background:#0af;"></div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.to("#box", { x: 400, duration: 4 });
+    // Nested assignment via pre-Proxy cached reference to original window.__timelines object:
+    // This mutates the underlying backing object directly, bypassing Proxy 'set' trap!
+    window.__cachedOriginalTimelinesRef_ref["main"] = tl;
+  </script>
+</body>
+</html>

@@ -1,0 +1,314 @@
+{
+  "referenceUsedForRound2": "artifacts\\t2\\c1_near_version_156_0_8078_80",
+  "round2": {
+    "preflight": {
+      "ok": true,
+      "hasWindowHf": false,
+      "duration": 10
+    },
+    "t3aCounts": {
+      "frameDropCount": 0,
+      "staleOrMultiPaintInWindowCount": 8,
+      "orphanPaintEventsOutsideWindowCount": 18,
+      "duplicateAcrossDistinctTimestampCount": 0,
+      "unmatchedOrphanCount": 0,
+      "matchedExpectedCount": 9
+    },
+    "t3aDeterminism": [
+      {
+        "frameIndex": 0,
+        "baseLabel": "fwd_F0",
+        "compareLabel": "bwd_F0",
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf"
+      },
+      {
+        "frameIndex": 30,
+        "baseLabel": "fwd_F30",
+        "compareLabel": "bwd_F30",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2073596,
+        "totalPixels": 2073600,
+        "exactPct": 99.9998,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 1,
+        "meanRgbDiff": 0,
+        "psnrRgb": 110.0487
+      },
+      {
+        "frameIndex": 150,
+        "baseLabel": "fwd_F150",
+        "compareLabel": "repeat_F150",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2067722,
+        "totalPixels": 2073600,
+        "exactPct": 99.7165,
+        "withinLe5Pct": 99.9817,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 10,
+        "meanRgbDiff": 0.0044,
+        "psnrRgb": 66.0941
+      },
+      {
+        "frameIndex": 270,
+        "baseLabel": "fwd_F270",
+        "compareLabel": "rand_F270",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2064902,
+        "totalPixels": 2073600,
+        "exactPct": 99.5805,
+        "withinLe5Pct": 99.9701,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 10,
+        "meanRgbDiff": 0.0071,
+        "psnrRgb": 64.0038
+      }
+    ],
+    "t3bDeterminism": [
+      {
+        "frameIndex": 0,
+        "baseLabel": "fwd_F0",
+        "compareLabel": "bwd_F0",
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf"
+      },
+      {
+        "frameIndex": 30,
+        "baseLabel": "fwd_F30",
+        "compareLabel": "bwd_F30",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2073596,
+        "totalPixels": 2073600,
+        "exactPct": 99.9998,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 1,
+        "meanRgbDiff": 0,
+        "psnrRgb": 110.0487
+      },
+      {
+        "frameIndex": 150,
+        "baseLabel": "fwd_F150",
+        "compareLabel": "repeat_F150",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2067703,
+        "totalPixels": 2073600,
+        "exactPct": 99.7156,
+        "withinLe5Pct": 99.9817,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 10,
+        "meanRgbDiff": 0.0044,
+        "psnrRgb": 66.0932
+      },
+      {
+        "frameIndex": 270,
+        "baseLabel": "fwd_F270",
+        "compareLabel": "rand_F270",
+        "sameRgbaSha256": false,
+        "sameDimensions": true,
+        "byteExact": false,
+        "exactPixels": 2064899,
+        "totalPixels": 2073600,
+        "exactPct": 99.5804,
+        "withinLe5Pct": 99.9701,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 10,
+        "meanRgbDiff": 0.0071,
+        "psnrRgb": 64.0037
+      }
+    ],
+    "t3bSampleParityVsRef": [
+      {
+        "label": "fwd_F0",
+        "vsReference": {
+          "psnr": 45.452624,
+          "ssim": 0.986946,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "fwd_F30",
+        "vsReference": {
+          "psnr": 45.82672,
+          "ssim": 0.988876,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "fwd_F150",
+        "vsReference": {
+          "psnr": 39.033846,
+          "ssim": 0.987922,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "fwd_F270",
+        "vsReference": {
+          "psnr": 45.164229,
+          "ssim": 0.988193,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "fwd_F299",
+        "vsReference": {
+          "psnr": 45.164351,
+          "ssim": 0.988194,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "repeat_F150",
+        "vsReference": {
+          "psnr": 39.048622,
+          "ssim": 0.988056,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "bwd_F0",
+        "vsReference": {
+          "psnr": 45.452624,
+          "ssim": 0.986946,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "bwd_F30",
+        "vsReference": {
+          "psnr": 45.826718,
+          "ssim": 0.988876,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      },
+      {
+        "label": "rand_F270",
+        "vsReference": {
+          "psnr": 45.075423,
+          "ssim": 0.987974,
+          "psnrExit": 0,
+          "ssimExit": 0
+        }
+      }
+    ]
+  },
+  "round1": {
+    "preflight": {
+      "ok": true,
+      "hasWindowHf": false,
+      "duration": 8
+    },
+    "t3aCounts": {
+      "frameDropCount": 0,
+      "staleOrMultiPaintInWindowCount": 5,
+      "orphanPaintEventsOutsideWindowCount": 12,
+      "duplicateAcrossDistinctTimestampCount": 0
+    },
+    "t3aDeterminism": [
+      {
+        "frameIndex": 0,
+        "baseLabel": "fwd_F0",
+        "compareLabel": "bwd_F0",
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf"
+      },
+      {
+        "frameIndex": 120,
+        "baseLabel": "fwd_F120",
+        "compareLabel": "bwd_F120",
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf"
+      }
+    ],
+    "t3bDeterminism": [
+      {
+        "frameIndex": 0,
+        "baseLabel": "fwd_F0",
+        "compareLabel": "bwd_F0",
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf"
+      },
+      {
+        "frameIndex": 120,
+        "baseLabel": "fwd_F120",
+        "compareLabel": "bwd_F120",
+        "sameRgbaSha256": true,
+        "sameDimensions": true,
+        "byteExact": true,
+        "exactPixels": 2073600,
+        "totalPixels": 2073600,
+        "exactPct": 100,
+        "withinLe5Pct": 100,
+        "gt50Pixels": 0,
+        "maxChannelDiff": 0,
+        "meanRgbDiff": 0,
+        "psnrRgb": "Inf"
+      }
+    ]
+  }
+}

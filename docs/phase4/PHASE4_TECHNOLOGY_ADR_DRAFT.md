@@ -1,7 +1,7 @@
 # MF Motion Gen 2.0 — Architecture Decision Records (ADR)
-## Phase 4: Technology Evaluation & Selection (Final Validation Draft)
+## Phase 4: Technology Evaluation & Selection (Final Polish Draft)
 
-**Dokumen:** Architecture Decision Records (ADR) Final Validation Draft  
+**Dokumen:** Architecture Decision Records (ADR) Final Polish Draft  
 **Tahap:** Phase 4 — Architecture & Design  
 **Tanggal:** 24 November 2026  
 **Penulis:** Antigravity (Implementation Engineer & Technical Researcher)  
@@ -11,35 +11,28 @@
 
 ---
 
-## Bagian Khusus: PM Review Corrections & Decision Status
+## Bagian Khusus: PM Final Polish Corrections & Decision Status
 
-Revisi ini menyelesaikan seluruh temuan akhir dari Project Manager (PM):
-1. **ADR-001 & ADR-002 (Electron Lifecycle & Node Runtime Cadence):**
-   - Menghapus terminologi "LTS" untuk Electron 46/47; menggunakan istilah resmi **stable release** dan **supported releases** (kebijakan resmi hanya mendukung 3 rilis major terakhir).
-   - Menegaskan jadwal resmi: **Electron 45 EOL pada 27 April 2027**; **Electron 46 stable dijadwalkan pada 5 Januari 2027 (tentatif)** dengan cadence rilis ~8 minggu.
-   - Menegaskan bahwa runtime Node.js terikat langsung (*tightly bound*) pada versi yang dipaketkan oleh Electron target (bukan runtime independen yang permanen).
-   - Menolak penguncian permanen pada Electron 45.4.1 dan menetapkan matriks pengujian regresi visual saat upgrade versi.
-   - *Status: Proposed (Menunggu Persetujuan PM & PO).*
-2. **ADR-003 & ADR-006 (HyperFrames Engine, Parity Wording & chrome-headless-shell):**
-   - Memperbaiki klaim paritas: menyematkan biner renderer/browser (*pinned engine*) meminimalkan variasi versi browser engine, namun **paritas piksel eksak (*exact bit-level pixel parity*) tetap dipengaruhi oleh font rasterizer, akselerasi GPU/Skia display list, codec colorspace conversion, dan lingkungan host**.
-   - Mengkaji arsitektur internal HyperFrames yang mengandalkan biner tersemat `chrome-headless-shell` dan Chrome DevTools Protocol (CDP) `HeadlessExperimental.beginFrame`.
-   - Menyajikan matriks komparasi 8 dimensi antara Opsi A (Hybrid) vs Opsi B (Unified Engine).
-   - Menetapkan gerbang validasi wajib (*Spike Test 4.1-A*) sebelum keputusan akhir diambil.
-   - *Status: Pending Validation Gate (Spike Test 4.1-A).*
-3. **ADR-004 (HTML / GSAP Authoring Compatibility & Seek Protocols):**
-   - Memverifikasi kontrak dasar `window.__hf`: hanya mencakup properti `duration` (numerik detik) dan `seek(timeInSeconds)`. Properti `media` **tidak dijadikan properti wajib**, melainkan dijelaskan sebagai integrasi opsional terpisah jika komposisi memuat elemen audio/video lokal.
-   - Menangani pendaftaran timeline yang tertunda (*late timeline registration*) secara eksplisit via getter/setter trap atau event listener.
-   - Mengevaluasi parameter `suppressEvents = true` pada GSAP `.seek()` terhadap dependensi callback (`onUpdate`, `onComplete`, `call()`).
-   - Menolak klaim bahwa seluruh animasi GSAP otomatis kompatibel; jika terdeteksi struktur timeline atau callback ambigu, sistem wajib mengeluarkan status `[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY]`.
-   - Mengeliminasi modifikasi visibilitas manual elemen `.clip` sebelum validasi empiris di Milestone 4.1.
-   - *Status: Proposed (Menunggu Persetujuan PM & PO).*
-4. **ADR-005 (Re-evaluasi `@hyperframes/producer` vs Custom FFmpeg Pipeline):**
-   - Mengakui bahwa dokumentasi upstream `@hyperframes/producer` menyebutkan dukungan untuk: **audio mixing, MP4 H.264, MOV transparent ProRes 4444, dan pembatalan berbasis `AbortSignal`**.
-   - Menyajikan matriks komparasi yang membedakan: (1) Kemampuan yang didokumentasikan upstream, (2) Kemampuan yang telah terbukti pada versi tertentu, dan (3) Kemampuan yang belum divalidasi.
-   - Memprioritaskan pengujian empiris terhadap kandidat pinned `@hyperframes/producer` versi 0.9.86 pada Spike Test 4.1-B (tanpa menambah dependensi sekarang) untuk memvalidasi: ProRes 4444, presisi alpha channel, format piksel (`yuva444p12le`), audio mixing, kualitas output, pembatalan `AbortSignal`, serta kompatibilitas aset lokal/font/HTML Gemini.
-   - Menyoroti perilaku Producer terkait pengunduhan remote scripts/stylesheets dan menetapkan keharusan isolasi offline (*default-deny*).
-   - Mendokumentasikan implikasi lisensi GPL v3 untuk biner eksternal Gyan.dev dan menandai kebutuhan **Legal Review**.
+Revisi ini menindaklanjuti seluruh butir perbaikan residual dari tinjauan akhir Project Manager (PM):
+1. **ADR-003 & ADR-006 (HyperFrames Version Lineage & Parity Wording):**
+   - Menetapkan **v0.9.84** sebagai *Phase 3 validated baseline* yang telah terbukti secara empiris.
+   - Mencatat **v0.9.87** sebagai *latest release candidate* per 24 November 2026 (rilis upstream npm terbaru).
+   - Mempertahankan **v0.9.86** dalam perbandingan kompatibilitas arsitektur.
+   - Menegaskan bahwa baseline produksi **TIDAK otomatis dinaikkan ke v0.9.87** sebelum melalui gerbang validasi visual.
+   - Mengoreksi pernyataan paritas: biner pinned renderer mengurangi variasi versi, namun **exact pixel parity tetap dipengaruhi oleh font rasterizer, akselerasi GPU/Skia display list, konversi colorspace codec, dan sistem operasi host**.
+   - *Status: Proposed / Pending Validation Gate (Spike Test 4.1-A).*
+2. **ADR-005 (Evaluasi Format Piksel MOV Producer & Komparasi 10-bit vs 12-bit):**
+   - Dokumentasi upstream `@hyperframes/producer` menunjukkan keluaran MOV ProRes 4444 menggunakan format piksel **`yuva444p10le`** (10-bit color + 10-bit alpha).
+   - Custom FFmpeg CLI pada Phase 3 menghasilkan format **`yuva444p12le`** (12-bit per encoder `prores_ks`).
+   - Producer **tidak diwajibkan menghasilkan format 12-bit (`yuva444p12le`) untuk dinyatakan lulus evaluasi**. Evaluasi menitikberatkan pada: preservasi transparansi alpha (mathematically lossless), kualitas visual RGB, sinkronisasi audio, kompatibilitas NLE broadcast (Premiere, DaVinci, FCPX), dan kepastian format piksel via `ffprobe`. Format 10-bit `yuva444p10le` merupakan standar resmi broadcast ProRes 4444 yang sepenuhnya memenuhi kebutuhan produk.
+   - Menyoroti perilaku Producer dalam mengunduh remote scripts/stylesheets dan menetapkan pencegatan sandbox luring (*default-deny offline*).
    - *Status: Proposed (Menunggu Spike Test 4.1-B & Legal Review).*
+3. **ADR-004 (Deteksi GSAP Late Timeline Registration, Cakupan Proxy & Batas Observasi):**
+   - Mengakui bahwa getter/setter trap sederhana pada `window.__timelines` hanya mendeteksi penggantian objek utuh (`window.__timelines = ...`), dan **gagal mendeteksi nested assignment** (`window.__timelines["main"] = tl`) jika objek sudah diinisialisasi sebelumnya.
+   - Merancang deteksi registrasi menggunakan kombinasi **`Proxy` interceptor** pada `window.__timelines` dan fallback observer siklus dokumen (`DOMContentLoaded`, `load`).
+   - Memperjelas cakupan Proxy: **hanya direct assignment melalui `window.__timelines` yang telah dibungkus Proxy yang didukung** (`window.__timelines = { main: tl }` dan `window.__timelines["main"] = tl`). Pola di luar cakupan tersebut (misal variabel lokal closure/IIFE tertutup atau cached raw reference sebelum Proxy terpasang) tidak dapat tertangkap.
+   - Menyediakan matriks 6 kasus uji (*test cases*), termasuk pola yang tidak tertangkap (*uncaught pattern*).
+   - *Status: Proposed (Menunggu Persetujuan PM & PO).*
 
 ---
 
@@ -137,11 +130,13 @@ Menghapus seluruh dependensi biner `node.exe` eksternal dari installer produksi,
 ### 1. Context & Problem Statement
 Mesin render bertugas mengeksekusi seeking waktu absolut secara deterministik pada dokumen HTML impor, menangkap buffer gambar mentah per frame, dan mengalirkannya ke encoder video.
 
-HyperFrames versi 0.9.84 telah divalidasi di Phase 3 dengan hasil determinisme bit-exact pada 6/9 frame dan deviasi mikro $\ge 0.9997$ pada sub-pixel ticker. Versi 0.9.86 telah dirilis secara upstream di npm. Namun, API Frame Adapter HyperFrames secara upstream masih berstatus eksperimental. MF Motion Gen tidak boleh terikat secara langsung (*tightly coupled*) pada implementasi internal pustaka pihak ketiga.
+- **Baseline Tervalidasi (Phase 3):** HyperFrames versi **0.9.84** telah divalidasi penuh di Phase 3 dengan hasil determinisme seeking tinggi dan paritas visual yang disetujui.
+- **Rilis Upstream Terbaru:** Per 24 November 2026, HyperFrames telah merilis versi **0.9.87** di registry npm (menggantikan kandidat rilis 0.9.86).
+- **Kebijakan Produk:** Baseline produksi **TIDAK otomatis dinaikkan ke v0.9.87**. Versi 0.9.84 dipertahankan sebagai baseline stabil yang terlindungi di balik interface `IMotionRenderer`, sementara versi 0.9.86 dan 0.9.87 dikaji sebagai *release candidate* dalam compatibility gate.
 
 ### 2. Kandidat Teknologi
-1. **HyperFrames (Pinned v0.9.84) di Balik Abstraksi Internal `MfMotionRenderer`:** Mengunci versi yang terbukti secara empiris di Phase 3 dan menyembunyikannya di balik antarmuka internal netral.
-2. **HyperFrames (Latest v0.9.86 Langsung):** Menggunakan versi terbaru tanpa layer proteksi.
+1. **HyperFrames (Pinned v0.9.84 Baseline) di Balik Abstraksi Internal `MfMotionRenderer`:** Mempertahankan versi yang 100% terbukti empiris di Phase 3.
+2. **HyperFrames (Release Candidate v0.9.87 / v0.9.86):** Pustaka versi terbaru dievaluasi secara terpisah pada *Validation Gate*.
 3. **Custom Playwright / Puppeteer Capture Pipeline:** Membangun pipa capture mandiri dari nol.
 
 ### 3. Bukti Kompatibilitas dengan Hasil POC Phase 3
@@ -151,8 +146,8 @@ HyperFrames versi 0.9.84 telah divalidasi di Phase 3 dengan hasil determinisme b
 ### 4. Analisis Kelebihan & Kekurangan
 | Kandidat | Kelebihan | Kekurangan |
 | :--- | :--- | :--- |
-| **HyperFrames 0.9.84 + MfMotionRenderer** | • Perilaku rendering deterministik telah terbukti empiris.<br>• Abstraction layer (`IMotionRenderer`) melindungi aplikasi dari perubahan breaking API HyperFrames.<br>• Memungkinkan penggantian engine di masa depan tanpa mengubah kode UI. | • Memerlukan penulisan adapter anti-corruption layer internal. |
-| **HyperFrames 0.9.86 Langsung** | • Mendapatkan perbaikan bug terbaru upstream. | • Berisiko memperkenalkan regresi visual tanpa validasi menyeluruh.<br>• Menyatukan kode produk langsung dengan dependensi eksperimental. |
+| **HyperFrames 0.9.84 Baseline + MfMotionRenderer** | • Perilaku rendering deterministik telah terbukti empiris.<br>• Abstraction layer (`IMotionRenderer`) melindungi aplikasi dari perubahan breaking API HyperFrames.<br>• Memungkinkan penggantian engine di masa depan tanpa mengubah kode UI. | • Memerlukan penulisan adapter anti-corruption layer internal. |
+| **HyperFrames v0.9.87 Langsung** | • Mendapatkan perbaikan bug terbaru upstream. | • Belum divalidasi pada test suite benchmark; berisiko memperkenalkan regresi visual tanpa uji regresi. |
 | **Custom Pipeline** | • Kendali arsitektur 100% di tangan tim internal. | • Membutuhkan waktu pengembangan besar untuk mengimplementasikan ulang penanganan font ready, audio sync, dan virtual clock stepping. |
 
 ### 5. Hubungan Arsitektural Komponen Render
@@ -164,24 +159,24 @@ HyperFrames versi 0.9.84 telah divalidasi di Phase 3 dengan hasil determinisme b
        │ (implementasi konkret)
        ▼
 [HyperFramesAdapter (Anti-Corruption Layer)]
-       │ (memanggil library pinned)
+       │ (memanggil library pinned v0.9.84 / evaluasi v0.9.87)
        ▼
-[@hyperframes/engine (v0.9.84 pinned)]
+[@hyperframes/engine (Pinned Baseline v0.9.84)]
        │ (mengendalikan via CDP HeadlessExperimental.beginFrame)
        ▼
 [chrome-headless-shell (Dedicated Binary) / Evaluasi Unified Engine]
 ```
 
 ### 6. Rekomendasi
-**Rekomendasi: Kunci HyperFrames pada versi 0.9.84 dan sembunyikan 100% di balik antarmuka internal `IMotionRenderer`.**  
-Versi 0.9.86 atau pustaka alternatif hanya akan diuji pada validation gate terpisah.
+**Rekomendasi: Kunci HyperFrames pada versi 0.9.84 sebagai Baseline Produksi di Balik `IMotionRenderer`.**  
+Versi 0.9.87 dimasukkan sebagai kandidat evaluasi pada validation gate terpisah sebelum dipertimbangkan untuk promosi versi.
 
 ### 7. Konsekuensi Keputusan
 - Kode studio UI dan job queue hanya mengenal kontrak `IMotionRenderer`.
 - Upgrade dependensi render engine diisolasi sepenuhnya di dalam modul adapter.
 
 ### 8. Sumber Resmi & Tanggal Pengecekan
-- HyperFrames Releases: https://github.com/hyperframes/hyperframes (Diperiksa: 24 November 2026 — v0.9.84 validated, v0.9.86 released).
+- HyperFrames Releases (npm): https://www.npmjs.com/package/@hyperframes/engine (Diperiksa: 24 November 2026 — v0.9.84 validated baseline, v0.9.87 latest release candidate).
 
 ---
 
@@ -194,7 +189,7 @@ Komposisi motion graphic yang dihasilkan oleh Gemini AI Studio memiliki pola aut
 - Pada benchmark Round 2 (Breaking News), elemen persisten (seperti globe SVG, cincin orbit, dan running ticker container) **TIDAK memiliki atribut `class="clip"`**, namun tetap tampil stabil tanpa menghilang.
 - HyperFrames upstream mendefinisikan protokol seeking resmi melalui antarmuka global `window.__hf`.
 
-Diperlukan rancangan **Compatibility Adapter Layer** (`GeminiToHyperFramesAdapter`) yang fleksibel, mematuhi kontrak protokol seeking secara utuh, menangani pendaftaran timeline yang tertunda (*late timeline registration*), dan tidak memaksakan asumsi kaku yang merusak komposisi pengguna.
+Diperlukan rancangan **Compatibility Adapter Layer** (`GeminiToHyperFramesAdapter`) yang fleksibel, mematuhi kontrak protokol seeking secara utuh, menangani pendaftaran timeline yang tertunda (*late timeline registration*) baik pada tingkat root objek maupun properti bersarang (*nested assignment*), dan tidak memaksakan asumsi kaku yang merusak komposisi pengguna.
 
 ### 2. Spesifikasi Kontrak Protokol `window.__hf`
 Berdasarkan dokumentasi resmi dan kode upstream `@hyperframes/engine`:
@@ -206,13 +201,18 @@ Berdasarkan dokumentasi resmi dan kode upstream `@hyperframes/engine`:
   - Jika sebuah komposisi memuat elemen audio atau video lokal yang membutuhkan sinkronisasi playhead, adapter dapat secara opsional mendeklarasikan array elemen media: `window.__hf.media = Array.from(document.querySelectorAll('audio, video'))`.
   - Jika tidak ada media, properti ini tidak perlu dideklarasikan agar tidak memicu overhead verifikasi kosong.
 
-### 3. Pendaftaran Timeline Tertunda (*Late Timeline Registration*)
-Pada komposisi dari Gemini AI Studio, script animasi GSAP dapat dieksekusi secara asinkron atau berada di akhir tag `<body>`. Adapter harus mampu menangani pendaftaran timeline yang terjadi setelah script adapter disuntikkan:
-1. **Getter/Setter Trap pada `window.__timelines`:** Menggunakan `Object.defineProperty` pada `window` untuk mencegat saat `__timelines` atau `__timelines["main"]` didefinisikan oleh authoring script.
-2. **Event Kesiapan Dokumen:** Memeriksa kembali ketersediaan timeline pada `DOMContentLoaded` dan `window.onload`.
-3. **Peringatan Timeline Ambigu:**
-   - Adapter **DILARANG secara otomatis mengasumsikan `gsap.globalTimeline` sebagai master timeline**. `gsap.globalTimeline` di GSAP 3 mencakup seluruh tween yang pernah dibuat, termasuk tween parsial, animasi hover yang belum di-kill, atau ticker internal.
-   - Jika master timeline tidak dapat diidentifikasi secara pasti, adapter **wajib mengeluarkan status peringatan eksplisit: `[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY]`** dan meminta konfirmasi pengguna di UI Studio.
+### 3. Cakupan Deteksi GSAP Late Timeline Registration & Batas Observasi Proxy
+Pada arsitektur JavaScript, authoring script dapat mendaftarkan timeline dalam berbagai pola yang berbeda:
+- **Pola yang Didukung (Direct Assignment Melalui `window.__timelines` yang Dibungkus Proxy):**
+  1. **Whole Object Reassignment:** `window.__timelines = { main: tl }`.
+  2. **Nested Property Assignment pada `window.__timelines`:** Objek `window.__timelines = {}` sudah ada, lalu script lain mengeksekusi `window.__timelines["main"] = masterTl`. Proxy trap pada `window.__timelines` mencegat mutasi properti `"main"` secara langsung.
+- **Batasan Observasi Nyata (Pola yang Tidak Tertangkap oleh Proxy):**
+  Proxy pada `window.__timelines` **BUKAN solusi universal untuk semua bentuk registrasi timeline**. Pola-pola berikut **TIDAK dapat diamati secara otomatis**:
+  1. **Variabel Tertutup (*Local Scope / Closure / IIFE*):** Timeline yang dibuat via `const tl = gsap.timeline()` di dalam modul atau fungsi tertutup dan tidak pernah ditetapkan ke `window.__timelines["main"]` atau `window.timeline`.
+  2. **Cached Raw Reference Pre-Proxy:** Jika sebuah script menyimpan referensi lokal `const rawRef = window.__timelines` *sebelum* adapter Proxy diinjeksikan, lalu memutasinya lewat `rawRef.main = tl`, mutasi pada `rawRef` tidak melewati Proxy wrapper.
+  3. **Direct `gsap.globalTimeline` tanpa Named Key:** Animasi yang berjalan langsung di `gsap.globalTimeline` tanpa registrasi ke `window.__timelines["main"]`.
+  4. **Nama Key Non-Standar:** Registrasi ke key selain `"main"` (misal `window.__timelines["intro"]`), yang akan ditolak atau ditandai ambigu.
+  Oleh karena itu, MF Motion Gen **tidak mengklaim dukungan untuk seluruh variasi animasi GSAP**, melainkan membatasi dukungan kontrak pada authoring yang memaparkan master timeline melalui `window.__timelines["main"]` (atau `window.timeline`).
 
 ### 4. Perilaku `suppressEvents` & Dependensi Callback GSAP
 Pada method GSAP `timeline.seek(time, suppressEvents)`:
@@ -223,17 +223,20 @@ Pada method GSAP `timeline.seek(time, suppressEvents)`:
 - Jika `suppressEvents = false`:
   - Seluruh callback dieksekusi. Namun, seeking mundur atau melompat acak dapat memicu callback berjalan di luar urutan aslinya, berisiko merusak state visual (*state corruption*).
 - **Kebijakan Adapter:** Default menggunakan `suppressEvents = true`. Jika Static Analyzer mendeteksi adanya callback `.call()`, `onUpdate`, atau `onComplete` pada timeline master, sistem menampilkan peringatan ke pengguna dan mengizinkan toggle fallback `suppressEvents = false`.
-- **Tidak Ada Garansi Otomatis:** MF Motion Gen **tidak menjanjikan seluruh komposisi GSAP otomatis kompatibel**. Komposisi yang memiliki dependensi callback non-idempoten diklasifikasikan sebagai *unsupported pattern*.
+- **Peringatan Ambigu:** Jika master timeline tidak ditemukan atau memiliki callback non-idempoten, adapter wajib mengeluarkan peringatan: `[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY]`.
 
 ### 5. Desain Kode Runtime Adapter (`GeminiToHyperFramesAdapter`)
 ```javascript
 // Runtime Bridge: Gemini AI Studio -> HyperFrames Base Seek Contract
 (function initMotionCompatibilityBridge() {
   let masterTl = null;
-  let hasWarnedAmbiguous = false;
+  let hasBound = false;
 
   function bindHyperFramesContract(tl, source) {
+    if (hasBound) return;
     masterTl = tl;
+    hasBound = true;
+
     if (typeof masterTl.pause === "function") {
       masterTl.pause();
     }
@@ -264,56 +267,91 @@ Pada method GSAP `timeline.seek(time, suppressEvents)`:
     console.info(`[COMPATIBILITY BRIDGE] Successfully bound window.__hf to ${source} (Duration: ${window.__hf.duration}s).`);
   }
 
-  function detectTimeline() {
-    if (masterTl) return true;
-
-    // Prioritas 1: Standar Gemini AI Studio
-    if (window.__timelines && window.__timelines["main"]) {
-      bindHyperFramesContract(window.__timelines["main"], "window.__timelines['main']");
-      return true;
-    }
-
-    // Prioritas 2: Standar GSAP klasik
-    if (window.timeline && typeof window.timeline.seek === "function") {
-      bindHyperFramesContract(window.timeline, "window.timeline");
-      return true;
-    }
-
-    return false;
+  // Robust Proxy Factory untuk mencegat nested assignment __timelines["main"]
+  function createTimelinesProxy(targetObj) {
+    return new Proxy(targetObj || {}, {
+      set(target, prop, value) {
+        target[prop] = value;
+        if (prop === "main" && value && typeof value.seek === "function") {
+          bindHyperFramesContract(value, "nested window.__timelines['main'] assignment");
+        }
+        return true;
+      }
+    });
   }
 
-  // Intercept Late Timeline Registration via Property Trap
-  let timelinesStorage = window.__timelines;
+  // Intercept root object assignment window.__timelines
+  let currentTimelines = createTimelinesProxy(window.__timelines || {});
+  if (window.__timelines && window.__timelines["main"]) {
+    bindHyperFramesContract(window.__timelines["main"], "pre-existing window.__timelines['main']");
+  }
+
   Object.defineProperty(window, "__timelines", {
-    get: function() { return timelinesStorage; },
-    set: function(val) {
-      timelinesStorage = val;
-      if (val && val["main"]) {
-        bindHyperFramesContract(val["main"], "late window.__timelines['main']");
+    get() { return currentTimelines; },
+    set(newVal) {
+      currentTimelines = createTimelinesProxy(newVal);
+      if (newVal && newVal["main"]) {
+        bindHyperFramesContract(newVal["main"], "whole object window.__timelines assignment");
       }
     },
     configurable: true
   });
 
-  // Listener siklus dokumen
-  if (!detectTimeline()) {
-    document.addEventListener("DOMContentLoaded", function() {
-      if (!detectTimeline() && !hasWarnedAmbiguous) {
-        hasWarnedAmbiguous = true;
-        console.warn("[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] Master timeline not found during DOMContentLoaded.");
+  // Intercept legacy fallback window.timeline dengan descriptor preflight & try/catch
+  try {
+    const timelineDesc = Object.getOwnPropertyDescriptor(window, "timeline");
+    if (timelineDesc && timelineDesc.configurable === false) {
+      console.warn("[WARNING: UNSUPPORTED / NON-CONFIGURABLE TIMELINE PROPERTY] window.timeline is non-configurable; skipping setter trap without halting bridge.");
+    } else {
+      let currentLegacyTimeline = window.timeline;
+      if (currentLegacyTimeline && typeof currentLegacyTimeline.seek === "function") {
+        bindHyperFramesContract(currentLegacyTimeline, "pre-existing window.timeline");
       }
-    });
+      Object.defineProperty(window, "timeline", {
+        get() { return currentLegacyTimeline; },
+        set(newTl) {
+          currentLegacyTimeline = newTl;
+          if (newTl && typeof newTl.seek === "function") {
+            bindHyperFramesContract(newTl, "late window.timeline assignment");
+          }
+        },
+        configurable: true
+      });
+    }
+  } catch (err) {
+    console.warn("[WARNING: UNSUPPORTED / NON-CONFIGURABLE TIMELINE PROPERTY] Failed to wrap window.timeline; bridge continues:", err);
   }
+
+  // Lifecycle Observers Fallback
+  function inspectFallback(phase) {
+    if (hasBound) return;
+    if (window.timeline && typeof window.timeline.seek === "function") {
+      bindHyperFramesContract(window.timeline, `window.timeline (${phase})`);
+      return;
+    }
+    if (phase === "load" && !hasBound) {
+      console.warn("[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE / CALLBACK DEPENDENCY] Master timeline not found after document load.");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => inspectFallback("DOMContentLoaded"));
+  window.addEventListener("load", () => inspectFallback("load"));
 })();
 ```
 
-### 6. Rekomendasi
-**Rekomendasi: Terapkan Dual-Protocol Compatibility Adapter dengan Penanganan Late Registration dan Peringatan Ambigu Eksplisit.**  
-Menghormati kontrak minimalis `duration` dan `seek(time)`, tidak memanipulasi DOM `.clip` secara manual sebelum validasi empiris, dan secara jujur menolak authoring yang tidak didukung.
+### 6. Matriks Kasus Uji Registrasi (*Registration Test Cases*)
+| Kode Kasus Uji | Skenario Authoring | Pola Kode Sumber | Ekspektasi Perilaku Bridge |
+| :--- | :--- | :--- | :--- |
+| **Case A** | **Whole Object Assignment** | `window.__timelines = { main: tl };` | Setter root terpanggil, Proxy membungkus objek baru, `window.__hf` terikat seketika. |
+| **Case B** | **Nested Main Assignment** | `window.__timelines = {};`<br>`window.__timelines["main"] = tl;` | Proxy `set` trap pada properti `"main"` pada `window.__timelines` terpicu, `window.__hf` terikat seketika. |
+| **Case C** | **Existing Object Mutation** | `const tl = gsap.timeline();`<br>`window.__timelines.main = tl;`<br>`tl.to("#box", { x: 100 });` | Proxy menangkap instance timeline via `window.__timelines.main`, durasi dinamis terbaca via getter `duration`. |
+| **Case D** | **Late Registration After Load** | `window.__timelines["main"] = tl` atau `window.timeline = tl` dieksekusi di `window.onload` atau setelah `load` (asinkron). | Proxy trap (`__timelines`) dan setter interceptor (`window.timeline`) menangkap registrasi setelah `load` tanpa melempar error. |
+| **Case E** | **Ambiguous Registration** | `window.__timelines.secondary = tl;`<br>(Tidak ada timeline bernama `"main"`). | Sistem mengeluarkan `[WARNING: UNSUPPORTED / AMBIGUOUS TIMELINE]` dan meminta resolusi manual. |
+| **Case F** | **Uncaught / Non-Configurable Patterns** | `const tl = gsap.timeline();` (local scope tertutup), mutasi `cached.main = tl` sebelum Proxy, atau `window.timeline` dideklarasikan `configurable: false` sebelum bridge disuntikkan. | Untuk properti non-configurable, preflight + `try/catch` mencatat `[WARNING: UNSUPPORTED / NON-CONFIGURABLE TIMELINE PROPERTY]` **tanpa menghentikan bridge** (fallback `DOMContentLoaded`/`load` tetap memeriksa jika sudah terisi sebelum `load`); untuk pola tertutup/cached pre-Proxy, tidak tertangkap dan memicu warning unsupported. |
 
-### 7. Konsekuensi Keputusan
-- Komposisi standar Gemini AI Studio terpetakan secara mulus ke engine HyperFrames.
-- Pengguna terlindungi dari kegagalan render tersembunyi berkat peringatan dini jika timeline atau callback tidak memenuhi syarat determinisme.
+### 7. Rekomendasi
+**Rekomendasi: Terapkan Dual-Protocol Compatibility Adapter dengan Proxy Interceptor Terbatas dan Matriks Uji 6 Skenario.**  
+Menjamin penanganan aman untuk direct assignment melalui `window.__timelines` (pola standar Gemini AI Studio), sambil secara jujur mendokumentasikan batas pola yang tidak tertangkap.
 
 ---
 
@@ -322,7 +360,7 @@ Menghormati kontrak minimalis `duration` dan `seek(time)`, tidak memanipulasi DO
 ### 1. Context & Problem Statement
 Aplikasi membutuhkan pipa encoding video untuk mengubah frame grafis mentah RGBA menjadi format master MP4 (H.264) dan mezzanine broadcast Apple ProRes 4444 MOV dengan transparansi alpha channel.
 
-Diperlukan evaluasi komparatif mendalam antara pustaka upstream `@hyperframes/producer` (versi target 0.9.86) versus pipa Custom FFmpeg Pipeline mandiri, serta penetapan kepatuhan lisensi biner pihak ketiga (Gyan.dev).
+Diperlukan evaluasi komparatif mendalam antara pustaka upstream `@hyperframes/producer` (versi target 0.9.86 / 0.9.87) versus pipa Custom FFmpeg Pipeline mandiri, mengkaji perbedaan format piksel 10-bit vs 12-bit, serta penetapan kepatuhan lisensi biner pihak ketiga (Gyan.dev).
 
 ### 2. Evaluasi Menyeluruh: `@hyperframes/producer` vs Custom FFmpeg Pipeline
 
@@ -334,23 +372,32 @@ Dokumentasi resmi terkini `@hyperframes/producer` menyebutkan kapabilitas:
 
 Berikut adalah matriks komparasi 3 tingkat pembuktian teknis:
 
-| Kategori Evaluasi | Upstream Documented Capabilities (`@hyperframes/producer` v0.9.86) | Status Pembuktian di Phase 3 POC | Unvalidated Capabilities / Rencana Validasi (Spike 4.1-B) |
+| Kategori Evaluasi | Upstream Documented Capabilities (`@hyperframes/producer` v0.9.86 / v0.9.87) | Status Pembuktian di Phase 3 POC | Unvalidated Capabilities / Rencana Validasi (Spike 4.1-B) |
 | :--- | :--- | :--- | :--- |
-| **MP4 H.264 Export** | Didukung resmi via argumen `--format mp4`. | **Terbukti Stabil:** Pipa custom FFmpeg CLI menghasilkan MP4 1080p30 (SSIM 0.9789 pada Round 2). | Producer v0.9.86 belum diuji langsung di Windows harness; perlu diukur throughput (fps) dan pemanfaatan memori. |
-| **Transparent MOV (ProRes 4444)** | Didukung resmi via argumen `--format mov` dengan transparansi alpha. | **Terbukti Stabil:** Pipa custom FFmpeg dengan `prores_ks` format `yuva444p12le` terbukti menghasilkan alpha 100% bit-exact. | **KRITIS:** Belum divalidasi apakah flag internal Producer menghasilkan format piksel `yuva444p12le` yang benar, presisi alpha channel, dan kompatibilitas NLE broadcast. |
+| **MP4 H.264 Export** | Didukung resmi via argumen `--format mp4`. | **Terbukti Stabil:** Pipa custom FFmpeg CLI menghasilkan MP4 1080p30 (SSIM 0.9789 pada Round 2). | Producer belum diuji langsung di Windows harness; perlu diukur throughput (fps) dan pemanfaatan memori. |
+| **Transparent MOV (ProRes 4444)** | Didukung resmi via argumen `--format mov` dengan transparansi alpha (dokumentasi upstream mengindikasikan format **`yuva444p10le`**). | **Terbukti di Phase 3 (Custom FFmpeg):** Pipa `prores_ks` format **`yuva444p12le`** mempreservasi True Alpha channel (`72.34% A=0, 23.16% semi-transparan, 4.50% solid` pada `verified_prores4444.mov`; alpha lossless secara spesifikasi codec). | **EVALUASI FORMAT:** Producer **TIDAK DIWAJIBKAN menghasilkan 12-bit (`yuva444p12le`)**. Pengujian akan memverifikasi apakah keluaran 10-bit `yuva444p10le` Producer mempreservasi alpha secara akurat dan kompatibel di NLE broadcast. |
 | **Audio Mixing** | Didukung resmi via deklarasi trek audio atau elemen `<audio>`. | **Tidak Diuji di Phase 3:** Seluruh benchmark Phase 3 murni video tanpa trek audio. | Belum divalidasi apakah sinkronisasi audio presisi terhadap virtual frame clock dan tidak mengalami audio drift. |
 | **Process Cancellation** | Mendukung opsi `{ signal: abortSignal }` untuk pembatalan anggun. | **Terbukti via Wrapper:** Pembatalan diuji via SIGINT / proses timeout Puppeteer. | Belum divalidasi apakah `AbortSignal` Producer mampu mematikan child process `ffmpeg.exe` secara bersih di Windows tanpa proses zombie. |
 | **Perilaku Remote Assets & Network** | Producer secara internal dapat mengunduh font/stylesheet dari URL jika ditemukan di DOM. | **Terbukti Luring:** Phase 3 membuktikan komposisi berjalan 100% luring dengan font lokal. | **RISIKO KEAMANAN:** Perilaku download remote Producer wajib dicegat/dibatasi oleh sandbox agar mematuhi kebijakan *default-deny offline*. |
 | **Kustomisasi Parameter Codec** | Parameter FFmpeg dibungkus di dalam pustaka; opsi kustom lanjutan terbatas. | **Kendali Penuh:** Custom pipeline memungkinkan fine-tuning CRF, GOP size, color primaries, dan matrix coefficients. | Keterbatasan parameter pada Producer dapat menghambat optimasi bitrate khusus. |
 
-### 3. Rencana Pengujian Validasi `@hyperframes/producer` v0.9.86 (*Spike Test 4.1-B*)
-Sebelum memutuskan apakah `@hyperframes/producer` dapat menggantikan Custom FFmpeg Pipeline, tim engineering wajib menjalankan pengujian empiris terisolasi pada Milestone 4.1 (*Spike Test 4.1-B*):
-1. **Validasi ProRes 4444 Alpha:** Menguji apakah ekspor MOV Producer menghasilkan format `yuva444p12le` dengan kanal alpha yang mathematically lossless (SSIM alpha = 1.000000).
-2. **Validasi Audio Sync:** Menguji sinkronisasi audio 48 kHz terhadap video 30 fps dan 60 fps tanpa drift.
-3. **Validasi `AbortSignal`:** Memverifikasi pembatalan render saat berjalan di Windows, memastikan biner FFmpeg tertutup tanpa file lock.
-4. **Validasi Isolasi Jaringan:** Memastikan Producer tidak melakukan request HTTP keluar saat merender komposisi yang memuat link eksternal yang diblokir CSP.
+### 3. Komparasi Format Piksel ProRes 4444: 10-Bit (`yuva444p10le`) vs 12-Bit (`yuva444p12le`)
+- **Spesifikasi Apple ProRes 4444:** Standar resmi Apple ProRes 4444 mendukung kedalaman warna hingga 12-bit untuk kanal gambar RGB dan hingga 16-bit untuk kanal transparansi alpha.
+- **Implementasi FFmpeg:** Encoder `prores_ks` di FFmpeg mendukung varian format piksel `yuva444p10le` (10-bit per kanal) dan `yuva444p12le` (12-bit per kanal).
+- **Kesesuaian dengan Kebutuhan Produk:**
+  - Format **`yuva444p10le`** (bawaan Producer) adalah profil broadcast standar yang dikenali secara native oleh seluruh Non-Linear Editor (NLE) komersial seperti Adobe Premiere Pro, DaVinci Resolve, dan Apple Final Cut Pro.
+  - Untuk motion graphics web dan broadcast delivery, format 10-bit menyediakan 1.024 tingkat gradasi per kanal kroma dan alpha—jauh melampaui rentang visual 8-bit (256 tingkat) pada browser HTML.
+  - **Kesimpulan Evaluasi:** Format 10-bit `yuva444p10le` **sepenuhnya memenuhi kebutuhan produk** asalkan pengujian membuktikan kanal alpha tidak mengalami artefak kuantisasi lossy.
 
-### 4. Evaluasi Biner Pihak Ketiga (Gyan.dev) & Implikasi Lisensi GPL v3
+### 4. Rencana Pengujian Validasi `@hyperframes/producer` (*Spike Test 4.1-B*)
+Sebelum memutuskan apakah `@hyperframes/producer` dapat menggantikan Custom FFmpeg Pipeline, tim engineering wajib menjalankan pengujian empiris terisolasi pada Milestone 4.1 (*Spike Test 4.1-B*):
+1. **Inspeksi Format Piksel via `ffprobe`:** Memeriksa format piksel riil dari berkas MOV keluaran Producer (`ffprobe -show_streams`).
+2. **Validasi Preservasi Alpha:** Membandingkan kanal alpha keluaran MOV Producer (`yuva444p10le`) terhadap buffer referensi dengan inspeksi distribusi alpha/histogram dan pixel-level equality check (target validasi Spike 4.1-B, bukan klaim bit-exact prematur).
+3. **Validasi Audio Sync:** Menguji sinkronisasi audio 48 kHz terhadap video 30 fps dan 60 fps tanpa drift.
+4. **Validasi `AbortSignal`:** Memverifikasi pembatalan render saat berjalan di Windows, memastikan biner FFmpeg tertutup tanpa file lock.
+5. **Validasi Isolasi Jaringan:** Memastikan Producer tidak melakukan request HTTP keluar saat merender komposisi yang memuat link eksternal yang diblokir CSP.
+
+### 5. Evaluasi Biner Pihak Ketiga (Gyan.dev) & Implikasi Lisensi GPL v3
 - **Fakta Upstream FFmpeg:** ffmpeg.org hanya mendistribusikan *source code*. Biner Windows bersumber dari third-party packagers (Gyan.dev).
 - **Koreksi Asumsi Lisensi:** Memanggil biner GPL sebagai child process tidak secara otomatis membebaskan aplikasi dari risiko lisensi jika biner tersebut didistribusikan bersama installer aplikasi sebagai bagian inti alur kerja produk.
 - **Kewajiban Distribusi GPL v3:**
@@ -360,13 +407,10 @@ Sebelum memutuskan apakah `@hyperframes/producer` dapat menggantikan Custom FFmp
   4. Penilaian hukum final **wajib melalui Legal Review oleh Product Owner / Penasihat Hukum**.
 - **Integritas Biner:** Biner `ffmpeg.exe` wajib diverifikasi menggunakan hash SHA-256 yang tersimpan di repositori (`build/binaries/ffmpeg-windows-x64.sha256`).
 
-### 5. Rekomendasi
-**Rekomendasi: Tetapkan Custom FFmpeg Pipeline sebagai Baseline Aman (Safe Baseline), dengan `@hyperframes/producer` v0.9.86 sebagai Target Validasi Bersyarat (Spike Test 4.1-B).**  
+### 6. Rekomendasi
+**Rekomendasi: Tetapkan Custom FFmpeg Pipeline sebagai Baseline Aman (Safe Baseline), dengan `@hyperframes/producer` sebagai Target Validasi Bersyarat (Spike Test 4.1-B).**  
 - Pipa Custom FFmpeg mempertahankan status terbukti dari Phase 3 (menjamin ProRes 4444 Alpha `yuva444p12le`).
-- Jika Spike Test 4.1-B membuktikan bahwa Producer v0.9.86 memenuhi seluruh kriteria kualitas alpha, audio sync, dan cancellation di Windows, Producer dapat diadopsi untuk menyederhanakan basis kode aplikasi.
-
-### 6. Konsekuensi Keputusan
-- Arsitektur rendering dirancang agnostik di balik interface `IMotionExporter` sehingga peralihan antara Producer dan Custom FFmpeg tidak mempengaruhi antarmuka UI.
+- Jika Spike Test 4.1-B membuktikan bahwa Producer memenuhi kriteria kualitas alpha (baik pada 10-bit maupun 12-bit), audio sync, dan cancellation di Windows, Producer dapat diadopsi untuk menyederhanakan basis kode aplikasi.
 
 ---
 
@@ -428,9 +472,9 @@ Sebelum keputusan arsitektur dialihkan ke Opsi B, tim engineering wajib menjalan
 | :--- | :--- | :--- | :--- |
 | **ADR-001** | Desktop Framework | Electron (Cadence Tracking, Mulai v45.4.1) | **Proposed (Menunggu Persetujuan PO)** |
 | **ADR-002** | Runtime | Node.js Terbundel via Electron `utilityProcess` | **Proposed (Menunggu Persetujuan PO)** |
-| **ADR-003** | Render Engine | HyperFrames v0.9.84 di Balik `MfMotionRenderer` | **Proposed (Menunggu Persetujuan PM & PO)** |
-| **ADR-004** | GSAP & Authoring | Dual-Protocol Compatibility Adapter (Late Reg Safe) | **Proposed (Menunggu Persetujuan PM & PO)** |
-| **ADR-005** | Video Encoder | Custom FFmpeg Baseline + Producer Evaluation | **Proposed (Menunggu Spike Test 4.1-B & Legal)** |
+| **ADR-003** | Render Engine | HyperFrames v0.9.84 Baseline (Evaluasi v0.9.87) di Balik `IMotionRenderer` | **Proposed (Menunggu Persetujuan PM & PO)** |
+| **ADR-004** | GSAP & Authoring | Dual-Protocol Compatibility Adapter (Proxy Nested Trap) | **Proposed (Menunggu Persetujuan PM & PO)** |
+| **ADR-005** | Video Encoder | Custom FFmpeg Baseline + Producer Evaluation (10-bit/12-bit) | **Proposed (Menunggu Spike Test 4.1-B & Legal)** |
 | **ADR-006** | Browser Architecture | Opsi A (Hybrid) dengan Gate Eksperimen Opsi B | **Pending Validation Gate (Spike Test 4.1-A)** |
 
 ---
@@ -438,7 +482,7 @@ Sebelum keputusan arsitektur dialihkan ke Opsi B, tim engineering wajib menjalan
 ## Daftar Risiko Teknis yang Belum Terselesaikan (*Unresolved Technical Risks*)
 
 1. **Risiko 1 — Electron 45 EOL Window (April 2027):** Membutuhkan alokasi sprint pembaruan ke Electron 46 pada Q1 2027 sebelum Electron 45 mencapai akhir masa dukungan resmi.
-2. **Risiko 2 — Evaluasi Upstream `@hyperframes/producer` v0.9.86:** Perlu pembuktian empiris apakah ProRes 4444 Alpha, audio mixing, dan pembatalan `AbortSignal` berjalan stabil di Windows tanpa memory leak.
+2. **Risiko 2 — Evaluasi Upstream `@hyperframes/producer` v0.9.86 / v0.9.87:** Perlu pembuktian empiris apakah ProRes 4444 Alpha 10-bit (`yuva444p10le`), audio mixing, dan pembatalan `AbortSignal` berjalan stabil di Windows tanpa memory leak.
 3. **Risiko 3 — Dukungan CDP `beginFrame` pada Electron Binary (Opsi B):** Jika Electron headless tidak mendukung virtual frame stepping CDP di Windows, aplikasi tetap wajib mengemas `chrome-headless-shell` (+150 MB).
 4. **Risiko 4 — Legal Review Distribusi Biner FFmpeg GPL v3:** Kebutuhan evaluasi hukum komersial oleh Product Owner terhadap distribusi biner Gyan.dev GPL v3.
 5. **Risiko 5 — GSAP Callback Side-Effects:** Komposisi animasi pihak ketiga yang mengandalkan callback non-idempoten berisiko mengalami glitch visual jika dijalankan dengan `suppressEvents = true`.

@@ -749,14 +749,24 @@ export function evaluateParityGateDetails(
   samples: ParitySampleEvaluationInput[] | null | undefined,
   approvedThreshold?: ParityApprovedThreshold | null
 ): ParityGateEvaluation {
-  if (!approvedThreshold || !Array.isArray(samples) || samples.length === 0) {
+  if (
+    !approvedThreshold ||
+    typeof approvedThreshold.thresholdProfileId !== "string" ||
+    !approvedThreshold.thresholdProfileId ||
+    !Number.isFinite(approvedThreshold.minSsim) ||
+    !Number.isFinite(approvedThreshold.minPsnrDb) ||
+    !Number.isFinite(approvedThreshold.maxMaePerChannel) ||
+    !Number.isFinite(approvedThreshold.minPctWithinTolerance) ||
+    !Array.isArray(samples) ||
+    samples.length === 0
+  ) {
     return {
       thresholdProfileId: approvedThreshold?.thresholdProfileId ?? null,
       status: "PENDING_REVIEW",
       evaluatedSampleCount: Array.isArray(samples) ? samples.length : 0,
       failedSamples: [],
-      reason: !approvedThreshold
-        ? "No PM-approved parity threshold provided; status remains PENDING_REVIEW."
+      reason: !approvedThreshold || typeof approvedThreshold.thresholdProfileId !== "string"
+        ? "No valid PM-approved parity threshold profile provided; status remains PENDING_REVIEW."
         : "Measurement samples are missing/empty; cannot decide parity gate.",
     };
   }

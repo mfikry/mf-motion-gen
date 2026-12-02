@@ -286,6 +286,50 @@ describe("Workstream B — Structured Render Logs, Diagnostics, Sanitization, Ex
     assert.ok(log5.entries.some((e) => e.event === "final_render_summary"));
   });
 
+  it("5b. strictly protects 1 active + 48 pending + externally protected jobs while evicting oldest terminal logs", () => {
+    const protectedExternally = new Set(["ext-protected-terminal"]);
+    const store = new RenderLogStore({
+      maxEntriesPerJob: 20,
+      maxRetainedJobs: 5,
+      isJobProtected: (jobId) => protectedExternally.has(jobId),
+    });
+
+    // External protected job + 1 active rendering + 48 pending queued (50 live/protected entries > maxRetainedJobs=5)
+    store.ensureJob({ jobId: "ext-protected-terminal", sessionId: "s", title: "Ext", format: "mp4", fps: { num: 30, den: 1 } });
+    store.updateStatus("ext-protected-terminal", "complete");
+
+    store.ensureJob({ jobId: "live-active", sessionId: "s", title: "Active", format: "mp4", fps: { num: 30, den: 1 } });
+    store.updateStatus("live-active", "rendering");
+
+    for (let i = 1; i <= 48; i += 1) {
+      store.ensureJob({ jobId: `live-queued-${i}`, sessionId: "s", title: `Q${i}`, format: "mp4", fps: { num: 30, den: 1 } });
+    }
+
+    // Now create and complete 12 terminal jobs (> maxRetainedJobs=5)
+    for (let j = 1; j <= 12; j += 1) {
+      const id = `term-${j}`;
+      store.ensureJob({ jobId: id, sessionId: "s", title: id, format: "mp4", fps: { num: 30, den: 1 } });
+      store.updateStatus(id, "rendering");
+      store.updateStatus(id, j % 2 === 0 ? "complete" : "failed");
+    }
+
+    // All 48 queued + 1 active + 1 externally protected must be 100% preserved
+    assert.equal(store.hasJob("ext-protected-terminal"), true);
+    assert.equal(store.hasJob("live-active"), true);
+    for (let i = 1; i <= 48; i += 1) {
+      assert.equal(store.hasJob(`live-queued-${i}`), true, `Pending queued job live-queued-${i} must NEVER be evicted`);
+    }
+
+    // Oldest unprotected terminal jobs (term-1..term-7) evicted, newest 5 terminal (term-8..term-12) retained
+    for (let j = 1; j <= 7; j += 1) {
+      assert.equal(store.hasJob(`term-${j}`), false, `Old terminal job term-${j} should be evicted`);
+    }
+    for (let j = 8; j <= 12; j += 1) {
+      assert.equal(store.hasJob(`term-${j}`), true, `Recent terminal job term-${j} must stay retained`);
+    }
+    assert.equal(store.getRetainedJobCount(), 1 + 1 + 48 + 5);
+  });
+
   it("7 & 8: sanitizes tokens, credentials, secrets, and sensitive local absolute paths cleanly", () => {
     const store = new RenderLogStore();
     store.ensureJob({

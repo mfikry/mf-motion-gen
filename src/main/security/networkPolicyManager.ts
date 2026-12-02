@@ -65,9 +65,37 @@ export function evaluateNetworkRequestPolicy(
 }
 
 /**
- * Registers the single authoritative webRequest.onBeforeRequest listener on the
- * dedicated ephemeral preview session. Blocks http/https/ws/wss/file/ftp and cross-session
- * mf-asset:// access—including requests initiated dynamically from JavaScript.
+ * Validates HTTP redirects (Location header or Chromium redirect target) so subresources
+ * can never bounce out of the active `mf-asset://<sessionId>` origin.
+ */
+export function evaluateRedirectPolicy(
+  targetLocationUrl: string,
+  activeSessionId: string
+): NetworkEvaluationResult {
+  try {
+    const parsed = new URL(targetLocationUrl);
+    if (
+      parsed.protocol === "mf-asset:" &&
+      parsed.hostname === activeSessionId &&
+      parsed.port === "" &&
+      parsed.username === "" &&
+      parsed.password === ""
+    ) {
+      return { allow: true, reason: "allowed_same_session_redirect" };
+    }
+    return {
+      allow: false,
+      reason: `blocked_cross_origin_redirect:${parsed.protocol}//${parsed.host}`,
+    };
+  } catch {
+    return { allow: false, reason: "blocked_malformed_redirect_target" };
+  }
+}
+
+/**
+ * Registers the single authoritative webRequest.onBeforeRequest + redirect containment
+ * listeners on the dedicated ephemeral preview session. Blocks http/https/ws/wss/file/ftp
+ * and cross-session mf-asset:// access—including requests and redirects initiated dynamically.
  */
 export function registerCentralizedNetworkPolicy(
   previewSession: Electron.Session,
@@ -75,29 +103,73 @@ export function registerCentralizedNetworkPolicy(
   allowedEntryPath: string,
   onViolation?: NetworkPolicyViolationHandler
 ): void {
-  previewSession.webRequest.onBeforeRequest(
-    { urls: ["<all_urls>", "ws://*/*", "wss://*/*", "file://*/*", "ftp://*/*"] },
-    (details, callback) => {
-      const verdict = evaluateNetworkRequestPolicy(
-        details.url,
-        details.resourceType,
-        activeSessionId,
-        allowedEntryPath
-      );
-      if (verdict.allow) {
-        callback({ cancel: false });
-        return;
-      }
+  const filter = { urls: ["<all_urls>", "ws://*/*", "wss://*/*", "file://*/*", "ftp://*/*"] };
 
+  previewSession.webRequest.onBeforeRequest(filter, (details, callback) => {
+    const verdict = evaluateNetworkRequestPolicy(
+      details.url,
+      details.resourceType,
+      activeSessionId,
+      allowedEntryPath
+    );
+    if (verdict.allow) {
+      callback({ cancel: false });
+      return;
+    }
+
+    onViolation?.({
+      sessionId: activeSessionId,
+      source: "webRequest",
+      url: details.url,
+      resourceType: details.resourceType,
+      reason: verdict.reason,
+      timestampMs: Date.now(),
+    });
+    callback({ cancel: true });
+  });
+
+  previewSession.webRequest.onHeadersReceived(filter, (details, callback) => {
+    if (details.statusCode >= 300 && details.statusCode < 400) {
+      const locationEntry = Object.entries(details.responseHeaders ?? {}).find(
+        ([k]) => k.toLowerCase() === "location"
+      );
+      const rawLocation = Array.isArray(locationEntry?.[1]) ? locationEntry[1][0] : undefined;
+      if (rawLocation) {
+        let resolvedLocation = rawLocation;
+        try {
+          resolvedLocation = new URL(rawLocation, details.url).href;
+        } catch {
+          resolvedLocation = rawLocation;
+        }
+        const redirectVerdict = evaluateRedirectPolicy(resolvedLocation, activeSessionId);
+        if (!redirectVerdict.allow) {
+          onViolation?.({
+            sessionId: activeSessionId,
+            source: "webRequest",
+            url: resolvedLocation,
+            resourceType: details.resourceType,
+            reason: redirectVerdict.reason,
+            timestampMs: Date.now(),
+          });
+          callback({ cancel: true });
+          return;
+        }
+      }
+    }
+    callback({ cancel: false });
+  });
+
+  previewSession.webRequest.onBeforeRedirect(filter, (details) => {
+    const verdict = evaluateRedirectPolicy(details.redirectURL, activeSessionId);
+    if (!verdict.allow) {
       onViolation?.({
         sessionId: activeSessionId,
         source: "webRequest",
-        url: details.url,
+        url: details.redirectURL,
         resourceType: details.resourceType,
         reason: verdict.reason,
         timestampMs: Date.now(),
       });
-      callback({ cancel: true });
     }
-  );
+  });
 }

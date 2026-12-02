@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>UAT 02 — Anime.js v4.5.0 Offline Bundle</title>
+  <script src="https://cdn.jsdelivr.net/npm/animejs@4.5.0/dist/bundles/anime.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      background: #0f172a;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #f8fafc;
+    }
+    #stage {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+    }
+    .label {
+      position: absolute;
+      left: 80px;
+      top: 72px;
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #34d399;
+    }
+    .sub {
+      position: absolute;
+      left: 80px;
+      top: 120px;
+      font-size: 18px;
+      color: #94a3b8;
+    }
+    .track {
+      position: absolute;
+      left: 80px;
+      top: 360px;
+      width: 1120px;
+      height: 8px;
+      background: #1e293b;
+      border-radius: 999px;
+    }
+    #heroBoxV4 {
+      position: absolute;
+      left: 80px;
+      top: 300px;
+      width: 128px;
+      height: 128px;
+      border-radius: 64px;
+      background: linear-gradient(135deg, #34d399, #06b6d4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 26px;
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" data-composition-id="main" data-start="0" data-duration="2" data-width="1280" data-height="720" data-fps="30">
+    <div class="label">UAT 02 · Anime.js v4.5.0</div>
+    <div class="sub">Distinct v4 UMD Bundle API (createTimeline) · Zero v3 Substitution</div>
+    <div class="track"></div>
+    <div id="heroBoxV4">v4</div>
+  </div>
+  <script>
+    if (!window.anime || typeof window.anime.createTimeline !== "function") {
+      throw new Error("Anime.js v4 UMD createTimeline API missing");
+    }
+    const tlV4 = window.anime.createTimeline({
+      autoplay: false,
+      defaults: { ease: "linear" }
+    });
+    tlV4.add("#heroBoxV4", {
+      x: [0, 992],
+      rotate: [0, -360],
+      duration: 2000,
+      ease: "linear"
+    }, 0);
+    tlV4.seek(0);
+
+    window.renderFrame = function (tSec) {
+      const clampedMs = Math.max(0, Math.min(2000, Number(tSec || 0) * 1000));
+      tlV4.seek(clampedMs);
+    };
+
+    window.__timelines = {
+      main: {
+        duration: function () { return 2; },
+        seek: function (tSec) { window.renderFrame(tSec); }
+      }
+    };
+  </script>
+</body>
+</html>

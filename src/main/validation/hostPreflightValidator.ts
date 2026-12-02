@@ -1,15 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import type {
+  AssetProcessingMetrics,
   PreflightFinding,
   PreflightOptions,
   PreflightResult,
 } from "../../shared/renderContracts.js";
-
-const FONT_EXT_RE = /\.(woff2?|ttf|otf|eot)$/i;
-const EXTERNAL_URL_RE = /^(?:https?:)?\/\//i;
-const FONT_HOST_RE = /fonts\.(?:googleapis|gstatic)\.com|use\.typekit\.net|fonts\.cdnfonts\.com/i;
-const SKIP_SCHEME_RE = /^(?:data:|blob:|about:|javascript:|mailto:|tel:|#)/i;
+import { scanCompositionDependencies } from "./dependencyScanner.js";
+import {
+  EXTERNAL_URL_RE,
+  FONT_EXT_RE,
+  FONT_HOST_RE,
+  resolveContainedLocalFile,
+  SKIP_SCHEME_RE,
+} from "./localPathContainment.js";
 
 function stripCommentsFromHtml(html: string): string {
   return html.replace(/<!--[\s\S]*?-->/g, "");
@@ -19,208 +23,12 @@ function stripCommentsFromCss(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
-function cleanRefPath(rawRef: string): string {
-  const noQuery = rawRef.split(/[?#]/, 1)[0] ?? "";
-  return noQuery.trim();
-}
-
-function containsUnsafeColonOrAds(rawSegment: string): boolean {
-  if (rawSegment.includes("\0")) return true;
-  if (rawSegment.includes(":")) return true;
-  if (/%3a/i.test(rawSegment)) return true;
-  return false;
-}
-
 function resolveContainedFile(
   realStageDir: string,
   baseDir: string,
   rawRef: string
 ): { ok: true; resolvedPath: string } | { ok: false; finding: PreflightFinding } {
-  const cleaned = cleanRefPath(rawRef);
-  if (!cleaned) {
-    return {
-      ok: false,
-      finding: {
-        code: "UNSAFE_ASSET_PATH",
-        severity: "error",
-        message: `Empty local asset reference "${rawRef}"`,
-        reference: rawRef,
-      },
-    };
-  }
-
-  if (/^file:/i.test(rawRef)) {
-    return {
-      ok: false,
-      finding: {
-        code: "UNSAFE_ASSET_PATH",
-        severity: "error",
-        message: `Direct file:// URI is forbidden: "${rawRef}"`,
-        reference: rawRef,
-      },
-    };
-  }
-
-  if (containsUnsafeColonOrAds(cleaned)) {
-    return {
-      ok: false,
-      finding: {
-        code: "WINDOWS_ADS_REJECTED",
-        severity: "error",
-        message: `Colon / Windows Alternate Data Stream pattern rejected in path: "${rawRef}"`,
-        reference: rawRef,
-      },
-    };
-  }
-
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(cleaned);
-  } catch {
-    decoded = cleaned;
-  }
-
-  if (containsUnsafeColonOrAds(decoded)) {
-    return {
-      ok: false,
-      finding: {
-        code: "WINDOWS_ADS_REJECTED",
-        severity: "error",
-        message: `Encoded colon / ADS pattern rejected in path: "${rawRef}"`,
-        reference: rawRef,
-      },
-    };
-  }
-
-  if (path.isAbsolute(decoded) || /^[\\/]/.test(decoded)) {
-    return {
-      ok: false,
-      finding: {
-        code: "UNSAFE_ASSET_PATH",
-        severity: "error",
-        message: `Root-absolute asset paths are disallowed (must be project-relative): "${rawRef}"`,
-        reference: rawRef,
-      },
-    };
-  }
-
-  const candidate = path.resolve(baseDir, decoded);
-  const relFromStage = path.relative(realStageDir, candidate);
-  if (relFromStage.startsWith("..") || path.isAbsolute(relFromStage)) {
-    return {
-      ok: false,
-      finding: {
-        code: "UNSAFE_ASSET_PATH",
-        severity: "error",
-        message: `Path traversal outside composition root rejected: "${rawRef}"`,
-        reference: rawRef,
-        resolvedPath: candidate,
-      },
-    };
-  }
-
-  // Check intermediate directory segments + leaf for symlinks or Windows junctions
-  const relSegments = relFromStage.split(path.sep).filter(Boolean);
-  let walk = realStageDir;
-  for (const seg of relSegments) {
-    walk = path.join(walk, seg);
-    if (!fs.existsSync(walk)) {
-      return {
-        ok: false,
-        finding: {
-          code: FONT_EXT_RE.test(cleaned) ? "MISSING_CSS_FONT" : "MISSING_LOCAL_ASSET",
-          severity: "error",
-          message: `Missing local asset on disk: "${rawRef}"`,
-          reference: rawRef,
-          resolvedPath: candidate,
-        },
-      };
-    }
-    try {
-      if (fs.lstatSync(walk).isSymbolicLink()) {
-        return {
-          ok: false,
-          finding: {
-            code: "ASSET_SYMLINK_ESCAPE",
-            severity: "error",
-            message: `Symbolic link or NTFS junction prohibited in asset path: "${rawRef}"`,
-            reference: rawRef,
-            resolvedPath: walk,
-          },
-        };
-      }
-    } catch {
-      return {
-        ok: false,
-        finding: {
-          code: "MISSING_LOCAL_ASSET",
-          severity: "error",
-          message: `Unreadable asset path segment: "${rawRef}"`,
-          reference: rawRef,
-          resolvedPath: walk,
-        },
-      };
-    }
-  }
-
-  if (!fs.existsSync(candidate)) {
-    return {
-      ok: false,
-      finding: {
-        code: FONT_EXT_RE.test(cleaned) ? "MISSING_CSS_FONT" : "MISSING_LOCAL_ASSET",
-        severity: "error",
-        message: `Missing local asset on disk: "${rawRef}"`,
-        reference: rawRef,
-        resolvedPath: candidate,
-      },
-    };
-  }
-
-  let realTarget: string;
-  try {
-    realTarget = fs.realpathSync(candidate);
-  } catch {
-    return {
-      ok: false,
-      finding: {
-        code: "MISSING_LOCAL_ASSET",
-        severity: "error",
-        message: `Unreadable local asset: "${rawRef}"`,
-        reference: rawRef,
-        resolvedPath: candidate,
-      },
-    };
-  }
-
-  const relReal = path.relative(realStageDir, realTarget);
-  if (relReal.startsWith("..") || path.isAbsolute(relReal)) {
-    return {
-      ok: false,
-      finding: {
-        code: "ASSET_SYMLINK_ESCAPE",
-        severity: "error",
-        message: `Symlink resolves outside stage root: "${rawRef}"`,
-        reference: rawRef,
-        resolvedPath: realTarget,
-      },
-    };
-  }
-
-  const stat = fs.statSync(realTarget);
-  if (!stat.isFile()) {
-    return {
-      ok: false,
-      finding: {
-        code: "MISSING_LOCAL_ASSET",
-        severity: "error",
-        message: `Asset path does not point to a regular file: "${rawRef}"`,
-        reference: rawRef,
-        resolvedPath: realTarget,
-      },
-    };
-  }
-
-  return { ok: true, resolvedPath: realTarget };
+  return resolveContainedLocalFile(realStageDir, baseDir, rawRef);
 }
 
 interface ExtractedRef {
@@ -278,7 +86,7 @@ function extractHtmlRefs(htmlText: string): { refs: ExtractedRef[]; styleBlocks:
   const styleBlocks: string[] = [];
 
   const tagAttrRe =
-    /<(script|img|video|audio|source|track|link|embed|object)\b([^>]*)>/gi;
+    /<(script|img|video|audio|source|track|link|embed|object|iframe|div|section)\b([^>]*)>/gi;
   let tagMatch: RegExpExecArray | null;
   while ((tagMatch = tagAttrRe.exec(stripped)) !== null) {
     const tagName = tagMatch[1].toLowerCase();
@@ -289,7 +97,7 @@ function extractHtmlRefs(htmlText: string): { refs: ExtractedRef[]; styleBlocks:
       tagName === "link" &&
       (/\bas\s*=\s*["']font["']/i.test(attrs) || FONT_HOST_RE.test(attrs));
 
-    const attrRe = /\b(src|href|poster|data)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+    const attrRe = /\b(src|href|poster|data|data-composition-src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
     let attrMatch: RegExpExecArray | null;
     while ((attrMatch = attrRe.exec(attrs)) !== null) {
       const val = (attrMatch[2] ?? attrMatch[3] ?? attrMatch[4] ?? "").trim();
@@ -449,15 +257,63 @@ export function validateCompositionPreflight(
     }
   }
 
-  // Heuristic check for runtime network calls and timeline contract visibility
-  if (/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource)\b/.test(entryHtml)) {
-    const targetList = options.rejectDynamicNetworkHints ? blockers : warnings;
-    targetList.push({
-      code: "DYNAMIC_NETWORK_API_WARNING",
-      severity: options.rejectDynamicNetworkHints ? "error" : "warning",
-      message:
-        "Detected dynamic network API identifier (fetch/XMLHttpRequest/WebSocket/EventSource); offline render blocks external network requests.",
-    });
+  // Run AST/importmap/CSS/module static dependency scan (never executes user JS)
+  const dependencyScan = scanCompositionDependencies(realStageDir, {
+    entryFile,
+    rejectDynamicNetworkHints: options.rejectDynamicNetworkHints,
+  });
+
+  // Include local fetch targets and transitive local module dependencies inside verified assets
+  for (const relFetch of dependencyScan.localFetchTargets) {
+    const absFetch = path.resolve(realStageDir, ...relFetch.split("/"));
+    if (fs.existsSync(absFetch)) {
+      checkedLocalAssets.add(fs.realpathSync(absFetch));
+    }
+  }
+  for (const relMod of dependencyScan.localModuleDependencies) {
+    const absMod = path.resolve(realStageDir, ...relMod.split("/"));
+    if (fs.existsSync(absMod)) {
+      checkedLocalAssets.add(fs.realpathSync(absMod));
+    }
+  }
+
+  // Surface AST-discovered external script/importmap/inline-style/WASM/fetch findings cleanly without duplicating HTML attribute blockers
+  const existingExternalSet = new Set(Array.from(externalReferences));
+  for (const finding of dependencyScan.findings) {
+    if (
+      finding.isExternal &&
+      !existingExternalSet.has(finding.rawSpecifier) &&
+      (finding.sourceKind === "importmap" ||
+        finding.sourceKind === "esm_import" ||
+        finding.sourceKind === "dynamic_import" ||
+        finding.sourceKind === "worker" ||
+        finding.sourceKind === "import_scripts" ||
+        finding.sourceKind === "inline_style_url")
+    ) {
+      externalReferences.add(finding.rawSpecifier);
+      existingExternalSet.add(finding.rawSpecifier);
+      blockers.push({
+        code:
+          finding.classification === "external_media_or_font" &&
+          (FONT_HOST_RE.test(finding.rawSpecifier) || FONT_EXT_RE.test(finding.rawSpecifier))
+            ? "EXTERNAL_FONT_DISALLOWED"
+            : "EXTERNAL_NETWORK_DISALLOWED",
+        severity: "error",
+        message: finding.message,
+        reference: finding.rawSpecifier,
+      });
+    }
+  }
+
+  for (const b of dependencyScan.blockers) {
+    if (!blockers.some((existing) => existing.code === b.code && existing.reference === b.reference)) {
+      blockers.push(b);
+    }
+  }
+  for (const w of dependencyScan.warnings) {
+    if (!warnings.some((existing) => existing.code === w.code && existing.message === w.message)) {
+      warnings.push(w);
+    }
   }
 
   const hasSeekContractHint =
@@ -471,15 +327,125 @@ export function validateCompositionPreflight(
     });
   }
 
+  const scanElapsedMs = Date.now() - t0;
+  const assetList = Array.from(checkedLocalAssets);
+  const stylesheetList = Array.from(checkedStylesheets);
+  const referencedUnique = new Set<string>([entryPath, ...assetList, ...stylesheetList]);
+  let largestBytes = 0;
+  let largestRel: string | null = null;
+  for (const abs of referencedUnique) {
+    try {
+      const sz = fs.statSync(abs).size;
+      if (sz >= largestBytes) {
+        largestBytes = sz;
+        largestRel = path.relative(realStageDir, abs).replace(/\\/g, "/");
+      }
+    } catch {
+      // Ignore stat failures
+    }
+  }
+
+  const assetMetrics: AssetProcessingMetrics = {
+    sourceDirSizeBytesEstimate: null,
+    discoveredFileCount: referencedUnique.size,
+    referencedAssetCount: assetList.length,
+    scannedFileCount: referencedUnique.size,
+    hashedFileCount: 0,
+    stagedFileCount: 0,
+    totalStagedBytes: 0,
+    ignoredDirectoryCount: 0,
+    ignoredFileCount: 0,
+    scanDurationMs: scanElapsedMs,
+    hashDurationMs: 0,
+    stagingDurationMs: 0,
+    largestProcessedAssetBytes: largestBytes,
+    largestProcessedAssetRelPath: largestRel,
+    lastCompletedStage: "preflight",
+  };
+
   return {
     ok: blockers.length === 0,
     stageDir: realStageDir,
     entryPath,
     blockers,
     warnings,
-    checkedLocalAssets: Array.from(checkedLocalAssets),
-    checkedStylesheets: Array.from(checkedStylesheets),
+    checkedLocalAssets: assetList,
+    checkedStylesheets: stylesheetList,
     externalReferences: Array.from(externalReferences),
-    elapsedMs: Date.now() - t0,
+    dependencyScan,
+    assetMetrics,
+    elapsedMs: scanElapsedMs,
   };
+}
+
+/**
+ * Returns deduplicated, POSIX-relative paths of ONLY the composition-owned files
+ * required to preview/render/archive safely: entry HTML, preflight-verified assets,
+ * stylesheets, local fetch/JS module dependencies, and any resolved `.mf-deps/` bundle.
+ * Never traverses or sweeps unrelated files from parent source folders.
+ */
+export function collectReferencedRelativePaths(
+  stageDir: string,
+  entryFile: string,
+  preflight: PreflightResult
+): string[] {
+  const realRoot = fs.realpathSync(stageDir);
+  const relSet = new Set<string>();
+  const seenLower = new Set<string>();
+
+  const addRel = (relPosix: string): void => {
+    const clean = relPosix.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!clean || clean.startsWith("..")) return;
+    const low = clean.toLowerCase();
+    if (seenLower.has(low)) return;
+    seenLower.add(low);
+    relSet.add(clean);
+  };
+
+  const addAbsIfContained = (absPath: string): void => {
+    try {
+      const lstat = fs.lstatSync(absPath);
+      if (lstat.isSymbolicLink() || !lstat.isFile()) return;
+      const realFile = fs.realpathSync(absPath);
+      const rel = path.relative(realRoot, realFile).replace(/\\/g, "/");
+      if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return;
+      addRel(rel);
+    } catch {
+      // Missing/invalid file handled by preflight
+    }
+  };
+
+  addRel(entryFile);
+  for (const a of preflight.checkedLocalAssets) addAbsIfContained(a);
+  for (const s of preflight.checkedStylesheets) addAbsIfContained(s);
+  if (preflight.dependencyScan) {
+    for (const f of preflight.dependencyScan.localFetchTargets) {
+      addAbsIfContained(path.resolve(realRoot, ...f.split("/")));
+    }
+    for (const m of preflight.dependencyScan.localModuleDependencies) {
+      addAbsIfContained(path.resolve(realRoot, ...m.split("/")));
+    }
+  }
+
+  // Always include materialized `.mf-deps/` catalog/cache assets and lockfile if present
+  const mfDepsRoot = path.join(realRoot, ".mf-deps");
+  if (fs.existsSync(mfDepsRoot)) {
+    try {
+      if (!fs.lstatSync(mfDepsRoot).isSymbolicLink() && fs.statSync(mfDepsRoot).isDirectory()) {
+        const walkDeps = (dir: string): void => {
+          for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+            if (ent.isSymbolicLink()) continue;
+            const full = path.join(dir, ent.name);
+            if (ent.isDirectory()) walkDeps(full);
+            else if (ent.isFile()) addAbsIfContained(full);
+          }
+        };
+        walkDeps(mfDepsRoot);
+      }
+    } catch {
+      // Ignore invalid .mf-deps
+    }
+  }
+
+  return Array.from(relSet);
 }
