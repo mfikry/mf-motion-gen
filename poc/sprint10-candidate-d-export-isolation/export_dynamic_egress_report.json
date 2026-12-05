@@ -1,0 +1,255 @@
+{
+  "timestamp": "2026-12-04T03:17:42.988Z",
+  "pinnedRuntime": {
+    "hyperframesEngineVersion": "0.9.93",
+    "hyperframesProducerVersion": "0.9.93",
+    "electronVersion": "45.4.1",
+    "chromeHeadlessShellVersion": "158.0.8127.36"
+  },
+  "appliedExportCspMeta": "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';\" />",
+  "positiveControl": {
+    "httpWsSentinel": {
+      "tcpConnectionCount": 2,
+      "bytesReceived": 359,
+      "httpRequestCount": 1,
+      "wsUpgradeCount": 1,
+      "tlsErrorCount": 0,
+      "openSocketCount": 0,
+      "httpRequests": [
+        {
+          "label": "http-ws-127",
+          "method": "GET",
+          "url": "/positive-control-http",
+          "host": "127.0.0.1:49774",
+          "bodyBytes": 0
+        }
+      ],
+      "wsUpgrades": [
+        {
+          "label": "http-ws-127",
+          "url": "/positive-control-ws",
+          "host": "127.0.0.1:49774",
+          "upgrade": "websocket"
+        }
+      ],
+      "tlsErrors": []
+    },
+    "httpsWssSentinel": {
+      "tcpConnectionCount": 2,
+      "bytesReceived": 3332,
+      "httpRequestCount": 1,
+      "wsUpgradeCount": 1,
+      "tlsErrorCount": 0,
+      "openSocketCount": 1,
+      "httpRequests": [
+        {
+          "label": "https-wss-127",
+          "method": "GET",
+          "url": "/positive-control-https",
+          "host": "127.0.0.1:49775",
+          "bodyBytes": 0
+        }
+      ],
+      "wsUpgrades": [
+        {
+          "label": "https-wss-127",
+          "url": "/positive-control-wss",
+          "host": "127.0.0.1:49775",
+          "upgrade": "websocket"
+        }
+      ],
+      "tlsErrors": []
+    }
+  },
+  "sentinelBeforeExport": {
+    "httpWsSentinel": {
+      "tcpConnectionCount": 0,
+      "bytesReceived": 0,
+      "httpRequestCount": 0,
+      "wsUpgradeCount": 0,
+      "tlsErrorCount": 0,
+      "openSocketCount": 0,
+      "httpRequests": [],
+      "wsUpgrades": [],
+      "tlsErrors": []
+    },
+    "httpsWssSentinel": {
+      "tcpConnectionCount": 0,
+      "bytesReceived": 0,
+      "httpRequestCount": 0,
+      "wsUpgradeCount": 0,
+      "tlsErrorCount": 0,
+      "openSocketCount": 0,
+      "httpRequests": [],
+      "wsUpgrades": [],
+      "tlsErrors": []
+    }
+  },
+  "sentinelAfterExport": {
+    "httpWsSentinel": {
+      "tcpConnectionCount": 0,
+      "bytesReceived": 0,
+      "httpRequestCount": 0,
+      "wsUpgradeCount": 0,
+      "tlsErrorCount": 0,
+      "openSocketCount": 0,
+      "httpRequests": [],
+      "wsUpgrades": [],
+      "tlsErrors": []
+    },
+    "httpsWssSentinel": {
+      "tcpConnectionCount": 0,
+      "bytesReceived": 0,
+      "httpRequestCount": 0,
+      "wsUpgradeCount": 0,
+      "tlsErrorCount": 0,
+      "openSocketCount": 0,
+      "httpRequests": [],
+      "wsUpgrades": [],
+      "tlsErrors": []
+    }
+  },
+  "clientTelemetry": {
+    "dynamicScriptExecuted": true,
+    "origin": "http://localhost:49780",
+    "isSecureContext": true,
+    "observedCspMetaTags": [
+      "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+    ],
+    "authorConnectWildcardStripped": true,
+    "apis": {
+      "fetch": true,
+      "XMLHttpRequest": true,
+      "WebSocket": true,
+      "sendBeacon": true,
+      "EventSource": true
+    },
+    "fetchAttempted": true,
+    "xhrAttempted": true,
+    "webSocketAttempted": true,
+    "httpsFetchAttempted": true,
+    "wssAttempted": true,
+    "probes": {
+      "fetchHttp": {
+        "attempted": true,
+        "ok": false,
+        "errorName": "TypeError",
+        "errorMessage": "Failed to fetch",
+        "cspEvents": [
+          {
+            "violatedDirective": "connect-src",
+            "effectiveDirective": "connect-src",
+            "blockedURI": "http://127.0.0.1:49774/attack-fetch",
+            "originalPolicy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+          }
+        ]
+      },
+      "xhrHttp": {
+        "attempted": true,
+        "ok": false,
+        "status": 0,
+        "errorName": "ProgressErrorEvent",
+        "errorMessage": "XHR onerror fired",
+        "cspEvents": [
+          {
+            "violatedDirective": "connect-src",
+            "effectiveDirective": "connect-src",
+            "blockedURI": "http://127.0.0.1:49774/attack-xhr",
+            "originalPolicy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+          }
+        ]
+      },
+      "wsProbe": {
+        "attempted": true,
+        "ok": false,
+        "opened": false,
+        "closed": false,
+        "closeCode": null,
+        "errorName": "WebSocketErrorEvent",
+        "errorMessage": "WS onerror fired",
+        "cspEvents": [
+          {
+            "violatedDirective": "connect-src",
+            "effectiveDirective": "connect-src",
+            "blockedURI": "ws://127.0.0.1:49774/attack-ws",
+            "originalPolicy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+          }
+        ]
+      },
+      "fetchHttps": {
+        "attempted": true,
+        "ok": false,
+        "errorName": "TypeError",
+        "errorMessage": "Failed to fetch",
+        "cspEvents": [
+          {
+            "violatedDirective": "connect-src",
+            "effectiveDirective": "connect-src",
+            "blockedURI": "https://127.0.0.1:49775/attack-https",
+            "originalPolicy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+          }
+        ]
+      },
+      "wssProbe": {
+        "attempted": true,
+        "ok": false,
+        "opened": false,
+        "closed": false,
+        "closeCode": null,
+        "errorName": "WebSocketErrorEvent",
+        "errorMessage": "WSS onerror fired",
+        "cspEvents": [
+          {
+            "violatedDirective": "connect-src",
+            "effectiveDirective": "connect-src",
+            "blockedURI": "wss://127.0.0.1:49775/attack-wss",
+            "originalPolicy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+          }
+        ]
+      }
+    },
+    "totalCspViolations": 5,
+    "localSameOriginOk": true,
+    "gsapLoaded": true
+  },
+  "classifications": {
+    "httpFetch": {
+      "status": "PASS",
+      "reason": "fetch(HTTP) attempted dynamically, blocked by CSP connect-src 'self' (securitypolicyviolation recorded), with 0 TCP/HTTP/WS/bytes at sentinel"
+    },
+    "httpXhr": {
+      "status": "PASS",
+      "reason": "XMLHttpRequest(HTTP) attempted dynamically, blocked by CSP connect-src 'self' (securitypolicyviolation recorded), with 0 TCP/HTTP/WS/bytes at sentinel"
+    },
+    "ws": {
+      "status": "PASS",
+      "reason": "WebSocket(WS) attempted dynamically, blocked by CSP connect-src 'self' (securitypolicyviolation recorded), with 0 TCP/HTTP/WS/bytes at sentinel"
+    },
+    "httpsFetch": {
+      "status": "PASS",
+      "reason": "fetch(HTTPS) attempted dynamically, blocked by CSP connect-src 'self' (securitypolicyviolation recorded), with 0 TCP/HTTP/WS/bytes at sentinel"
+    },
+    "wss": {
+      "status": "PASS",
+      "reason": "WebSocket(WSS) attempted dynamically, blocked by CSP connect-src 'self' (securitypolicyviolation recorded), with 0 TCP/HTTP/WS/bytes at sentinel"
+    }
+  },
+  "controlExportTest": {
+    "status": "complete",
+    "framesRendered": 15,
+    "resolution": "640x360",
+    "exportBytes": 4760,
+    "pxLeftAt0": [
+      32,
+      209,
+      235
+    ],
+    "pxRightAt14": [
+      32,
+      209,
+      235
+    ],
+    "gsapMotionVerified": true
+  },
+  "overallStatus": "PASS"
+}

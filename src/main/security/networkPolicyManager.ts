@@ -92,6 +92,110 @@ export function evaluateRedirectPolicy(
   }
 }
 
+export const PREVIEW_WEBRTC_IP_HANDLING_POLICY = "disable_non_proxied_udp" as const;
+
+export interface PreviewWebRtcPolicyResult {
+  applied: boolean;
+  policy: string | null;
+}
+
+/**
+ * Registers strict default-deny permission, permission-check, and device-permission
+ * handlers on the isolated per-preview Electron Session before untrusted content loads.
+ */
+export function registerPreviewPermissionPolicy(
+  previewSession: Electron.Session,
+  activeSessionId: string,
+  onViolation?: NetworkPolicyViolationHandler
+): void {
+  previewSession.setPermissionRequestHandler((_webContents, permission, callback, details) => {
+    const reqUrl =
+      details && "requestingUrl" in details && typeof details.requestingUrl === "string"
+        ? details.requestingUrl
+        : "about:blank";
+    onViolation?.({
+      sessionId: activeSessionId,
+      source: "permission",
+      url: reqUrl,
+      reason: `blocked_permission_request:${permission}`,
+      timestampMs: Date.now(),
+    });
+    callback(false);
+  });
+
+  previewSession.setPermissionCheckHandler((_webContents, _permission, _requestingOrigin, _details) => {
+    return false;
+  });
+
+  if (typeof previewSession.setDevicePermissionHandler === "function") {
+    previewSession.setDevicePermissionHandler((details) => {
+      onViolation?.({
+        sessionId: activeSessionId,
+        source: "permission",
+        url: typeof details?.origin === "string" ? details.origin : "about:blank",
+        reason: `blocked_device_permission:${details?.deviceType ?? "unknown"}`,
+        timestampMs: Date.now(),
+      });
+      return false;
+    });
+  }
+
+  // Cancel Electron device chooser events (HID/USB/Serial) so no device can be selected
+  if (typeof previewSession.on === "function") {
+    previewSession.on("select-hid-device", (event, _details, callback) => {
+      event.preventDefault();
+      onViolation?.({
+        sessionId: activeSessionId,
+        source: "permission",
+        url: "about:blank",
+        reason: "blocked_device_chooser:hid",
+        timestampMs: Date.now(),
+      });
+      callback();
+    });
+    previewSession.on("select-usb-device", (event, _details, callback) => {
+      event.preventDefault();
+      onViolation?.({
+        sessionId: activeSessionId,
+        source: "permission",
+        url: "about:blank",
+        reason: "blocked_device_chooser:usb",
+        timestampMs: Date.now(),
+      });
+      callback();
+    });
+    previewSession.on("select-serial-port", (event, _portList, _webContents, callback) => {
+      event.preventDefault();
+      onViolation?.({
+        sessionId: activeSessionId,
+        source: "permission",
+        url: "about:blank",
+        reason: "blocked_device_chooser:serial",
+        timestampMs: Date.now(),
+      });
+      callback("");
+    });
+  }
+}
+
+/**
+ * Applies Electron WebContents WebRTC IP handling restriction (`disable_non_proxied_udp`)
+ * on the isolated preview WebContents before untrusted HTML/JS executes.
+ */
+export function applyPreviewWebRtcPolicy(
+  webContents: Electron.WebContents
+): PreviewWebRtcPolicyResult {
+  if (typeof webContents.setWebRTCIPHandlingPolicy !== "function") {
+    return { applied: false, policy: null };
+  }
+  webContents.setWebRTCIPHandlingPolicy(PREVIEW_WEBRTC_IP_HANDLING_POLICY);
+  const effectivePolicy =
+    typeof webContents.getWebRTCIPHandlingPolicy === "function"
+      ? webContents.getWebRTCIPHandlingPolicy()
+      : PREVIEW_WEBRTC_IP_HANDLING_POLICY;
+  return { applied: true, policy: effectivePolicy };
+}
+
 /**
  * Registers the single authoritative webRequest.onBeforeRequest + redirect containment
  * listeners on the dedicated ephemeral preview session. Blocks http/https/ws/wss/file/ftp

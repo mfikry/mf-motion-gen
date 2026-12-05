@@ -5,12 +5,22 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   buildPreviewAssetUrl,
+  buildPreviewEntryCsp,
   evaluateAssetProtocolRequest,
   parseByteRange,
   validateAndParseAssetUrl,
   validateRawAssetUrl,
 } from "../../dist/main/security/assetProtocolCore.js";
-import { evaluateNetworkRequestPolicy } from "../../dist/main/security/networkPolicyManager.js";
+import {
+  enforceExportRuntimeCspInHtml,
+  EXPORT_RUNTIME_CSP_META,
+} from "../../dist/worker/adapters/hyperFramesProducerAdapter.js";
+import {
+  applyPreviewWebRtcPolicy,
+  evaluateNetworkRequestPolicy,
+  PREVIEW_WEBRTC_IP_HANDLING_POLICY,
+  registerPreviewPermissionPolicy,
+} from "../../dist/main/security/networkPolicyManager.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -91,9 +101,12 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
     assert.ok(
       csp &&
         csp.includes(`connect-src ${expectedOrigin}`) &&
+        csp.includes("worker-src 'none'") &&
         !csp.includes("'unsafe-eval'") &&
         csp.includes(expectedOrigin)
     );
+    assert.equal(csp.match(/worker-src/g)?.length, 1);
+    assert.equal(buildPreviewEntryCsp(expectedOrigin), csp);
     await entryRes.arrayBuffer();
 
     // Browser-initiated non-entry load -> 403
@@ -288,5 +301,87 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
     } finally {
       fs.rmSync(spaceRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
+  });
+
+  it("denies all preview permissions, permission checks, and device permissions while restricting WebRTC IP handling", () => {
+    const violations = [];
+    let reqHandler = null;
+    let checkHandler = null;
+    let devHandler = null;
+    const mockSession = {
+      setPermissionRequestHandler(fn) {
+        reqHandler = fn;
+      },
+      setPermissionCheckHandler(fn) {
+        checkHandler = fn;
+      },
+      setDevicePermissionHandler(fn) {
+        devHandler = fn;
+      },
+    };
+
+    registerPreviewPermissionPolicy(mockSession, sessionId, (v) => violations.push(v));
+    assert.equal(typeof reqHandler, "function");
+    assert.equal(typeof checkHandler, "function");
+    assert.equal(typeof devHandler, "function");
+
+    const grantedResults = [];
+    for (const perm of ["geolocation", "media", "notifications", "clipboard-read", "display-capture", "hid"]) {
+      reqHandler({}, perm, (granted) => grantedResults.push({ perm, granted }), {
+        requestingUrl: `${expectedOrigin}/index.html`,
+      });
+    }
+    assert.deepEqual(
+      grantedResults,
+      ["geolocation", "media", "notifications", "clipboard-read", "display-capture", "hid"].map((perm) => ({
+        perm,
+        granted: false,
+      }))
+    );
+
+    assert.equal(checkHandler({}, "geolocation", expectedOrigin, {}), false);
+    assert.equal(checkHandler(null, "notifications", expectedOrigin, {}), false);
+    assert.equal(checkHandler({}, "media", expectedOrigin, {}), false);
+
+    assert.equal(devHandler({ deviceType: "hid", origin: expectedOrigin }), false);
+    assert.equal(devHandler({ deviceType: "usb", origin: expectedOrigin }), false);
+    assert.equal(devHandler({ deviceType: "serial", origin: expectedOrigin }), false);
+
+    assert.equal(violations.length, 9);
+    assert.ok(violations.every((v) => v.source === "permission" && v.sessionId === sessionId));
+
+    // Also verifies optional setDevicePermissionHandler guard when absent
+    registerPreviewPermissionPolicy(
+      {
+        setPermissionRequestHandler() {},
+        setPermissionCheckHandler() {},
+      },
+      sessionId
+    );
+
+    // WebRTC WebContents IP handling policy check
+    let appliedPolicy = null;
+    const webrtcResult = applyPreviewWebRtcPolicy({
+      setWebRTCIPHandlingPolicy(policy) {
+        appliedPolicy = policy;
+      },
+      getWebRTCIPHandlingPolicy() {
+        return appliedPolicy;
+      },
+    });
+    assert.equal(webrtcResult.applied, true);
+    assert.equal(webrtcResult.policy, PREVIEW_WEBRTC_IP_HANDLING_POLICY);
+    assert.equal(PREVIEW_WEBRTC_IP_HANDLING_POLICY, "disable_non_proxied_udp");
+  });
+
+  it("enforces explicit worker-src 'none' in EXPORT_RUNTIME_CSP_META and strips conflicting author CSP tags", () => {
+    assert.ok(EXPORT_RUNTIME_CSP_META.includes("worker-src 'none'"));
+    assert.equal(EXPORT_RUNTIME_CSP_META.match(/worker-src/g)?.length, 1);
+
+    const maliciousHtml = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src *; script-src * 'unsafe-eval'; worker-src * blob: data:;"><script src="./assets/gsap.min.js"></script></head><body>OK</body></html>`;
+    const hardened = enforceExportRuntimeCspInHtml(maliciousHtml);
+    assert.ok(hardened.includes(EXPORT_RUNTIME_CSP_META));
+    assert.ok(!hardened.includes("worker-src *"));
+    assert.ok(!hardened.includes("unsafe-eval"));
   });
 });

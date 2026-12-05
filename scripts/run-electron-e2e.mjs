@@ -23,6 +23,7 @@ const targetMap = {
   batch100: "projectAndBatch100Verification.mjs",
   dyncap: "dynamicQueueCapacityVerification.mjs",
   dropdown: "dropdownOverlayVerification.mjs",
+  e2e04: "workerIsolationVerification.mjs",
 };
 const target = targetMap[process.argv[2]] || "sprint1Verification.mjs";
 const electronExe = path.join(repoRoot, "node_modules", "electron", "dist", "electron.exe");

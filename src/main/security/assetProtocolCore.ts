@@ -302,6 +302,7 @@ export function buildPreviewEntryCsp(expectedOrigin: string): string {
     `font-src data: ${expectedOrigin}`,
     `media-src ${expectedOrigin}`,
     `connect-src ${expectedOrigin}`,
+    "worker-src 'none'",
     "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",

@@ -1,0 +1,220 @@
+{
+  "generatedAt": "2026-12-04T12:53:00+07:00",
+  "scope": "Sprint 10A Candidate D — Remaining 13 Offline Regression E2E Suites (Post-Worker Isolation 2026-12-04)",
+  "pinnedRuntime": {
+    "hyperframesEngineVersion": "0.9.93",
+    "hyperframesProducerVersion": "0.9.93",
+    "electronVersion": "45.4.1",
+    "chromeHeadlessShellVersion": "158.0.8127.36"
+  },
+  "environmentObservation": {
+    "externalConcurrentStudioProcess": {
+      "detected": true,
+      "parentNpmPid": 8480,
+      "launcherNodePid": 90980,
+      "electronMainPid": 14756,
+      "utilityWorkerPid": 62684,
+      "startedAt": "2026-12-04T11:30:20+07:00",
+      "userDataDir": "C:\\Users\\User\\AppData\\Roaming\\Electron",
+      "impact": "Concurrent npm start held AppData\\Roaming\\Electron lock (disk_cache/gpu_disk_cache 0x5/-2) and ran 20+ concurrent chrome-headless-shell/ffmpeg renders during 11:30-11:50, causing initial failures on sprint3, sprint5, and sprint6d. All 3 passed cleanly on re-run after external render burst ended."
+    }
+  },
+  "summaryCountsFinalLatestRun": {
+    "total": 13,
+    "pass": 13,
+    "fail": 0,
+    "notRun": 0,
+    "blocked": 0
+  },
+  "summaryCountsInitialRun": {
+    "total": 13,
+    "pass": 10,
+    "fail": 3,
+    "notRun": 0,
+    "blocked": 0
+  },
+  "suites": [
+    {
+      "testId": "sprint1",
+      "script": "tests/e2e/sprint1Verification.mjs",
+      "actualCommand": "npm run test:e2e",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs sprint1",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 64,
+      "summary": "5/5 scenarios passed: e2eSmokeRender (1280x720, 60 frames, 13589ms), preflightFailFastBeforeWorker, streamingEncodeCancelWorkers1, workerCrashCleanupAndRecovery, heartbeatHangWatchdog; finalResidualMediaProcesses=0.",
+      "initialFailure": null,
+      "logRef": "task-10323.log"
+    },
+    {
+      "testId": "sprint3",
+      "script": "tests/e2e/sprint3WorkbenchVerification.mjs",
+      "actualCommand": "npm run test:e2e:sprint3",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs sprint3",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 50,
+      "summary": "Re-run passed 4/4 scenarios (workbenchFivePanelsAndRuntime, unknownMetadataAndExplicitExportFps, transportRationalFpsAndResize, exportInspectorAndFormats MP4+MOV ProRes). Initial run (task-10328, exit 1, ~173s) failed during host render burst with Electron cache lock (0x5/-2), ERR_FAILED (-2) on studio:loadPastedHtml, and assertion '-' vs 'Working Copy'.",
+      "initialFailure": {
+        "taskId": "task-10328",
+        "exitCode": 1,
+        "durationSecApprox": 173,
+        "error": "AssertionError: actual '-' !== 'Working Copy' at sprint3WorkbenchVerification.mjs:165 + ERR_FAILED (-2) loading mf-asset://.../index.html during concurrent host cache/CPU contention (11:31-11:34)."
+      },
+      "logRef": "task-10417.log (re-run PASS); task-10328.log (initial FAIL)"
+    },
+    {
+      "testId": "sprint5",
+      "script": "tests/e2e/sprint5StaticAnalyzerAndDiffVerification.mjs",
+      "actualCommand": "npm run test:e2e:sprint5",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs sprint5",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 19,
+      "summary": "Re-run passed 2/2 scenarios (analyzerInspectDiffReanalyzeAndExport 30 frames, leftPanelFilterAndNoAutoFixEnforcement). Initial run (task-10334, exit 1, ~282s) hit WorkerWatchdogTimeoutError (16151ms > 15000ms at worker_ready) during concurrent 20-chrome render burst by PID 62684.",
+      "initialFailure": {
+        "taskId": "task-10334",
+        "exitCode": 1,
+        "durationSecApprox": 282,
+        "error": "AssertionError at sprint5StaticAnalyzerAndDiffVerification.mjs:254: 'failed' !== 'complete' (Worker unresponsive to heartbeat ping for 16151ms, limit 15000ms, stage=worker_ready, pingSeq=7)."
+      },
+      "logRef": "task-10422.log (re-run PASS); task-10334.log (initial FAIL)"
+    },
+    {
+      "testId": "sprint6c",
+      "script": "tests/e2e/sprint6WorkstreamCUiVerification.mjs",
+      "actualCommand": "npm run test:e2e:sprint6c",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs sprint6c",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 53,
+      "summary": "3/3 scenarios passed: initialSnapshotAndPeriodicTelemetry (503.75 MB), logInspectorAndExport (33 rows), queueLifecycleAndListenerCleanup (14->0 listeners disposed).",
+      "initialFailure": null,
+      "logRef": "task-10368.log"
+    },
+    {
+      "testId": "sprint6d",
+      "script": "tests/e2e/sprint6WorkstreamDParityAndBenchmark.mjs",
+      "actualCommand": "npm run test:e2e:sprint6d",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs sprint6d",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 93,
+      "summary": "Re-run passed completely: mp4Gate PASS (minSsim 0.988615), proresGate PASS (minSsim 0.997648), alphaPassed true, backwardSeek VISUAL_EQUIVALENT_NO_STATE_DRIFT (SSIM=1, MAE=0.0003), mp4/movDeterminism BIT_IDENTICAL_FRAMES, benchmark1080p30 7858ms (90 frames, peakElectronMB 886.25), benchmark4KStatus SKIPPED_BY_DEFAULT (opt-in MF_RUN_4K_BENCHMARK=1 not enabled), residualProcesses=0. Initial run (task-10373, exit 1) finished parity/benchmark then tripped line 996 global residualAfter check (22 !== 0) due to external PID 62684 launching 4K60 renders mid-test.",
+      "initialFailure": {
+        "taskId": "task-10373",
+        "exitCode": 1,
+        "durationSecApprox": 234,
+        "error": "AssertionError at sprint6WorkstreamDParityAndBenchmark.mjs:996: Leaked media/worker processes after Workstream D E2E (22 !== 0), all 22 owned by external ParentProcessId 62684 (npm start 4K60 render)."
+      },
+      "logRef": "task-10427.log (re-run PASS); task-10373.log (initial FAIL)"
+    },
+    {
+      "testId": "sprint7",
+      "script": "tests/e2e/sprint7ProjectPersistenceVerification.mjs",
+      "actualCommand": "npm run test:e2e:sprint7",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs sprint7",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 61,
+      "summary": "SPRINT_7_PROJECT_PERSISTENCE_PASS: Step 1..6 passed (Paste + Save + Reopen + MOV render, Diff + ZIP roundtrip, single HTML original_file, active-queue save & tamper reject, open/replace cancel queue, close guard).",
+      "initialFailure": null,
+      "logRef": "task-10381.log"
+    },
+    {
+      "testId": "outputdir",
+      "script": "tests/e2e/outputDirectoryPickerVerification.mjs",
+      "actualCommand": "npm run test:e2e:outputdir",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs outputdir",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 30,
+      "summary": "OUTPUT_DIR_PICKER_E2E_ALL_10_PASSED.",
+      "initialFailure": null,
+      "logRef": "task-10387.log"
+    },
+    {
+      "testId": "stabilization",
+      "script": "tests/e2e/stabilizationVerification.mjs",
+      "actualCommand": "npm run test:e2e:stabilization",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs stabilization",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 67,
+      "summary": "Passed Part C 4K preview scaling & 3840x2160 video export, Part B render log lifecycle (3 jobs retained/exported), and Part AD worker watchdog & infinite-loop recovery; residualProcesses=0.",
+      "initialFailure": null,
+      "logRef": "task-10392.log"
+    },
+    {
+      "testId": "largefolder",
+      "script": "tests/e2e/largeFolderAssetBoundaryVerification.mjs",
+      "actualCommand": "npm run test:e2e:largefolder",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs largefolder",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 21,
+      "summary": "LARGE_FOLDER_E2E_VERIFIED: discoveredFileCount=252, ignoredDirectoryCount=9, stagedFileCount=5, totalStagedBytes=1386, parityShaPrefix=8fe45aeae708.",
+      "initialFailure": null,
+      "logRef": "task-10397.log"
+    },
+    {
+      "testId": "batch23",
+      "script": "tests/e2e/batch23CompositionsVerification.mjs",
+      "actualCommand": "npm run test:e2e:batch23",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs batch23",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 106,
+      "summary": "BATCH_23_E2E_VERIFIED: startupCapacity=24, peakPendingDepth=22, peakActivePlusQueued=23, completed23=23, batchCancelCancelledCount=23.",
+      "initialFailure": null,
+      "logRef": "task-10402.log"
+    },
+    {
+      "testId": "batch100",
+      "script": "tests/e2e/projectAndBatch100Verification.mjs",
+      "actualCommand": "npm run test:e2e:batch100",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs batch100",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 31,
+      "summary": "PROJECT_AND_BATCH_100_E2E_VERIFIED: projectLimitVerified=100, rejected101=PROJECT_TOO_MANY_COMPOSITIONS, reopened100=100, peakQueueDepth=25, batch100Completed=100.",
+      "initialFailure": null,
+      "logRef": "task-10407.log"
+    },
+    {
+      "testId": "dyncap",
+      "script": "tests/e2e/dynamicQueueCapacityVerification.mjs",
+      "actualCommand": "npm run test:e2e:dyncap",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs dyncap",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 27,
+      "summary": "DYNAMIC_QUEUE_CAPACITY_E2E_VERIFIED across all 4 RAM tiers (16, 24, 32, 48).",
+      "initialFailure": null,
+      "logRef": "task-10412.log"
+    },
+    {
+      "testId": "dropdown",
+      "script": "tests/e2e/dropdownOverlayVerification.mjs",
+      "actualCommand": "npm run test:e2e:dropdown",
+      "runnerCommand": "node scripts/run-electron-e2e.mjs dropdown",
+      "status": "PASS",
+      "exitCode": 0,
+      "durationSecApprox": 30,
+      "summary": "DROPDOWN_OVERLAY_E2E_VERIFIED: 3 dialog clicks & bounds hit-tests passed (allHitTestsPassed=true).",
+      "initialFailure": null,
+      "logRef": "task-10363.log"
+    }
+  ],
+  "workerIsolationRegressionIndication": false,
+  "remainingGaps": [
+    "Optional 4K30/4K60 benchmark inside sprint6d (MF_RUN_4K_BENCHMARK=1) remains SKIPPED_BY_DEFAULT (4K single-frame/video scaling covered in stabilization).",
+    "E2E runner scripts/run-electron-e2e.mjs shares default AppData\\Roaming\\Electron userData dir, causing disk_cache/gpu_disk_cache 0x5/-2 warnings when interactive npm start runs concurrently.",
+    "sprint6WorkstreamDParityAndBenchmark.mjs:985-1000 checks global chrome-headless-shell/ffmpeg processes not in baselineProcs, causing false-positive leak assertion if external processes start renders mid-test.",
+    "Sprint 10A non-regression open items outside this suite remain unchanged (e.g. redirect chain ISO-RED-01..03 INCONCLUSIVE)."
+  ],
+  "recommendation": {
+    "section25_3d": "Eligible to promote from PARTIALLY VERIFIED to PASS once PO reviews evidence (all 13 remaining offline suites passed; combined with unit 100/100 + e2e04 + sprint2 + sprint4 + sprint8 + sprint9 + candidateDPreviewHardening), with benchmark4K SKIPPED_BY_DEFAULT & host-contention flake notes documented.",
+    "candidateDAndSprint10AVerdict": "Keep CONDITIONAL PASS until PO formal sign-off."
+  }
+}

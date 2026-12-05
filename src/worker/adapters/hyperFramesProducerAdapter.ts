@@ -83,7 +83,7 @@ export function resolvePinnedChromePath(overridePath?: string): string {
   );
 }
 
-export const EXPORT_RUNTIME_CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; frame-src 'none'; object-src 'none';" />`;
+export const EXPORT_RUNTIME_CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';" />`;
 
 /**
  * Strips author-supplied CSP meta tags so an untrusted HTML composition cannot weaken

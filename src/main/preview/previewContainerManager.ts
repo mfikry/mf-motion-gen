@@ -26,7 +26,11 @@ import { buildLocalAssetTree } from "../import/projectImporter.js";
 import { purgeSessionDirectoryAsync } from "../import/sessionFsUtils.js";
 import { setupAssetProtocolHandler } from "../security/assetProtocolHandler.js";
 import { buildPreviewAssetUrl } from "../security/assetProtocolCore.js";
-import { registerCentralizedNetworkPolicy } from "../security/networkPolicyManager.js";
+import {
+  applyPreviewWebRtcPolicy,
+  registerCentralizedNetworkPolicy,
+  registerPreviewPermissionPolicy,
+} from "../security/networkPolicyManager.js";
 import { parseCompositionMetadata } from "../validation/compositionMetadata.js";
 import { validateCompositionPreflight } from "../validation/hostPreflightValidator.js";
 
@@ -381,6 +385,9 @@ export class PreviewContainerManager {
     registerCentralizedNetworkPolicy(previewSession, sessionId, allowedEntryPath, (ev) => {
       this.onViolation?.(ev);
     });
+    registerPreviewPermissionPolicy(previewSession, sessionId, (ev) => {
+      this.onViolation?.(ev);
+    });
 
     const view = new WebContentsView({
       webPreferences: {
@@ -397,6 +404,7 @@ export class PreviewContainerManager {
     });
 
     const wc = view.webContents;
+    applyPreviewWebRtcPolicy(wc);
 
     wc.setWindowOpenHandler(({ url }) => {
       this.onViolation?.({

@@ -347,7 +347,7 @@ export interface PreviewTimelineState {
 
 export interface SecurityViolationEvent {
   sessionId: string;
-  source: "webRequest" | "protocol" | "navigation" | "popup";
+  source: "webRequest" | "protocol" | "navigation" | "popup" | "permission";
   url: string;
   resourceType?: string;
   reason: string;

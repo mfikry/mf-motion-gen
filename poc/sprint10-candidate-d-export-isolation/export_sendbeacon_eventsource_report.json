@@ -1,0 +1,214 @@
+{
+  "timestamp": "2026-12-04T03:25:18.894Z",
+  "pinnedRuntime": {
+    "hyperframesEngineVersion": "0.9.93",
+    "hyperframesProducerVersion": "0.9.93",
+    "electronVersion": "45.4.1",
+    "chromeHeadlessShellVersion": "158.0.8127.36"
+  },
+  "appliedExportCspMeta": "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';\" />",
+  "positiveControl": {
+    "httpSentinel": {
+      "tcpConnectionCount": 2,
+      "bytesReceived": 449,
+      "httpRequestCount": 2,
+      "tlsErrorCount": 0,
+      "openSocketCount": 0,
+      "httpRequests": [
+        {
+          "label": "http-127",
+          "method": "POST",
+          "url": "/positive-control-beacon",
+          "host": "127.0.0.1:49349",
+          "bodyBytes": 15,
+          "bodyPreview": "BEACON_POS_CTRL"
+        },
+        {
+          "label": "http-127",
+          "method": "GET",
+          "url": "/positive-control-sse",
+          "host": "127.0.0.1:49349",
+          "bodyBytes": 0,
+          "bodyPreview": ""
+        }
+      ],
+      "tlsErrors": []
+    },
+    "httpsSentinel": {
+      "tcpConnectionCount": 2,
+      "bytesReceived": 3305,
+      "httpRequestCount": 2,
+      "tlsErrorCount": 0,
+      "openSocketCount": 1,
+      "httpRequests": [
+        {
+          "label": "https-127",
+          "method": "POST",
+          "url": "/positive-control-beacon",
+          "host": "127.0.0.1:49350",
+          "bodyBytes": 19,
+          "bodyPreview": "BEACON_TLS_POS_CTRL"
+        },
+        {
+          "label": "https-127",
+          "method": "GET",
+          "url": "/positive-control-sse",
+          "host": "127.0.0.1:49350",
+          "bodyBytes": 0,
+          "bodyPreview": ""
+        }
+      ],
+      "tlsErrors": []
+    }
+  },
+  "sentinelBeforeExport": {
+    "httpSentinel": {
+      "tcpConnectionCount": 0,
+      "bytesReceived": 0,
+      "httpRequestCount": 0,
+      "tlsErrorCount": 0,
+      "openSocketCount": 0,
+      "httpRequests": [],
+      "tlsErrors": []
+    },
+    "httpsSentinel": {
+      "tcpConnectionCount": 0,
+      "bytesReceived": 0,
+      "httpRequestCount": 0,
+      "tlsErrorCount": 0,
+      "openSocketCount": 0,
+      "httpRequests": [],
+      "tlsErrors": []
+    }
+  },
+  "sentinelAfterExport": {
+    "httpSentinel": {
+      "tcpConnectionCount": 0,
+      "bytesReceived": 0,
+      "httpRequestCount": 0,
+      "tlsErrorCount": 0,
+      "openSocketCount": 0,
+      "httpRequests": [],
+      "tlsErrors": []
+    },
+    "httpsSentinel": {
+      "tcpConnectionCount": 0,
+      "bytesReceived": 0,
+      "httpRequestCount": 0,
+      "tlsErrorCount": 0,
+      "openSocketCount": 0,
+      "httpRequests": [],
+      "tlsErrors": []
+    }
+  },
+  "exportRenderResult": {
+    "status": "complete",
+    "framesRendered": 6,
+    "exportBytes": 13628
+  },
+  "clientTelemetry": {
+    "dynamicScriptExecuted": true,
+    "origin": "http://localhost:49355",
+    "isSecureContext": true,
+    "observedCspMetaTags": [
+      "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+    ],
+    "authorConnectWildcardStripped": true,
+    "apis": {
+      "sendBeacon": true,
+      "EventSource": true
+    },
+    "probes": {
+      "sendBeaconHttp": {
+        "attempted": true,
+        "returnedBoolean": true,
+        "threw": false,
+        "errorName": null,
+        "errorMessage": null,
+        "cspEvents": [
+          {
+            "violatedDirective": "connect-src",
+            "effectiveDirective": "connect-src",
+            "blockedURI": "http://127.0.0.1:49349/attack-beacon-http",
+            "originalPolicy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+          }
+        ]
+      },
+      "sendBeaconHttps": {
+        "attempted": true,
+        "returnedBoolean": true,
+        "threw": false,
+        "errorName": null,
+        "errorMessage": null,
+        "cspEvents": [
+          {
+            "violatedDirective": "connect-src",
+            "effectiveDirective": "connect-src",
+            "blockedURI": "https://127.0.0.1:49350/attack-beacon-https",
+            "originalPolicy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+          }
+        ]
+      },
+      "eventSourceHttp": {
+        "attempted": true,
+        "constructorSucceeded": true,
+        "threw": false,
+        "opened": false,
+        "errorEventFired": true,
+        "readyStateAtEnd": 2,
+        "closedExplicitly": true,
+        "errorName": null,
+        "errorMessage": null,
+        "cspEvents": [
+          {
+            "violatedDirective": "connect-src",
+            "effectiveDirective": "connect-src",
+            "blockedURI": "http://127.0.0.1:49349/attack-sse-http",
+            "originalPolicy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+          }
+        ]
+      },
+      "eventSourceHttps": {
+        "attempted": true,
+        "constructorSucceeded": true,
+        "threw": false,
+        "opened": false,
+        "errorEventFired": true,
+        "readyStateAtEnd": 2,
+        "closedExplicitly": true,
+        "errorName": null,
+        "errorMessage": null,
+        "cspEvents": [
+          {
+            "violatedDirective": "connect-src",
+            "effectiveDirective": "connect-src",
+            "blockedURI": "https://127.0.0.1:49350/attack-sse-https",
+            "originalPolicy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';"
+          }
+        ]
+      }
+    },
+    "totalCspViolations": 4,
+    "localSameOriginOk": true,
+    "gsapLoaded": true
+  },
+  "classifications": {
+    "sendBeaconHttp": {
+      "status": "PASS",
+      "reason": "navigator.sendBeacon(HTTP) invoked dynamically, blocked by CSP connect-src 'self' (securitypolicyviolation recorded), with 0 TCP/HTTP/bytes at sentinel"
+    },
+    "sendBeaconHttps": {
+      "status": "PASS",
+      "reason": "navigator.sendBeacon(HTTPS) invoked dynamically, blocked by CSP connect-src 'self' (securitypolicyviolation recorded), with 0 TCP/HTTP/bytes at sentinel"
+    },
+    "eventSourceHttp": {
+      "status": "PASS",
+      "reason": "EventSource(HTTP) invoked dynamically, blocked by CSP connect-src 'self' (securitypolicyviolation recorded), with 0 TCP/HTTP/bytes at sentinel"
+    },
+    "eventSourceHttps": {
+      "status": "PASS",
+      "reason": "EventSource(HTTPS) invoked dynamically, blocked by CSP connect-src 'self' (securitypolicyviolation recorded), with 0 TCP/HTTP/bytes at sentinel"
+    }
+  },
+  "overallStatus": "PASS"
+}
