@@ -2,6 +2,14 @@ import fs from "node:fs";
 import { promises as fsPromises } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
+import {
+  buildPreviewEntryCsp,
+  buildPreviewWorkerScriptCsp,
+  injectHtmlHeadPrefix,
+  WORKER_LOCKDOWN_SCRIPT_TAG,
+} from "../../shared/workerSecurityContracts.js";
+
+export { buildPreviewEntryCsp, buildPreviewWorkerScriptCsp };
 
 export const PREVIEW_ASSET_MIME_MAP: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -293,23 +301,6 @@ export function stripAuthorCspMetaTags(html: string): string {
   );
 }
 
-export function buildPreviewEntryCsp(expectedOrigin: string): string {
-  return [
-    "default-src 'none'",
-    `script-src 'unsafe-inline' ${expectedOrigin}`,
-    `style-src 'unsafe-inline' ${expectedOrigin}`,
-    `img-src data: blob: ${expectedOrigin}`,
-    `font-src data: ${expectedOrigin}`,
-    `media-src ${expectedOrigin}`,
-    `connect-src ${expectedOrigin}`,
-    "worker-src 'none'",
-    "frame-src 'none'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'none'",
-  ].join("; ");
-}
-
 export interface AssetRequestEvaluationInput {
   method: string;
   url: string;
@@ -398,7 +389,10 @@ export async function evaluateAssetProtocolRequest(
   let transformedBody: Buffer | null = null;
   if (isEntryDocument) {
     const rawHtml = await fileHandle.readFile({ encoding: "utf8" });
-    const sanitizedHtml = stripAuthorCspMetaTags(rawHtml);
+    const sanitizedHtml = injectHtmlHeadPrefix(
+      stripAuthorCspMetaTags(rawHtml),
+      WORKER_LOCKDOWN_SCRIPT_TAG
+    );
     transformedBody = Buffer.from(sanitizedHtml, "utf8");
   }
 
@@ -413,6 +407,8 @@ export async function evaluateAssetProtocolRequest(
 
   if (isEntryDocument) {
     baseHeaders["Content-Security-Policy"] = buildPreviewEntryCsp(expectedOrigin);
+  } else if (ext === ".js" || ext === ".mjs") {
+    baseHeaders["Content-Security-Policy"] = buildPreviewWorkerScriptCsp(expectedOrigin);
   }
 
   if (req.method === "HEAD") {

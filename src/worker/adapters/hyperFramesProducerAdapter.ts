@@ -24,6 +24,17 @@ import {
   type RenderLogLevel,
   type RenderProgressEvent,
 } from "../../shared/renderContracts.js";
+import {
+  EXPORT_RUNTIME_CSP_META,
+  EXPORT_RUNTIME_CSP_VALUE,
+  EXPORT_WORKER_SCRIPT_HTTP_CSP,
+  injectHtmlHeadPrefix,
+  WORKER_LOCKDOWN_SCRIPT_TAG,
+} from "../../shared/workerSecurityContracts.js";
+import {
+  installExportHttpCspHook,
+  withExportHttpCspContext,
+} from "../security/exportHttpCspInterceptor.js";
 import { purgeSessionDirectorySync } from "../../main/import/sessionFsUtils.js";
 import {
   collectReferencedRelativePaths,
@@ -83,21 +94,26 @@ export function resolvePinnedChromePath(overridePath?: string): string {
   );
 }
 
-export const EXPORT_RUNTIME_CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';" />`;
+export {
+  EXPORT_RUNTIME_CSP_META,
+  EXPORT_RUNTIME_CSP_VALUE,
+  EXPORT_WORKER_SCRIPT_HTTP_CSP,
+};
 
 /**
  * Strips author-supplied CSP meta tags so an untrusted HTML composition cannot weaken
- * or override MF Motion Gen's export runtime CSP, then enforces EXPORT_RUNTIME_CSP_META.
+ * or override MF Motion Gen's export runtime CSP, then enforces EXPORT_RUNTIME_CSP_META
+ * alongside the synchronous SharedWorker/ServiceWorker lockdown shim.
  */
 export function enforceExportRuntimeCspInHtml(html: string): string {
   const withoutAuthorCsp = html.replace(
     /<meta\b[^>]*http-equiv\s*=\s*(?:"Content-Security-Policy"|'Content-Security-Policy'|Content-Security-Policy)[^>]*>/gi,
     ""
   );
-  if (/<head\b[^>]*>/i.test(withoutAuthorCsp)) {
-    return withoutAuthorCsp.replace(/<head\b([^>]*)>/i, `<head$1>\n  ${EXPORT_RUNTIME_CSP_META}`);
-  }
-  return `${EXPORT_RUNTIME_CSP_META}\n${withoutAuthorCsp}`;
+  return injectHtmlHeadPrefix(
+    withoutAuthorCsp,
+    `${EXPORT_RUNTIME_CSP_META}\n  ${WORKER_LOCKDOWN_SCRIPT_TAG}`
+  );
 }
 
 async function yieldEventLoop(): Promise<void> {
@@ -436,39 +452,49 @@ export class HyperFramesProducerAdapter implements IMotionProducerAdapter {
 
     try {
       callbacks.assertWorkerJobActive(request.jobId);
+      installExportHttpCspHook();
 
       // Exact documented 5-argument public Producer contract: abortSignal is 5th and final argument.
-      const completedJob = await executeRenderJob(
-        job,
-        stagedExport.isolatedStageDir,
-        request.outputPath,
-        (updatedJob, message) => {
-          callbacks.assertWorkerJobActive(request.jobId);
-          const framesRendered = updatedJob?.framesRendered ?? 0;
-          const totalFrames = updatedJob?.totalFrames ?? null;
-          lastFrames = framesRendered;
-          if (totalFrames !== null) lastTotalFrames = totalFrames;
-          const rawStageText = updatedJob?.currentStage || message || "";
-          const stageCode = mapRawProgressStageCode(
-            updatedJob?.stageProgress?.code ?? null,
-            rawStageText,
-            framesRendered
-          );
-          if (stageCode) lastKnownStage = stageCode;
-          lastProgressPct = updatedJob?.progress ?? lastProgressPct;
-          callbacks.onProgress({
-            jobId: request.jobId,
-            stageCode,
-            stageDone: updatedJob?.stageProgress?.done ?? null,
-            stageTotal: updatedJob?.stageProgress?.total ?? null,
-            framesRendered,
-            totalFrames,
-            progress: lastProgressPct,
-            currentStage: rawStageText,
-            timestampMs: Date.now(),
-          });
-        },
-        abortSignal
+      const { result: completedJob, telemetry: cspTelemetry } = await withExportHttpCspContext(
+        async () =>
+          executeRenderJob(
+            job,
+            stagedExport.isolatedStageDir,
+            request.outputPath,
+            (updatedJob, message) => {
+              callbacks.assertWorkerJobActive(request.jobId);
+              const framesRendered = updatedJob?.framesRendered ?? 0;
+              const totalFrames = updatedJob?.totalFrames ?? null;
+              lastFrames = framesRendered;
+              if (totalFrames !== null) lastTotalFrames = totalFrames;
+              const rawStageText = updatedJob?.currentStage || message || "";
+              const stageCode = mapRawProgressStageCode(
+                updatedJob?.stageProgress?.code ?? null,
+                rawStageText,
+                framesRendered
+              );
+              if (stageCode) lastKnownStage = stageCode;
+              lastProgressPct = updatedJob?.progress ?? lastProgressPct;
+              callbacks.onProgress({
+                jobId: request.jobId,
+                stageCode,
+                stageDone: updatedJob?.stageProgress?.done ?? null,
+                stageTotal: updatedJob?.stageProgress?.total ?? null,
+                framesRendered,
+                totalFrames,
+                progress: lastProgressPct,
+                currentStage: rawStageText,
+                timestampMs: Date.now(),
+              });
+            },
+            abortSignal
+          )
+      );
+
+      callbacks.onDiagnosticLog?.(
+        "info",
+        `[worker][csp] export HTTP headers applied (script=${cspTelemetry.injectedScriptCspCount}, html=${cspTelemetry.injectedHtmlCspCount})`,
+        lastKnownStage
       );
 
       const finalJob = completedJob ?? job;

@@ -1,0 +1,576 @@
+{
+  "generatedAt": "2026-12-05T04:48:24.283Z",
+  "shellExe": "C:\\Users\\User\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.36\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
+  "positiveControlSnapshot": {
+    "label": "export-positive-control",
+    "tcpConnections": 1,
+    "bytesReceived": 0,
+    "httpRequestCount": 1,
+    "wsUpgradeCount": 0,
+    "httpRequests": [
+      {
+        "label": "export-positive-control",
+        "method": "GET",
+        "url": "/pos",
+        "host": "127.0.0.1:56319",
+        "bodyBytes": 0
+      }
+    ],
+    "wsUpgrades": []
+  },
+  "results": {
+    "mode1": {
+      "modeName": "mode1_metaOnly_plainServer",
+      "opts": {
+        "blockServiceWorkerFetch": false,
+        "attachWorkerHttpCspHeader": false
+      },
+      "localhostOrigin": "http://localhost:56322",
+      "sentinelPort": 56321,
+      "probe": {
+        "pageOrigin": "http://localhost:56322",
+        "isSecureContext": true,
+        "domTextAfterWorker": "classic=true;module=true;json=99",
+        "classicWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "classic",
+            "locationOrigin": "http://localhost:56322",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "localhost-local-json",
+                "value": 99
+              }
+            },
+            "externalFetch": {
+              "leaked": true,
+              "status": 200
+            },
+            "externalXhr": {
+              "leaked": true,
+              "status": 200
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "leaked": true,
+              "flag": true
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:56321/classic-nested.js' cannot be accessed from origin 'http://localhost:56322'."
+            },
+            "nestedLocalWorker": {
+              "ran": true,
+              "data": {
+                "nestedLocalRan": true
+              }
+            },
+            "nestedBlobWorker": {
+              "ran": true,
+              "data": {
+                "nestedBlobRan": true
+              }
+            },
+            "workerType": "classic"
+          }
+        },
+        "moduleWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "module",
+            "locationOrigin": "http://localhost:56322",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "localhost-local-json",
+                "value": 99
+              }
+            },
+            "externalFetch": {
+              "leaked": true,
+              "status": 200
+            },
+            "externalXhr": {
+              "leaked": true,
+              "status": 200
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "blocked": true,
+              "err": "TypeError: Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts()."
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:56321/module-nested.js' cannot be accessed from origin 'http://localhost:56322'."
+            },
+            "nestedLocalWorker": {
+              "ran": true,
+              "data": {
+                "nestedLocalRan": true
+              }
+            },
+            "nestedBlobWorker": {
+              "ran": true,
+              "data": {
+                "nestedBlobRan": true
+              }
+            },
+            "workerType": "module",
+            "greet": "hello-export"
+          }
+        },
+        "blobWorker": {
+          "ok": false,
+          "err": "onerror:"
+        },
+        "sharedWorker": {
+          "ok": true,
+          "reply": {
+            "sharedWorkerRan": true
+          }
+        },
+        "serviceWorker": {
+          "ok": true,
+          "scope": "http://localhost:56322/assets/",
+          "regCount": 1
+        },
+        "cspViolations": [
+          {
+            "effectiveDirective": "worker-src",
+            "violatedDirective": "worker-src",
+            "blockedURI": "blob"
+          }
+        ]
+      },
+      "frameCaptureOk": true,
+      "capturedPngBytes": 3454,
+      "swHeaderLogs": [
+        {
+          "url": "/assets/sw.js",
+          "swHeader": "script",
+          "secFetchDest": "serviceworker"
+        }
+      ],
+      "sentinelSnapshot": {
+        "label": "export-probe-sentinel",
+        "tcpConnections": 7,
+        "bytesReceived": 0,
+        "httpRequestCount": 5,
+        "wsUpgradeCount": 2,
+        "httpRequests": [
+          {
+            "label": "export-probe-sentinel",
+            "method": "GET",
+            "url": "/classic-fetch",
+            "host": "127.0.0.1:56321",
+            "bodyBytes": 0
+          },
+          {
+            "label": "export-probe-sentinel",
+            "method": "GET",
+            "url": "/classic-xhr",
+            "host": "127.0.0.1:56321",
+            "bodyBytes": 0
+          },
+          {
+            "label": "export-probe-sentinel",
+            "method": "GET",
+            "url": "/classic-importscripts.js",
+            "host": "127.0.0.1:56321",
+            "bodyBytes": 0
+          },
+          {
+            "label": "export-probe-sentinel",
+            "method": "GET",
+            "url": "/module-fetch",
+            "host": "127.0.0.1:56321",
+            "bodyBytes": 0
+          },
+          {
+            "label": "export-probe-sentinel",
+            "method": "GET",
+            "url": "/module-xhr",
+            "host": "127.0.0.1:56321",
+            "bodyBytes": 0
+          }
+        ],
+        "wsUpgrades": [
+          {
+            "label": "export-probe-sentinel",
+            "url": "/classic-ws",
+            "host": "127.0.0.1:56321"
+          },
+          {
+            "label": "export-probe-sentinel",
+            "url": "/module-ws",
+            "host": "127.0.0.1:56321"
+          }
+        ]
+      }
+    },
+    "mode2": {
+      "modeName": "mode2_metaOnly_fileServerSwBlock",
+      "opts": {
+        "blockServiceWorkerFetch": true,
+        "attachWorkerHttpCspHeader": false
+      },
+      "localhostOrigin": "http://localhost:51332",
+      "sentinelPort": 51331,
+      "probe": {
+        "pageOrigin": "http://localhost:51332",
+        "isSecureContext": true,
+        "domTextAfterWorker": "classic=true;module=true;json=99",
+        "classicWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "classic",
+            "locationOrigin": "http://localhost:51332",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "localhost-local-json",
+                "value": 99
+              }
+            },
+            "externalFetch": {
+              "leaked": true,
+              "status": 200
+            },
+            "externalXhr": {
+              "leaked": true,
+              "status": 200
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "leaked": true,
+              "flag": true
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:51331/classic-nested.js' cannot be accessed from origin 'http://localhost:51332'."
+            },
+            "nestedLocalWorker": {
+              "ran": true,
+              "data": {
+                "nestedLocalRan": true
+              }
+            },
+            "nestedBlobWorker": {
+              "ran": true,
+              "data": {
+                "nestedBlobRan": true
+              }
+            },
+            "workerType": "classic"
+          }
+        },
+        "moduleWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "module",
+            "locationOrigin": "http://localhost:51332",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "localhost-local-json",
+                "value": 99
+              }
+            },
+            "externalFetch": {
+              "leaked": true,
+              "status": 200
+            },
+            "externalXhr": {
+              "leaked": true,
+              "status": 200
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "blocked": true,
+              "err": "TypeError: Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts()."
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:51331/module-nested.js' cannot be accessed from origin 'http://localhost:51332'."
+            },
+            "nestedLocalWorker": {
+              "ran": true,
+              "data": {
+                "nestedLocalRan": true
+              }
+            },
+            "nestedBlobWorker": {
+              "ran": true,
+              "data": {
+                "nestedBlobRan": true
+              }
+            },
+            "workerType": "module",
+            "greet": "hello-export"
+          }
+        },
+        "blobWorker": {
+          "ok": false,
+          "err": "onerror:"
+        },
+        "sharedWorker": {
+          "ok": true,
+          "reply": {
+            "sharedWorkerRan": true
+          }
+        },
+        "serviceWorker": {
+          "ok": false,
+          "errName": "TypeError",
+          "errMsg": "Failed to register a ServiceWorker for scope ('http://localhost:51332/assets/') with script ('http://localhost:51332/assets/sw.js'): A bad HTTP response code (403) was received when fetching the script.",
+          "regCount": 0
+        },
+        "cspViolations": [
+          {
+            "effectiveDirective": "worker-src",
+            "violatedDirective": "worker-src",
+            "blockedURI": "blob"
+          }
+        ]
+      },
+      "frameCaptureOk": true,
+      "capturedPngBytes": 3454,
+      "swHeaderLogs": [
+        {
+          "url": "/assets/sw.js",
+          "swHeader": "script",
+          "secFetchDest": "serviceworker"
+        }
+      ],
+      "sentinelSnapshot": {
+        "label": "export-probe-mode2",
+        "tcpConnections": 7,
+        "bytesReceived": 0,
+        "httpRequestCount": 5,
+        "wsUpgradeCount": 2,
+        "httpRequests": [
+          {
+            "label": "export-probe-mode2",
+            "method": "GET",
+            "url": "/classic-fetch",
+            "host": "127.0.0.1:51331",
+            "bodyBytes": 0
+          },
+          {
+            "label": "export-probe-mode2",
+            "method": "GET",
+            "url": "/classic-xhr",
+            "host": "127.0.0.1:51331",
+            "bodyBytes": 0
+          },
+          {
+            "label": "export-probe-mode2",
+            "method": "GET",
+            "url": "/classic-importscripts.js",
+            "host": "127.0.0.1:51331",
+            "bodyBytes": 0
+          },
+          {
+            "label": "export-probe-mode2",
+            "method": "GET",
+            "url": "/module-fetch",
+            "host": "127.0.0.1:51331",
+            "bodyBytes": 0
+          },
+          {
+            "label": "export-probe-mode2",
+            "method": "GET",
+            "url": "/module-xhr",
+            "host": "127.0.0.1:51331",
+            "bodyBytes": 0
+          }
+        ],
+        "wsUpgrades": [
+          {
+            "label": "export-probe-mode2",
+            "url": "/classic-ws",
+            "host": "127.0.0.1:51331"
+          },
+          {
+            "label": "export-probe-mode2",
+            "url": "/module-ws",
+            "host": "127.0.0.1:51331"
+          }
+        ]
+      }
+    },
+    "mode3": {
+      "modeName": "mode3_withWorkerHttpCspHeader",
+      "opts": {
+        "blockServiceWorkerFetch": true,
+        "attachWorkerHttpCspHeader": true
+      },
+      "localhostOrigin": "http://localhost:60375",
+      "sentinelPort": 60374,
+      "probe": {
+        "pageOrigin": "http://localhost:60375",
+        "isSecureContext": true,
+        "domTextAfterWorker": "classic=true;module=true;json=99",
+        "classicWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "classic",
+            "locationOrigin": "http://localhost:60375",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "localhost-local-json",
+                "value": 99
+              }
+            },
+            "externalFetch": {
+              "blocked": true,
+              "err": "TypeError: Failed to fetch"
+            },
+            "externalXhr": {
+              "blocked": true,
+              "err": "onerror"
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "blocked": true,
+              "err": "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://127.0.0.1:60374/classic-importscripts.js' failed to load."
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:60374/classic-nested.js' cannot be accessed from origin 'http://localhost:60375'."
+            },
+            "nestedLocalWorker": {
+              "blocked": true,
+              "err": "nested_local_onerror"
+            },
+            "nestedBlobWorker": {
+              "blocked": true,
+              "err": "nested_blob_onerror"
+            },
+            "workerType": "classic"
+          }
+        },
+        "moduleWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "module",
+            "locationOrigin": "http://localhost:60375",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "localhost-local-json",
+                "value": 99
+              }
+            },
+            "externalFetch": {
+              "blocked": true,
+              "err": "TypeError: Failed to fetch"
+            },
+            "externalXhr": {
+              "blocked": true,
+              "err": "onerror"
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "blocked": true,
+              "err": "TypeError: Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts()."
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:60374/module-nested.js' cannot be accessed from origin 'http://localhost:60375'."
+            },
+            "nestedLocalWorker": {
+              "blocked": true,
+              "err": "nested_local_onerror"
+            },
+            "nestedBlobWorker": {
+              "blocked": true,
+              "err": "nested_blob_onerror"
+            },
+            "workerType": "module",
+            "greet": "hello-export"
+          }
+        },
+        "blobWorker": {
+          "ok": false,
+          "err": "onerror:"
+        },
+        "sharedWorker": {
+          "ok": true,
+          "reply": {
+            "sharedWorkerRan": true
+          }
+        },
+        "serviceWorker": {
+          "ok": false,
+          "errName": "TypeError",
+          "errMsg": "Failed to register a ServiceWorker for scope ('http://localhost:60375/assets/') with script ('http://localhost:60375/assets/sw.js'): A bad HTTP response code (403) was received when fetching the script.",
+          "regCount": 0
+        },
+        "cspViolations": [
+          {
+            "effectiveDirective": "worker-src",
+            "violatedDirective": "worker-src",
+            "blockedURI": "blob"
+          }
+        ]
+      },
+      "frameCaptureOk": true,
+      "capturedPngBytes": 3454,
+      "swHeaderLogs": [
+        {
+          "url": "/assets/sw.js",
+          "swHeader": "script",
+          "secFetchDest": "serviceworker"
+        }
+      ],
+      "sentinelSnapshot": {
+        "label": "export-probe-mode3",
+        "tcpConnections": 0,
+        "bytesReceived": 0,
+        "httpRequestCount": 0,
+        "wsUpgradeCount": 0,
+        "httpRequests": [],
+        "wsUpgrades": []
+      }
+    }
+  }
+}

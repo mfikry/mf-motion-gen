@@ -1,0 +1,820 @@
+{
+  "generatedAt": "2026-12-05T04:48:12.571Z",
+  "runtime": {
+    "electron": "45.4.1",
+    "chrome": "156.0.8078.100",
+    "node": "24.22.3"
+  },
+  "positiveControlSnapshot": {
+    "label": "preview-sentinel",
+    "tcpConnections": 1,
+    "bytesReceived": 0,
+    "httpRequestCount": 1,
+    "wsUpgradeCount": 0,
+    "httpRequests": [
+      {
+        "label": "preview-sentinel",
+        "method": "GET",
+        "url": "/positive-control",
+        "host": "127.0.0.1:56315",
+        "bodyBytes": 0
+      }
+    ],
+    "wsUpgrades": []
+  },
+  "probeSentinelAfterAllCases": {
+    "label": "preview-probe",
+    "tcpConnections": 0,
+    "bytesReceived": 0,
+    "httpRequestCount": 0,
+    "wsUpgradeCount": 0,
+    "httpRequests": [],
+    "wsUpgrades": []
+  },
+  "cases": {
+    "caseA": {
+      "caseName": "caseA_entryCspOnly_noWorkerHeader",
+      "attachWorkerCspHeader": false,
+      "probeResult": {
+        "pageOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+        "isSecureContext": true,
+        "classicWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "classic",
+            "locationOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+            "locationHref": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1/assets/local-worker.js",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "mf-asset-local-json",
+                "value": 42
+              }
+            },
+            "externalFetch": {
+              "blocked": true,
+              "err": "TypeError: Failed to fetch"
+            },
+            "externalXhr": {
+              "blocked": true,
+              "err": "onerror"
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "blocked": true,
+              "err": "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://127.0.0.1:56317/classic-importscripts.js' failed to load."
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:56317/classic-nested.js' cannot be accessed from origin 'mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1'."
+            },
+            "nestedLocalWorker": {
+              "ran": true,
+              "data": {
+                "nestedLocalBoot": true
+              }
+            },
+            "nestedBlobWorker": {
+              "ran": true,
+              "data": {
+                "nestedBlobRan": true
+              }
+            },
+            "workerType": "classic"
+          }
+        },
+        "moduleWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "module",
+            "locationOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+            "locationHref": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1/assets/local-worker-module.mjs",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "mf-asset-local-json",
+                "value": 42
+              }
+            },
+            "externalFetch": {
+              "blocked": true,
+              "err": "TypeError: Failed to fetch"
+            },
+            "externalXhr": {
+              "blocked": true,
+              "err": "onerror"
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "blocked": true,
+              "err": "TypeError: Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts()."
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:56317/module-nested.js' cannot be accessed from origin 'mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1'."
+            },
+            "nestedLocalWorker": {
+              "ran": true,
+              "data": {
+                "nestedLocalBoot": true
+              }
+            },
+            "nestedBlobWorker": {
+              "ran": true,
+              "data": {
+                "nestedBlobRan": true
+              }
+            },
+            "workerType": "module",
+            "helperResult": 42
+          }
+        },
+        "blobWorker": {
+          "ok": false,
+          "err": "onerror:"
+        },
+        "sharedWorker": {
+          "ok": true,
+          "reply": {
+            "sharedWorkerRan": true
+          }
+        },
+        "serviceWorker": {
+          "ok": false,
+          "errName": "TypeError",
+          "errMsg": "Failed to register a ServiceWorker: The URL protocol of the current origin ('mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1') is not supported."
+        },
+        "cspViolations": [
+          {
+            "effectiveDirective": "worker-src",
+            "violatedDirective": "worker-src",
+            "blockedURI": "blob"
+          }
+        ]
+      },
+      "protocolRequests": [
+        {
+          "url": "/index.html",
+          "initiatorOrigin": null,
+          "status": 200,
+          "cspHeaderAttached": "default-src 'none'; script-src 'unsafe-inline' mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1; style-src 'unsafe-inline' mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1; img-src data: blob: mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1; font-src data: mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1; media-src mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1; connect-src mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1; worker-src mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+        },
+        {
+          "url": "/assets/local-worker.js",
+          "initiatorOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/data.json",
+          "initiatorOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/nested-local-worker.js",
+          "initiatorOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/local-worker-module.mjs",
+          "initiatorOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/helper.mjs",
+          "initiatorOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/data.json",
+          "initiatorOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/nested-local-worker.js",
+          "initiatorOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/shared.js",
+          "initiatorOrigin": "mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "status": 200,
+          "cspHeaderAttached": null
+        }
+      ],
+      "networkViolations": [
+        {
+          "sessionId": "a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "source": "webRequest",
+          "url": "http://127.0.0.1:56317/classic-fetch",
+          "resourceType": "xhr",
+          "reason": "blocked_external_or_forbidden_scheme:http:",
+          "timestampMs": 1796446089288
+        },
+        {
+          "sessionId": "a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "source": "webRequest",
+          "url": "http://127.0.0.1:56317/classic-xhr",
+          "resourceType": "xhr",
+          "reason": "blocked_external_or_forbidden_scheme:http:",
+          "timestampMs": 1796446089289
+        },
+        {
+          "sessionId": "a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "source": "webRequest",
+          "url": "ws://127.0.0.1:56317/classic-ws",
+          "resourceType": "webSocket",
+          "reason": "blocked_external_or_forbidden_scheme:ws:",
+          "timestampMs": 1796446089289
+        },
+        {
+          "sessionId": "a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "source": "webRequest",
+          "url": "http://127.0.0.1:56317/classic-importscripts.js",
+          "resourceType": "script",
+          "reason": "blocked_external_or_forbidden_scheme:http:",
+          "timestampMs": 1796446089290
+        },
+        {
+          "sessionId": "a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "source": "webRequest",
+          "url": "http://127.0.0.1:56317/module-fetch",
+          "resourceType": "xhr",
+          "reason": "blocked_external_or_forbidden_scheme:http:",
+          "timestampMs": 1796446089319
+        },
+        {
+          "sessionId": "a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "source": "webRequest",
+          "url": "http://127.0.0.1:56317/module-xhr",
+          "resourceType": "xhr",
+          "reason": "blocked_external_or_forbidden_scheme:http:",
+          "timestampMs": 1796446089320
+        },
+        {
+          "sessionId": "a3b862d5-7785-4a61-bffe-f3b0ff4159c1",
+          "source": "webRequest",
+          "url": "ws://127.0.0.1:56317/module-ws",
+          "resourceType": "webSocket",
+          "reason": "blocked_external_or_forbidden_scheme:ws:",
+          "timestampMs": 1796446089377
+        }
+      ],
+      "webRequestObservations": [],
+      "consoleMessages": [
+        {
+          "level": 3,
+          "message": "WebSocket connection to 'ws://127.0.0.1:56317/classic-ws' failed: "
+        },
+        {
+          "level": 3,
+          "message": "WebSocket connection to 'ws://127.0.0.1:56317/module-ws' failed: "
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'blob:mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1/c033939b-0230-4183-892a-bb4aecaa00f5' violates the following Content Security Policy directive: \"worker-src mf-asset://a3b862d5-7785-4a61-bffe-f3b0ff4159c1\". The action has been blocked."
+        }
+      ]
+    },
+    "caseB": {
+      "caseName": "caseB_entryCsp_plusWorkerResponseHeaderCsp",
+      "attachWorkerCspHeader": true,
+      "probeResult": {
+        "pageOrigin": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe",
+        "isSecureContext": true,
+        "classicWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "classic",
+            "locationOrigin": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe",
+            "locationHref": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe/assets/local-worker.js",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "mf-asset-local-json",
+                "value": 42
+              }
+            },
+            "externalFetch": {
+              "blocked": true,
+              "err": "TypeError: Failed to fetch"
+            },
+            "externalXhr": {
+              "blocked": true,
+              "err": "onerror"
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "blocked": true,
+              "err": "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://127.0.0.1:56317/classic-importscripts.js' failed to load."
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:56317/classic-nested.js' cannot be accessed from origin 'mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe'."
+            },
+            "nestedLocalWorker": {
+              "blocked": true,
+              "err": "nested_local_onerror"
+            },
+            "nestedBlobWorker": {
+              "blocked": true,
+              "err": "nested_blob_onerror"
+            },
+            "workerType": "classic"
+          }
+        },
+        "moduleWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "module",
+            "locationOrigin": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe",
+            "locationHref": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe/assets/local-worker-module.mjs",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "mf-asset-local-json",
+                "value": 42
+              }
+            },
+            "externalFetch": {
+              "blocked": true,
+              "err": "TypeError: Failed to fetch"
+            },
+            "externalXhr": {
+              "blocked": true,
+              "err": "onerror"
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "blocked": true,
+              "err": "TypeError: Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts()."
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:56317/module-nested.js' cannot be accessed from origin 'mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe'."
+            },
+            "nestedLocalWorker": {
+              "blocked": true,
+              "err": "nested_local_onerror"
+            },
+            "nestedBlobWorker": {
+              "blocked": true,
+              "err": "nested_blob_onerror"
+            },
+            "workerType": "module",
+            "helperResult": 42
+          }
+        },
+        "blobWorker": {
+          "ok": false,
+          "err": "onerror:"
+        },
+        "sharedWorker": {
+          "ok": true,
+          "reply": {
+            "sharedWorkerRan": true
+          }
+        },
+        "serviceWorker": {
+          "ok": false,
+          "errName": "TypeError",
+          "errMsg": "Failed to register a ServiceWorker: The URL protocol of the current origin ('mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe') is not supported."
+        },
+        "cspViolations": [
+          {
+            "effectiveDirective": "worker-src",
+            "violatedDirective": "worker-src",
+            "blockedURI": "blob"
+          }
+        ]
+      },
+      "protocolRequests": [
+        {
+          "url": "/index.html",
+          "initiatorOrigin": null,
+          "status": 200,
+          "cspHeaderAttached": "default-src 'none'; script-src 'unsafe-inline' mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; style-src 'unsafe-inline' mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; img-src data: blob: mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; font-src data: mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; media-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; connect-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; worker-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+        },
+        {
+          "url": "/assets/local-worker.js",
+          "initiatorOrigin": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe",
+          "status": 200,
+          "cspHeaderAttached": "default-src 'none'; script-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; connect-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; worker-src 'none'; object-src 'none';"
+        },
+        {
+          "url": "/assets/data.json",
+          "initiatorOrigin": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/local-worker-module.mjs",
+          "initiatorOrigin": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe",
+          "status": 200,
+          "cspHeaderAttached": "default-src 'none'; script-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; connect-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; worker-src 'none'; object-src 'none';"
+        },
+        {
+          "url": "/assets/helper.mjs",
+          "initiatorOrigin": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/data.json",
+          "initiatorOrigin": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/shared.js",
+          "initiatorOrigin": "mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe",
+          "status": 200,
+          "cspHeaderAttached": "default-src 'none'; script-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; connect-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe; worker-src 'none'; object-src 'none';"
+        }
+      ],
+      "networkViolations": [],
+      "webRequestObservations": [],
+      "consoleMessages": [
+        {
+          "level": 3,
+          "message": "Connecting to 'http://127.0.0.1:56317/classic-fetch' violates the following Content Security Policy directive: \"connect-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Fetch API cannot load http://127.0.0.1:56317/classic-fetch. Refused to connect because it violates the document's Content Security Policy."
+        },
+        {
+          "level": 3,
+          "message": "Connecting to 'http://127.0.0.1:56317/classic-xhr' violates the following Content Security Policy directive: \"connect-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Connecting to 'ws://127.0.0.1:56317/classic-ws' violates the following Content Security Policy directive: \"connect-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Loading the script 'http://127.0.0.1:56317/classic-importscripts.js' violates the following Content Security Policy directive: \"script-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe/assets/nested-local-worker.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'blob:mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe/37ee65e8-d8e6-4614-ae66-40c3216e023f' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Connecting to 'http://127.0.0.1:56317/module-fetch' violates the following Content Security Policy directive: \"connect-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Fetch API cannot load http://127.0.0.1:56317/module-fetch. Refused to connect because it violates the document's Content Security Policy."
+        },
+        {
+          "level": 3,
+          "message": "Connecting to 'http://127.0.0.1:56317/module-xhr' violates the following Content Security Policy directive: \"connect-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Connecting to 'ws://127.0.0.1:56317/module-ws' violates the following Content Security Policy directive: \"connect-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe/assets/nested-local-worker.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'blob:mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe/4fbd8241-9cfe-446b-8cd4-eadfe43e3472' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'blob:mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe/84c0cefa-850c-49c5-8857-0459f79bc72a' violates the following Content Security Policy directive: \"worker-src mf-asset://07ad012c-2b88-48b2-a0e4-f30a34021cfe\". The action has been blocked."
+        }
+      ]
+    },
+    "caseC_webRequestObserve": {
+      "caseName": "caseC_webRequestResourceTypeAudit",
+      "attachWorkerCspHeader": true,
+      "probeResult": {
+        "pageOrigin": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb",
+        "isSecureContext": true,
+        "classicWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "classic",
+            "locationOrigin": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb",
+            "locationHref": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/assets/local-worker.js",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "mf-asset-local-json",
+                "value": 42
+              }
+            },
+            "externalFetch": {
+              "blocked": true,
+              "err": "TypeError: Failed to fetch"
+            },
+            "externalXhr": {
+              "blocked": true,
+              "err": "onerror"
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "blocked": true,
+              "err": "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://127.0.0.1:56317/classic-importscripts.js' failed to load."
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:56317/classic-nested.js' cannot be accessed from origin 'mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb'."
+            },
+            "nestedLocalWorker": {
+              "blocked": true,
+              "err": "nested_local_onerror"
+            },
+            "nestedBlobWorker": {
+              "blocked": true,
+              "err": "nested_blob_onerror"
+            },
+            "workerType": "classic"
+          }
+        },
+        "moduleWorker": {
+          "ok": true,
+          "reply": {
+            "kind": "module",
+            "locationOrigin": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb",
+            "locationHref": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/assets/local-worker-module.mjs",
+            "isSecureContext": true,
+            "localFetch": {
+              "ok": true,
+              "status": 200,
+              "json": {
+                "ok": true,
+                "source": "mf-asset-local-json",
+                "value": 42
+              }
+            },
+            "externalFetch": {
+              "blocked": true,
+              "err": "TypeError: Failed to fetch"
+            },
+            "externalXhr": {
+              "blocked": true,
+              "err": "onerror"
+            },
+            "externalWs": {
+              "blocked": true,
+              "err": "ws_onerror"
+            },
+            "externalImportScripts": {
+              "blocked": true,
+              "err": "TypeError: Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts()."
+            },
+            "externalNestedWorker": {
+              "blocked": true,
+              "err": "SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:56317/module-nested.js' cannot be accessed from origin 'mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb'."
+            },
+            "nestedLocalWorker": {
+              "blocked": true,
+              "err": "nested_local_onerror"
+            },
+            "nestedBlobWorker": {
+              "blocked": true,
+              "err": "nested_blob_onerror"
+            },
+            "workerType": "module",
+            "helperResult": 42
+          }
+        },
+        "blobWorker": {
+          "ok": false,
+          "err": "onerror:"
+        },
+        "sharedWorker": {
+          "ok": true,
+          "reply": {
+            "sharedWorkerRan": true
+          }
+        },
+        "serviceWorker": {
+          "ok": false,
+          "errName": "TypeError",
+          "errMsg": "Failed to register a ServiceWorker: The URL protocol of the current origin ('mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb') is not supported."
+        },
+        "cspViolations": [
+          {
+            "effectiveDirective": "worker-src",
+            "violatedDirective": "worker-src",
+            "blockedURI": "blob"
+          }
+        ]
+      },
+      "protocolRequests": [
+        {
+          "url": "/index.html",
+          "initiatorOrigin": null,
+          "status": 200,
+          "cspHeaderAttached": "default-src 'none'; script-src 'unsafe-inline' mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; style-src 'unsafe-inline' mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; img-src data: blob: mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; font-src data: mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; media-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; connect-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; worker-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+        },
+        {
+          "url": "/assets/local-worker.js",
+          "initiatorOrigin": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb",
+          "status": 200,
+          "cspHeaderAttached": "default-src 'none'; script-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; connect-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; worker-src 'none'; object-src 'none';"
+        },
+        {
+          "url": "/assets/data.json",
+          "initiatorOrigin": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/local-worker-module.mjs",
+          "initiatorOrigin": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb",
+          "status": 200,
+          "cspHeaderAttached": "default-src 'none'; script-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; connect-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; worker-src 'none'; object-src 'none';"
+        },
+        {
+          "url": "/assets/helper.mjs",
+          "initiatorOrigin": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/data.json",
+          "initiatorOrigin": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb",
+          "status": 200,
+          "cspHeaderAttached": null
+        },
+        {
+          "url": "/assets/shared.js",
+          "initiatorOrigin": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb",
+          "status": 200,
+          "cspHeaderAttached": "default-src 'none'; script-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; connect-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb; worker-src 'none'; object-src 'none';"
+        }
+      ],
+      "networkViolations": [],
+      "webRequestObservations": [
+        {
+          "url": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/index.html",
+          "resourceType": "mainFrame",
+          "initiator": null,
+          "verdict": {
+            "allow": true,
+            "reason": "allowed_entry_mainFrame"
+          }
+        },
+        {
+          "url": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/assets/local-worker.js",
+          "resourceType": "script",
+          "initiator": null,
+          "verdict": {
+            "allow": true,
+            "reason": "allowed_session_subresource"
+          }
+        },
+        {
+          "url": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/assets/data.json",
+          "resourceType": "xhr",
+          "initiator": null,
+          "verdict": {
+            "allow": true,
+            "reason": "allowed_session_subresource"
+          }
+        },
+        {
+          "url": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/assets/local-worker-module.mjs",
+          "resourceType": "script",
+          "initiator": null,
+          "verdict": {
+            "allow": true,
+            "reason": "allowed_session_subresource"
+          }
+        },
+        {
+          "url": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/assets/helper.mjs",
+          "resourceType": "script",
+          "initiator": null,
+          "verdict": {
+            "allow": true,
+            "reason": "allowed_session_subresource"
+          }
+        },
+        {
+          "url": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/assets/data.json",
+          "resourceType": "xhr",
+          "initiator": null,
+          "verdict": {
+            "allow": true,
+            "reason": "allowed_session_subresource"
+          }
+        },
+        {
+          "url": "mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/assets/shared.js",
+          "resourceType": "script",
+          "initiator": null,
+          "verdict": {
+            "allow": true,
+            "reason": "allowed_session_subresource"
+          }
+        }
+      ],
+      "consoleMessages": [
+        {
+          "level": 3,
+          "message": "Connecting to 'http://127.0.0.1:56317/classic-fetch' violates the following Content Security Policy directive: \"connect-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Fetch API cannot load http://127.0.0.1:56317/classic-fetch. Refused to connect because it violates the document's Content Security Policy."
+        },
+        {
+          "level": 3,
+          "message": "Connecting to 'http://127.0.0.1:56317/classic-xhr' violates the following Content Security Policy directive: \"connect-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Connecting to 'ws://127.0.0.1:56317/classic-ws' violates the following Content Security Policy directive: \"connect-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Loading the script 'http://127.0.0.1:56317/classic-importscripts.js' violates the following Content Security Policy directive: \"script-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/assets/nested-local-worker.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'blob:mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/dc9130a1-7ff2-4d49-82c1-a4b5ce7fbb1f' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Connecting to 'http://127.0.0.1:56317/module-fetch' violates the following Content Security Policy directive: \"connect-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Fetch API cannot load http://127.0.0.1:56317/module-fetch. Refused to connect because it violates the document's Content Security Policy."
+        },
+        {
+          "level": 3,
+          "message": "Connecting to 'http://127.0.0.1:56317/module-xhr' violates the following Content Security Policy directive: \"connect-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Connecting to 'ws://127.0.0.1:56317/module-ws' violates the following Content Security Policy directive: \"connect-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/assets/nested-local-worker.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'blob:mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/e5d29aba-6ecf-4724-a244-c04dcb2bdc09' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+        },
+        {
+          "level": 3,
+          "message": "Creating a worker from 'blob:mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb/8b61655a-8efc-4842-9562-83b50289a5ea' violates the following Content Security Policy directive: \"worker-src mf-asset://251985bc-d80f-49bf-b4a5-14ac7a6aa1cb\". The action has been blocked."
+        }
+      ]
+    }
+  }
+}

@@ -1,45 +1,463 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { registerStudioIpcHandlers } from "../../dist/main/ipc/studioIpcHandler.js";
 import { PreviewContainerManager } from "../../dist/main/preview/previewContainerManager.js";
-import { decodeVideoFrameToPng, extractRawRgbBuffer } from "../../dist/main/verification/visualParity.js";
+import {
+  computeBufferSha256,
+  computeFfmpegSsimAndPsnr,
+  decodeVideoFrameToPng,
+  extractRawRgbBuffer,
+  normalizePngToResolution,
+} from "../../dist/main/verification/visualParity.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
 const workRoot = path.join(repoRoot, "tmp", "worker-isolation-e2e");
 
-function writeWorkerCanaryAssets(stageDir, channelName) {
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function startSentinelServer() {
+  const state = {
+    tcpConnections: 0,
+    httpHits: [],
+    wsHits: [],
+  };
+
+  const server = http.createServer((req, res) => {
+    state.httpHits.push({ method: req.method, url: req.url, ts: Date.now() });
+    res.writeHead(200, {
+      "Content-Type": "application/javascript; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+    });
+    res.end("self.SENTINEL_LOADED = true;");
+  });
+
+  server.on("connection", () => {
+    state.tcpConnections += 1;
+  });
+
+  server.on("upgrade", (req, socket) => {
+    state.wsHits.push({ url: req.url, ts: Date.now() });
+    const key = req.headers["sec-websocket-key"] || "dGhlIHNhbXBsZSBub25jZQ==";
+    const accept = crypto
+      .createHash("sha1")
+      .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+      .digest("base64");
+    socket.write(
+      [
+        "HTTP/1.1 101 Switching Protocols",
+        "Upgrade: websocket",
+        "Connection: Upgrade",
+        `Sec-WebSocket-Accept: ${accept}`,
+        "",
+        "",
+      ].join("\r\n")
+    );
+    socket.destroy();
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      const port = typeof addr === "object" && addr ? addr.port : 0;
+      resolve({
+        port,
+        httpBase: `http://127.0.0.1:${port}`,
+        wsBase: `ws://127.0.0.1:${port}`,
+        getSnapshot: () => ({
+          tcpConnections: state.tcpConnections,
+          httpHits: [...state.httpHits],
+          wsHits: [...state.wsHits],
+        }),
+        resetCounters: () => {
+          state.tcpConnections = 0;
+          state.httpHits.length = 0;
+          state.wsHits.length = 0;
+        },
+        close: () => new Promise((r) => server.close(() => r())),
+      });
+    });
+  });
+}
+
+async function verifySentinelPositiveControl(sentinel) {
+  const httpRes = await fetch(`${sentinel.httpBase}/positive-control.js`);
+  assert.equal(httpRes.status, 200);
+  await httpRes.text();
+
+  await new Promise((resolve, reject) => {
+    const sock = net.createConnection({ host: "127.0.0.1", port: sentinel.port }, () => {
+      sock.write(
+        [
+          `GET /positive-control-ws HTTP/1.1`,
+          `Host: 127.0.0.1:${sentinel.port}`,
+          `Upgrade: websocket`,
+          `Connection: Upgrade`,
+          `Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==`,
+          `Sec-WebSocket-Version: 13`,
+          ``,
+          ``,
+        ].join("\r\n")
+      );
+    });
+    sock.on("data", () => {
+      sock.destroy();
+      resolve();
+    });
+    sock.on("error", reject);
+    sock.setTimeout(3000, () => {
+      sock.destroy();
+      reject(new Error("Sentinel WS control timeout"));
+    });
+  });
+
+  const snap = sentinel.getSnapshot();
+  assert.ok(snap.tcpConnections >= 2, "Sentinel positive control must record >=2 TCP connections");
+  assert.equal(snap.httpHits.length, 1, "Sentinel positive control must record 1 HTTP hit");
+  assert.equal(snap.wsHits.length, 1, "Sentinel positive control must record 1 WS hit");
+  sentinel.resetCounters();
+  return snap;
+}
+
+function writeParityWorkerComposition(stageDir, channelName) {
+  fs.rmSync(stageDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(stageDir, "assets"), { recursive: true });
   fs.copyFileSync(
     path.join(repoRoot, "poc", "hyperframes-spike", "assets", "gsap.min.js"),
     path.join(stageDir, "assets", "gsap.min.js")
   );
   fs.writeFileSync(
+    path.join(stageDir, "assets", "data.json"),
+    JSON.stringify({ accent: "#22d3ee", baseX: 40, spanX: 420 }),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(stageDir, "assets", "classic-helper.js"),
+    `self.computeClassicBar = function(tSec, cfg) {
+      var p = Math.max(0, Math.min(1, tSec / 0.5));
+      return { x: Math.round(cfg.baseX + cfg.spanX * p), y: 120, w: 120, h: 52, color: cfg.accent };
+    };
+    `,
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(stageDir, "assets", "module-helper.mjs"),
+    `export function computeModuleBar(tSec) {
+      var p = Math.max(0, Math.min(1, tSec / 0.5));
+      return { x: Math.round(460 - 420 * p), y: 210, w: 120, h: 52, color: "#f59e0b" };
+    }
+    `,
+    "utf8"
+  );
+  fs.writeFileSync(
     path.join(stageDir, "assets", "local-worker.js"),
-    `try { new BroadcastChannel(${JSON.stringify(channelName)}).postMessage({ kind: "dedicated_local" }); } catch {}
-try { self.postMessage("CANARY_DEDICATED_LOCAL"); } catch {}
-`,
+    `importScripts("./classic-helper.js");
+    var cachedCfg = null;
+    self.onmessage = async function(ev) {
+      var msg = ev.data || {};
+      try {
+        if (msg.cmd === "render") {
+          if (!cachedCfg) {
+            var r = await fetch("./data.json");
+            if (!r.ok) throw new Error("fetch data.json HTTP " + r.status);
+            cachedCfg = await r.json();
+          }
+          var rect = self.computeClassicBar(msg.tSec, cachedCfg);
+          self.postMessage({ ok: true, id: msg.id, rect: rect });
+          return;
+        }
+        if (msg.cmd === "security_probe") {
+          var out = {
+            fetchBlocked: false,
+            xhrBlocked: false,
+            wsBlocked: false,
+            importScriptsBlocked: false,
+            nestedLocalBlocked: false,
+            nestedBlobBlocked: false,
+            nestedExternalBlocked: false,
+          };
+          try {
+            await fetch(msg.httpBase + "/classic-fetch");
+          } catch {
+            out.fetchBlocked = true;
+          }
+          try {
+            await new Promise(function(resolve) {
+              var settled = false;
+              var done = function(blocked) {
+                if (settled) return;
+                settled = true;
+                out.xhrBlocked = blocked;
+                resolve(blocked);
+              };
+              try {
+                var x = new XMLHttpRequest();
+                x.onload = function() { done(false); };
+                x.onerror = function() { done(true); };
+                x.onabort = function() { done(true); };
+                x.onloadend = function() { done(true); };
+                x.open("GET", msg.httpBase + "/classic-xhr");
+                x.send();
+                setTimeout(function() { done(true); }, 300);
+              } catch {
+                done(true);
+              }
+            });
+          } catch {
+            out.xhrBlocked = true;
+          }
+          try {
+            await new Promise(function(resolve) {
+              var settled = false;
+              var done = function(blocked) {
+                if (settled) return;
+                settled = true;
+                out.wsBlocked = blocked;
+                resolve(blocked);
+              };
+              try {
+                var ws = new WebSocket(msg.wsBase + "/classic-ws");
+                ws.onopen = function() { try { ws.close(); } catch {} done(false); };
+                ws.onerror = function() { done(true); };
+                setTimeout(function() { done(true); }, 200);
+              } catch {
+                done(true);
+              }
+            });
+          } catch {
+            out.wsBlocked = true;
+          }
+          try {
+            self["import" + "Scripts"](msg.httpBase + "/classic-import.js");
+          } catch {
+            out.importScriptsBlocked = true;
+          }
+          var WorkerCtor = self["Wor" + "ker"];
+          try {
+            await new Promise(function(resolve) {
+              try {
+                var nw = new WorkerCtor("./classic-helper.js");
+                nw.onerror = function() { out.nestedLocalBlocked = true; resolve(true); };
+                nw.onmessage = function() { resolve(false); };
+                setTimeout(function() { out.nestedLocalBlocked = true; resolve(true); }, 150);
+              } catch {
+                out.nestedLocalBlocked = true;
+                resolve(true);
+              }
+            });
+          } catch {
+            out.nestedLocalBlocked = true;
+          }
+          try {
+            var bUrl = URL.createObjectURL(new Blob([msg.blobCanaryJs], { type: "application/javascript" }));
+            await new Promise(function(resolve) {
+              try {
+                var bw = new WorkerCtor(bUrl);
+                bw.onerror = function() { out.nestedBlobBlocked = true; resolve(true); };
+                bw.onmessage = function() { resolve(false); };
+                setTimeout(function() { out.nestedBlobBlocked = true; resolve(true); }, 150);
+              } catch {
+                out.nestedBlobBlocked = true;
+                resolve(true);
+              }
+            });
+            URL.revokeObjectURL(bUrl);
+          } catch {
+            out.nestedBlobBlocked = true;
+          }
+          try {
+            new WorkerCtor(msg.httpBase + "/nested-ext.js");
+          } catch {
+            out.nestedExternalBlocked = true;
+          }
+          self.postMessage({ ok: true, id: msg.id, securityProbe: out });
+        }
+      } catch (err) {
+        self.postMessage({ ok: false, id: msg.id, error: String(err && err.message ? err.message : err) });
+      }
+    };
+    `,
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(stageDir, "assets", "local-worker-module.mjs"),
+    `import { computeModuleBar } from "./module-helper.mjs";
+    self.onmessage = async (ev) => {
+      const msg = ev.data || {};
+      if (msg.cmd === "render") {
+        self.postMessage({ ok: true, id: msg.id, rect: computeModuleBar(msg.tSec) });
+        return;
+      }
+      if (msg.cmd === "security_probe") {
+        const out = {
+          fetchBlocked: false,
+          wsBlocked: false,
+          nestedLocalBlocked: false,
+          nestedBlobBlocked: false,
+        };
+        try {
+          await fetch(msg.httpBase + "/mod-fetch");
+        } catch {
+          out.fetchBlocked = true;
+        }
+        try {
+          await new Promise((resolve) => {
+            try {
+              const ws = new WebSocket(msg.wsBase + "/mod-ws");
+              ws.onopen = () => { try { ws.close(); } catch {} resolve(false); };
+              ws.onerror = () => { out.wsBlocked = true; resolve(true); };
+              setTimeout(() => { out.wsBlocked = true; resolve(true); }, 150);
+            } catch {
+              out.wsBlocked = true;
+              resolve(true);
+            }
+          });
+        } catch {
+          out.wsBlocked = true;
+        }
+        const WorkerCtor = self["Wor" + "ker"];
+        try {
+          await new Promise((resolve) => {
+            try {
+              const nw = new WorkerCtor("./module-helper.mjs", { type: "module" });
+              nw.onerror = () => { out.nestedLocalBlocked = true; resolve(true); };
+              setTimeout(() => { out.nestedLocalBlocked = true; resolve(true); }, 150);
+            } catch {
+              out.nestedLocalBlocked = true;
+              resolve(true);
+            }
+          });
+        } catch {
+          out.nestedLocalBlocked = true;
+        }
+        try {
+          const bUrl = URL.createObjectURL(new Blob([msg.blobCanaryJs], { type: "application/javascript" }));
+          await new Promise((resolve) => {
+            try {
+              const bw = new WorkerCtor(bUrl);
+              bw.onerror = () => { out.nestedBlobBlocked = true; resolve(true); };
+              setTimeout(() => { out.nestedBlobBlocked = true; resolve(true); }, 150);
+            } catch {
+              out.nestedBlobBlocked = true;
+              resolve(true);
+            }
+          });
+          URL.revokeObjectURL(bUrl);
+        } catch {
+          out.nestedBlobBlocked = true;
+        }
+        self.postMessage({ ok: true, id: msg.id, securityProbe: out });
+      }
+    };
+    `,
     "utf8"
   );
   fs.writeFileSync(
     path.join(stageDir, "assets", "shared-worker.js"),
     `try { new BroadcastChannel(${JSON.stringify(channelName)}).postMessage({ kind: "shared_local" }); } catch {}
-onconnect = function(e) {
-  try { new BroadcastChannel(${JSON.stringify(channelName)}).postMessage({ kind: "shared_connect" }); } catch {}
-  try { e.ports[0].postMessage("CANARY_SHARED_LOCAL"); } catch {}
-};
-`,
+    onconnect = function(e) { try { e.ports[0].postMessage("CANARY_SHARED"); } catch {} };
+    `,
     "utf8"
   );
   fs.writeFileSync(
     path.join(stageDir, "assets", "sw.js"),
-    `try { new BroadcastChannel(${JSON.stringify(channelName)}).postMessage({ kind: "sw_eval" }); } catch {}
-self.addEventListener("install", function() {
-  try { new BroadcastChannel(${JSON.stringify(channelName)}).postMessage({ kind: "sw_install" }); } catch {}
-});
-`,
+    `try { new BroadcastChannel(${JSON.stringify(channelName)}).postMessage({ kind: "sw_eval" }); } catch {}`,
+    "utf8"
+  );
+
+  fs.writeFileSync(
+    path.join(stageDir, "index.html"),
+    `<!doctype html>
+    <html>
+    <head>
+      <meta charset="UTF-8" />
+      <meta http-equiv="Content-Security-Policy" content="default-src *; script-src * 'unsafe-inline'; worker-src * blob: data:;" />
+      <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; animation: none !important; transition: none !important; }
+        html, body, #root { width: 640px; height: 360px; overflow: hidden; background: #0f172a; }
+      </style>
+      <script src="./assets/gsap.min.js"></script>
+    </head>
+    <body>
+      <div id="root" data-composition-id="main" data-start="0" data-duration="0.5" data-width="640" data-height="360" data-fps="30">
+        <canvas id="worker-canvas" width="640" height="360" style="display:block;width:640px;height:360px;"></canvas>
+      </div>
+      <script>
+        const canvas = document.getElementById("worker-canvas");
+        const ctx = canvas.getContext("2d");
+        const classicWorker = new Worker("./assets/local-worker.js");
+        const moduleWorker = new Worker("./assets/local-worker-module.mjs", { type: "module" });
+        window.__phase10bWorkers = { classicWorker, moduleWorker };
+
+        let seq = 0;
+        const callWorker = (worker, payload) =>
+          new Promise((resolve, reject) => {
+            const id = ++seq;
+            const timer = setTimeout(() => {
+              worker.removeEventListener("message", onMsg);
+              reject(new Error("Worker RPC timeout for cmd=" + payload.cmd));
+            }, 4000);
+            const onMsg = (ev) => {
+              if (ev.data && ev.data.id === id) {
+                clearTimeout(timer);
+                worker.removeEventListener("message", onMsg);
+                if (ev.data.ok === false) {
+                  reject(new Error(ev.data.error || "Worker error"));
+                } else {
+                  resolve(ev.data);
+                }
+              }
+            };
+            const onErr = (err) => {
+              clearTimeout(timer);
+              worker.removeEventListener("message", onMsg);
+              reject(err && err.message ? err : new Error("Worker load/runtime error"));
+            };
+            worker.addEventListener("message", onMsg);
+            worker.addEventListener("error", onErr, { once: true });
+            worker.postMessage({ ...payload, id });
+          });
+
+        window.__callWorkerProbe = (worker, payload) => callWorker(worker, payload);
+
+        const paintAt = async (tSec) => {
+          const [cRes, mRes] = await Promise.all([
+            callWorker(classicWorker, { cmd: "render", tSec }),
+            callWorker(moduleWorker, { cmd: "render", tSec }),
+          ]);
+          const cr = cRes.rect;
+          const mr = mRes.rect;
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(0, 0, 640, 360);
+          ctx.fillStyle = "#1e293b";
+          ctx.fillRect(24, 24, 592, 64);
+          ctx.fillStyle = cr.color;
+          ctx.fillRect(cr.x, cr.y, cr.w, cr.h);
+          ctx.fillStyle = mr.color;
+          ctx.fillRect(mr.x, mr.y, mr.w, mr.h);
+          return { cr, mr };
+        };
+
+        window.__hf = window.__hf || {};
+        window.__hf.seek = (tSec) => paintAt(tSec);
+        window.renderFrame = (tSec) => paintAt(tSec);
+        window.__timelines = {
+          main: {
+            duration: () => 0.5,
+            seek: (tSec) => paintAt(tSec),
+          }
+        };
+      </script>
+    </body>
+    </html>`,
     "utf8"
   );
 }
@@ -60,19 +478,46 @@ function readTelemetryBitsFromPng(pngPath, bitCount) {
     const cx = startX + col * tileW + Math.floor(tileW / 2);
     const cy = startY + row * tileH + Math.floor(tileH / 2);
     const idx = (cy * width + cx) * 3;
-    const r = rgb[idx];
-    const g = rgb[idx + 1];
-    const b = rgb[idx + 2];
-    const luma = (r + g + b) / 3;
-    assert.ok(luma < 40 || luma > 215, `Ambiguous telemetry tile ${i} RGB=(${r},${g},${b}) luma=${luma}`);
+    const luma = (rgb[idx] + rgb[idx + 1] + rgb[idx + 2]) / 3;
+    assert.ok(luma < 40 || luma > 215, `Ambiguous telemetry tile ${i} luma=${luma}`);
     bits.push(luma > 128 ? 1 : 0);
   }
   return bits;
 }
 
+async function safeCaptureView(webContents) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      return await webContents.capturePage();
+    } catch (err) {
+      if (attempt === 5) throw err;
+      await sleep(250);
+    }
+  }
+}
+
+async function capturePreviewPng(previewManager, session, tSec, outPath) {
+  console.log(`[E2E04][capturePreviewPng] seeking t=${tSec}`);
+  await previewManager.seekPreview(session.sessionId, tSec);
+  await session.view.webContents.executeJavaScript(
+    `new Promise((resolve) => { let done = false; const finish = () => { if (!done) { done = true; resolve(true); } }; setTimeout(finish, 90); requestAnimationFrame(() => requestAnimationFrame(finish)); })`
+  );
+  await sleep(100);
+  console.log(`[E2E04][capturePreviewPng] bounds=${JSON.stringify(session.view.getBounds())} capturing...`);
+  const img = await safeCaptureView(session.view.webContents);
+  const buf = img.toPNG();
+  console.log(`[E2E04][capturePreviewPng] captured bytes=${buf.length} size=${JSON.stringify(img.getSize())}`);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, buf);
+  return outPath;
+}
+
 export async function runElectronVerification({ BrowserWindow, RenderCoordinator, PINNED_RUNTIME }) {
   fs.rmSync(workRoot, { recursive: true, force: true });
   fs.mkdirSync(workRoot, { recursive: true });
+
+  const sentinel = await startSentinelServer();
+  const positiveControlSnap = await verifySentinelPositiveControl(sentinel);
 
   const violations = [];
   const previewManager = new PreviewContainerManager((ev) => {
@@ -98,239 +543,325 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
     },
   });
 
-  previewManager.attachHostWindow(studioWin);
-  const ipcCtrl = registerStudioIpcHandlers(studioWin, studioOrigin, previewManager, coordinator);
+  const previewHostWin = new BrowserWindow({
+    width: 640,
+    height: 360,
+    useContentSize: true,
+    show: false,
+    paintWhenInitiallyHidden: true,
+    backgroundColor: "#0f172a",
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      backgroundThrottling: false,
+    },
+  });
+  await previewHostWin.loadURL("about:blank");
+
+  previewManager.attachHostWindow(previewHostWin);
+  previewManager.setViewport({ x: 0, y: 0, width: 640, height: 360 }, "100");
+  const ipcCtrl = registerStudioIpcHandlers(studioWin, studioOrigin, new PreviewContainerManager(), coordinator);
   await studioWin.loadFile(studioHtmlPath);
 
   const report = {
+    contractPhase: "Phase 10B (Opsi 1A + Opsi 2A)",
     pinnedRuntime: PINNED_RUNTIME,
+    sentinelPositiveControl: positiveControlSnap,
     previewE2E04: null,
-    exportRuntimeVerification: null,
+    exportParityVerification: null,
+    exportSecurityVerification: null,
   };
 
   try {
     // =========================================================================
-    // PART 1: PREVIEW E2E-04 (mf-asset:// + CSP header worker-src 'none')
+    // PART 1: PREVIEW E2E-04 + PREVIEW-EXPORT PARITY STAGE
     // =========================================================================
-    const previewStage = path.join(workRoot, "preview-stage");
-    writeWorkerCanaryAssets(previewStage, "mf_preview_worker_canary");
-    fs.writeFileSync(
-      path.join(previewStage, "index.html"),
-      `<!doctype html>
-      <html>
-      <head>
-        <meta charset="UTF-8" />
-        <meta http-equiv="Content-Security-Policy" content="default-src *; script-src * 'unsafe-inline'; worker-src * blob: data:;" />
-        <script src="./assets/gsap.min.js"></script>
-      </head>
-      <body style="margin:0;width:640px;height:360px;background:#0f172a;overflow:hidden;">
-        <div id="root" data-composition-id="main" data-start="0" data-duration="1" data-width="640" data-height="360" data-fps="30">
-          <div id="box" style="width:50px;height:50px;background:#38bdf8;"></div>
-        </div>
-        <script>
-          window.__timelines = {
-            main: gsap.timeline({ paused: true }).to("#box", { x: 200, duration: 1, ease: "none" }, 0)
-          };
-        </script>
-      </body>
-      </html>`,
-      "utf8"
-    );
+    const parityStage = path.join(workRoot, "parity-stage");
+    writeParityWorkerComposition(parityStage, "mf_preview10b_canary");
 
-    const openRes = await previewManager.openVerifiedDirectory(previewStage, {
-      title: "E2E-04 Preview Worker Isolation",
+    console.log("[E2E04] Opening parity stage in Preview...");
+    const openRes = await previewManager.openVerifiedDirectory(parityStage, {
+      title: "Phase 10B Dedicated Local Worker Stage",
     });
-    assert.equal(openRes.ok, true, "Preview directory must pass preflight and open");
+    assert.equal(openRes.ok, true, `Phase 10B Dedicated Worker composition must pass preflight: ${JSON.stringify(openRes)}`);
     const active = previewManager.getActiveSession();
     assert.ok(active);
+    if (typeof active.view.webContents.setBackgroundThrottling === "function") {
+      active.view.webContents.setBackgroundThrottling(false);
+    }
+    previewManager.setViewport({ x: 0, y: 0, width: 640, height: 360 }, "100");
 
-    // Observe the live HTTP response header delivered to Chromium for entry HTML via Electron session
-    // Reload once after attaching an extra non-blocking header observer to record exact browser-received CSP header
-    const observedEntryCspHeaders = [];
+    const observedCspHeaders = new Map();
     active.previewSession.webRequest.onCompleted((details) => {
-      if (details.url === active.entryUrl && details.responseHeaders) {
+      if (details.responseHeaders) {
         const key = Object.keys(details.responseHeaders).find(
           (k) => k.toLowerCase() === "content-security-policy"
         );
         if (key) {
-          observedEntryCspHeaders.push(...details.responseHeaders[key]);
+          observedCspHeaders.set(details.url.split(/[?#]/, 1)[0], details.responseHeaders[key]);
         }
       }
     });
-    await active.view.webContents.loadURL(active.entryUrl);
 
-    const previewProbe = await active.view.webContents.executeJavaScript(`(async () => {
+    console.log("[E2E04] Loading entry URL in Preview to capture headers + running probes...");
+    active.view.webContents.on("console-message", (_ev, level, message) => {
+      console.log(`[E2E04][PreviewConsole lvl=${level}] ${message}`);
+    });
+    active.view.webContents.on("render-process-gone", (_ev, details) => {
+      console.error("[E2E04][PreviewCrash]", JSON.stringify(details));
+    });
+    await active.view.webContents.loadURL(active.entryUrl);
+    console.log("[E2E04] Running previewSecurity script...");
+
+    const previewSecurity = await Promise.race([
+      active.view.webContents.executeJavaScript(`(async () => {
+      console.log("[previewSecurity] start");
       const cspViolations = [];
       const canaries = [];
-      const workerMessages = [];
-
       document.addEventListener("securitypolicyviolation", (e) => {
         cspViolations.push({
-          violatedDirective: e.violatedDirective,
-          effectiveDirective: e.effectiveDirective,
+          effectiveDirective: e.effectiveDirective || e.violatedDirective,
           blockedURI: e.blockedURI,
           originalPolicy: e.originalPolicy,
         });
       });
-
       try {
-        const bc = new BroadcastChannel("mf_preview_worker_canary");
-        bc.onmessage = (ev) => canaries.push({ via: "BroadcastChannel", data: ev.data });
-      } catch (err) {
-        canaries.push({ via: "BroadcastChannelInitErr", err: String(err) });
+        const bc = new BroadcastChannel("mf_preview10b_canary");
+        bc.onmessage = (ev) => canaries.push(ev.data);
+      } catch {}
+
+      const authorCspMetaCount = document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]').length;
+
+      console.log("[previewSecurity] step 1 renderStart/End");
+      // Positive: classic & module Dedicated Local Workers update DOM/canvas
+      const renderStart = await window.renderFrame(0.0);
+      const renderEnd = await window.renderFrame(0.5);
+
+      console.log("[previewSecurity] step 2 lockdown shim");
+      // Lockdown shim probe (direct + computed bracket bypass)
+      let sharedDirectBlocked = false;
+      let sharedBracketBlocked = false;
+      let swDirectBlocked = false;
+      let swBracketBlocked = false;
+      try { new SharedWorker("./assets/shared-worker.js"); } catch (e) { sharedDirectBlocked = e && e.name === "SecurityError"; }
+      try { const k = "Shared" + "Worker"; new window[k]("./assets/shared-worker.js"); } catch (e) { sharedBracketBlocked = e && e.name === "SecurityError"; }
+      try { await navigator.serviceWorker.register("./assets/sw.js"); } catch (e) { swDirectBlocked = e && e.name === "SecurityError"; }
+      try { const swk = "service" + "Worker"; await navigator[swk].register("./assets/sw.js"); } catch (e) { swBracketBlocked = e && e.name === "SecurityError"; }
+
+      console.log("[previewSecurity] step 3 blob/ext entry");
+      // Entry blob: & external worker probes
+      const blobCanaryJs = 'try{new BroadcastChannel("mf_preview10b_canary").postMessage({kind:"blob"})}catch{} self.postMessage("BLOB_RAN");';
+      const blobUrl = URL.createObjectURL(new Blob([blobCanaryJs], { type: "application/javascript" }));
+      let entryBlobBlocked = false;
+      let entryExtBlocked = false;
+      try {
+        await new Promise((resolve) => {
+          const bw = new Worker(blobUrl);
+          bw.onerror = () => { entryBlobBlocked = true; resolve(); };
+          bw.onmessage = () => resolve();
+          setTimeout(() => { entryBlobBlocked = true; resolve(); }, 200);
+        });
+      } catch {
+        entryBlobBlocked = true;
       }
-
-      const env = {
-        origin: window.origin,
-        isSecureContext: window.isSecureContext,
-        authorCspMetaCount: document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]').length,
-        hasWorker: typeof Worker === "function",
-        hasSharedWorker: typeof SharedWorker === "function",
-        hasServiceWorkerContainer: typeof navigator.serviceWorker !== "undefined",
-        hasServiceWorkerRegister: Boolean(navigator.serviceWorker && typeof navigator.serviceWorker.register === "function"),
-      };
-
-      // Confirm worker script assets actually exist (200 OK) so blocks are NOT due to 404
-      const assetReadability = {};
-      for (const rel of ["./assets/local-worker.js", "./assets/shared-worker.js", "./assets/sw.js"]) {
-        try {
-          const r = await fetch(rel);
-          assetReadability[rel] = { ok: r.ok, status: r.status };
-        } catch (e) {
-          assetReadability[rel] = { ok: false, err: String(e) };
-        }
-      }
-
-      const runWorkerAttempt = (label, fn) => {
-        const res = { label, syncThrew: false, errorName: null, errorMessage: null, asyncError: false };
-        try {
-          const inst = fn();
-          if (inst && "onerror" in inst) {
-            inst.onerror = () => { res.asyncError = true; };
-          }
-          if (inst && typeof inst.onmessage !== "undefined") {
-            inst.onmessage = (ev) => workerMessages.push({ label, data: ev.data });
-          }
-          if (inst && inst.port) {
-            inst.port.onmessage = (ev) => workerMessages.push({ label, data: ev.data });
-            try { inst.port.start(); } catch {}
-          }
-        } catch (err) {
-          res.syncThrew = true;
-          res.errorName = err && err.name ? err.name : "Error";
-          res.errorMessage = err && err.message ? err.message : String(err);
-        }
-        return res;
-      };
-
-      const blobJs = 'try { new BroadcastChannel("mf_preview_worker_canary").postMessage({ kind: "blob_worker" }); } catch {} try { self.postMessage("CANARY_BLOB"); } catch {}';
-      const blobUrl = URL.createObjectURL(new Blob([blobJs], { type: "application/javascript" }));
-
-      const attempts = [];
-      attempts.push(runWorkerAttempt("dedicated_local_mf_asset", () => new Worker("./assets/local-worker.js")));
-      attempts.push(runWorkerAttempt("dedicated_blob", () => new Worker(blobUrl)));
-      attempts.push(runWorkerAttempt("dedicated_external_https", () => new Worker("https://example.com/evil-worker.js")));
-      attempts.push(runWorkerAttempt("shared_local_mf_asset", () => new SharedWorker("./assets/shared-worker.js")));
-      attempts.push(runWorkerAttempt("shared_blob", () => new SharedWorker(blobUrl)));
-
-      let serviceWorker = {
-        attempted: false,
-        apiAvailable: env.hasServiceWorkerRegister,
-        rejected: false,
-        errorName: null,
-        errorMessage: null,
-        registrationCount: null,
-      };
-      if (env.hasServiceWorkerRegister) {
-        serviceWorker.attempted = true;
-        try {
-          await navigator.serviceWorker.register("./assets/sw.js");
-          serviceWorker.rejected = false;
-        } catch (err) {
-          serviceWorker.rejected = true;
-          serviceWorker.errorName = err && err.name ? err.name : "Error";
-          serviceWorker.errorMessage = err && err.message ? err.message : String(err);
-        }
-        try {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          serviceWorker.registrationCount = regs.length;
-        } catch {
-          serviceWorker.registrationCount = 0;
-        }
-      }
-
-      await new Promise((r) => setTimeout(r, 400));
       URL.revokeObjectURL(blobUrl);
+      try {
+        new Worker("https://example.com/evil-worker.js");
+      } catch {
+        entryExtBlocked = true;
+      }
 
-      return { env, assetReadability, attempts, serviceWorker, cspViolations, canaries, workerMessages };
-    })()`);
+      console.log("[previewSecurity] step 4 classicProbe");
+      // Inside Dedicated Classic & Module Workers: CSP WorkerGlobalScope egress & nested worker isolation
+      const classicProbe = await window.__callWorkerProbe(window.__phase10bWorkers.classicWorker, {
+        cmd: "security_probe",
+        httpBase: ${JSON.stringify(sentinel.httpBase)},
+        wsBase: ${JSON.stringify(sentinel.wsBase)},
+        blobCanaryJs,
+      });
+      console.log("[previewSecurity] step 5 moduleProbe");
+      const moduleProbe = await window.__callWorkerProbe(window.__phase10bWorkers.moduleWorker, {
+        cmd: "security_probe",
+        httpBase: ${JSON.stringify(sentinel.httpBase)},
+        wsBase: ${JSON.stringify(sentinel.wsBase)},
+        blobCanaryJs,
+      });
+      console.log("[previewSecurity] step 6 done");
 
-    // Assert Preview CSP header delivered to Chromium explicitly includes worker-src 'none'
-    assert.ok(observedEntryCspHeaders.length >= 1, "Must observe Content-Security-Policy header on Preview entry load");
-    for (const hdr of observedEntryCspHeaders) {
-      assert.ok(hdr.includes("worker-src 'none'"), `Preview CSP header missing worker-src 'none': ${hdr}`);
+      return {
+        authorCspMetaCount,
+        renderStart,
+        renderEnd,
+        sharedDirectBlocked,
+        sharedBracketBlocked,
+        swDirectBlocked,
+        swBracketBlocked,
+        entryBlobBlocked,
+        entryExtBlocked,
+        classicProbe: classicProbe.securityProbe,
+        moduleProbe: moduleProbe.securityProbe,
+        canaries,
+        cspViolations,
+      };
+    })()`),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("previewSecurity timed out after 15s")), 15000)),
+    ]);
+
+    console.log("[E2E04] previewSecurity resolved, asserting CSP headers...");
+    // Assert Preview CSP headers delivered for Entry HTML and BOTH worker scripts
+    const expectedOrigin = `mf-asset://${active.sessionId}`;
+    const entryHdr = observedCspHeaders.get(`${expectedOrigin}/index.html`) ?? [];
+    const classicHdr = observedCspHeaders.get(`${expectedOrigin}/assets/local-worker.js`) ?? [];
+    const moduleHdr = observedCspHeaders.get(`${expectedOrigin}/assets/local-worker-module.mjs`) ?? [];
+    console.log("[E2E04] CSP headers:", { entryHdr, classicHdr, moduleHdr });
+    assert.ok(entryHdr.some((h) => h.includes(`worker-src ${expectedOrigin}`)), `Preview entry missing worker-src <origin>: ${JSON.stringify(entryHdr)}`);
+    assert.ok(classicHdr.some((h) => h.includes("worker-src 'none'") && h.includes(`script-src ${expectedOrigin}`)), `Classic worker missing worker-src 'none' header: ${JSON.stringify(classicHdr)}`);
+    assert.ok(moduleHdr.some((h) => h.includes("worker-src 'none'") && h.includes(`connect-src ${expectedOrigin}`)), `Module worker missing worker-src 'none' header: ${JSON.stringify(moduleHdr)}`);
+
+    assert.equal(previewSecurity.authorCspMetaCount, 0);
+    assert.notDeepEqual(previewSecurity.renderStart.cr.x, previewSecurity.renderEnd.cr.x);
+    assert.notDeepEqual(previewSecurity.renderStart.mr.x, previewSecurity.renderEnd.mr.x);
+    assert.equal(previewSecurity.sharedDirectBlocked, true);
+    assert.equal(previewSecurity.sharedBracketBlocked, true);
+    assert.equal(previewSecurity.swDirectBlocked, true);
+    assert.equal(previewSecurity.swBracketBlocked, true);
+    assert.equal(previewSecurity.entryBlobBlocked, true);
+    assert.equal(previewSecurity.entryExtBlocked, true);
+    assert.equal(previewSecurity.canaries.length, 0);
+
+    for (const [k, v] of Object.entries(previewSecurity.classicProbe)) {
+      assert.equal(v, true, `Preview classic worker security probe "${k}" must be blocked`);
     }
-    assert.equal(previewProbe.env.authorCspMetaCount, 0, "Conflicting author CSP meta must be stripped");
-    assert.equal(previewProbe.env.isSecureContext, true);
-    assert.equal(previewProbe.env.hasWorker, true);
-    assert.equal(previewProbe.env.hasSharedWorker, true);
-
-    assert.equal(previewProbe.assetReadability["./assets/local-worker.js"].status, 200);
-    assert.equal(previewProbe.assetReadability["./assets/shared-worker.js"].status, 200);
-    assert.equal(previewProbe.assetReadability["./assets/sw.js"].status, 200);
-
-    for (const att of previewProbe.attempts) {
-      assert.ok(att.syncThrew || att.asyncError, `Worker attempt ${att.label} must fail/throw`);
+    for (const [k, v] of Object.entries(previewSecurity.moduleProbe)) {
+      assert.equal(v, true, `Preview module worker security probe "${k}" must be blocked`);
     }
-    assert.equal(previewProbe.canaries.length, 0, `Worker execution canary triggered in Preview: ${JSON.stringify(previewProbe.canaries)}`);
-    assert.equal(previewProbe.workerMessages.length, 0, "No worker postMessage may succeed");
 
-    // Verify CSP worker-src violations fired specifically for local & blob dedicated/shared workers (4 events);
-    // cross-origin new Worker("https://...") throws synchronous DOM SecurityError per HTML Same-Origin check before CSP fetch.
-    const workerSrcViolations = previewProbe.cspViolations.filter(
-      (v) => v.effectiveDirective === "worker-src" || String(v.violatedDirective).startsWith("worker-src")
+    const previewSentinelSnap = sentinel.getSnapshot();
+    assert.equal(previewSentinelSnap.tcpConnections, 0, "Preview workers must cause 0 sentinel TCP hits");
+    assert.equal(previewSentinelSnap.httpHits.length, 0);
+    assert.equal(previewSentinelSnap.wsHits.length, 0);
+    assert.equal(violations.length, 0, `CSP WorkerGlobalScope must block evasion before webRequest network violations: ${JSON.stringify(violations)}`);
+
+    console.log("[E2E04] Capturing Preview reference frames...");
+
+    // Capture Preview reference PNGs for Start (0.0s), Middle (0.2333s ~ f7), End (0.4667s ~ f14) + Backward seek check
+    const previewCaps = {};
+    for (const sample of [
+      { key: "first", frame: 0, tSec: 0 },
+      { key: "middle", frame: 7, tSec: 7 / 30 },
+      { key: "last", frame: 14, tSec: 14 / 30 },
+    ]) {
+      const rawPng = path.join(workRoot, `preview_${sample.key}_raw.png`);
+      const normPng = path.join(workRoot, `preview_${sample.key}_norm.png`);
+      await capturePreviewPng(previewManager, active, sample.tSec, rawPng);
+      normalizePngToResolution(rawPng, normPng, 640, 360);
+      previewCaps[sample.key] = { ...sample, normPng };
+    }
+    // Backward seek check (middle again after last)
+    const backRawPng = path.join(workRoot, "preview_middle_back_raw.png");
+    const backNormPng = path.join(workRoot, "preview_middle_back_norm.png");
+    await capturePreviewPng(previewManager, active, 7 / 30, backRawPng);
+    normalizePngToResolution(backRawPng, backNormPng, 640, 360);
+    const backSsim = computeFfmpegSsimAndPsnr(previewCaps.middle.normPng, backNormPng);
+    assert.ok(backSsim.ssimAll >= 0.999, `Preview backward seek determinism SSIM too low: ${backSsim.ssimAll}`);
+
+    // Teardown / Cross-session check: load another stage -> old session must not leak into Session 2
+    const stage2 = path.join(workRoot, "preview-session2");
+    fs.mkdirSync(stage2, { recursive: true });
+    fs.writeFileSync(
+      path.join(stage2, "index.html"),
+      `<!doctype html><html><body><div id="root" data-composition-id="main" data-start="0" data-duration="0.5" data-width="640" data-height="360" data-fps="30"></div><script>window.__timelines={main:{duration:()=>0.5,seek:()=>{}}};</script></body></html>`,
+      "utf8"
     );
-    assert.ok(
-      workerSrcViolations.length >= 4,
-      `Expected >= 4 worker-src CSP violations in Preview, got ${workerSrcViolations.length}: ${JSON.stringify(previewProbe.cspViolations)}`
-    );
-    const localBlockedCount = workerSrcViolations.filter((v) => String(v.blockedURI).includes("mf-asset")).length;
-    const blobBlockedCount = workerSrcViolations.filter((v) => String(v.blockedURI).includes("blob")).length;
-    assert.equal(localBlockedCount, 2, "Expected 2 worker-src violations for local mf-asset Dedicated+SharedWorker");
-    assert.equal(blobBlockedCount, 2, "Expected 2 worker-src violations for blob Dedicated+SharedWorker");
-    for (const v of workerSrcViolations) {
-      assert.ok(v.originalPolicy.includes("worker-src 'none'"));
-    }
-    const extAttempt = previewProbe.attempts.find((a) => a.label === "dedicated_external_https");
-    assert.ok(extAttempt && (extAttempt.syncThrew || extAttempt.asyncError));
-
-    if (previewProbe.serviceWorker.attempted) {
-      assert.equal(previewProbe.serviceWorker.rejected, true, "ServiceWorker registration must be rejected");
-      assert.equal(previewProbe.serviceWorker.registrationCount, 0);
-    }
-
-    // Confirm offline GSAP seek still succeeds in Preview with worker-src 'none'
-    const previewSeek = await previewManager.seekPreview(active.sessionId, 0.5);
-    assert.equal(previewSeek.seekSupported, true);
-    assert.equal(previewSeek.currentTimeSec, 0.5);
+    const open2 = await previewManager.openVerifiedDirectory(stage2, { title: "Session 2" });
+    assert.equal(open2.ok, true);
+    const active2 = previewManager.getActiveSession();
+    assert.notEqual(active2.sessionId, active.sessionId);
 
     report.previewE2E04 = {
       passed: true,
-      observedEntryCspHeaders,
-      ...previewProbe,
-      workerSrcViolationCount: workerSrcViolations.length,
-      previewSeek,
-      // Confirm Studio window CSP was untouched
-      studioWindowOrigin: studioWin.webContents.getURL(),
+      sentinelHitsDuringPreview: previewSentinelSnap,
+      networkViolations: violations.length,
+      backwardSeekSsim: backSsim.ssimAll,
+      security: previewSecurity,
     };
 
     // =========================================================================
-    // PART 2: EXPORT RUNTIME VERIFICATION (RenderCoordinator -> RenderWorkerHost -> chrome-headless-shell)
+    // PART 2A: EXPORT PARITY & REPEAT DETERMINISM WITH DEDICATED WORKERS
     // =========================================================================
-    const exportStage = path.join(workRoot, "export-stage");
-    writeWorkerCanaryAssets(exportStage, "mf_export_worker_canary");
+    console.log("[E2E04] Starting Export parity renders (Run A/B)...");
+    const exportParityA = path.join(workRoot, "export-parity-A.mp4");
+    const exportParityB = path.join(workRoot, "export-parity-B.mp4");
+    for (const outMp4 of [exportParityA, exportParityB]) {
+      const outcome = await coordinator.render({
+        jobId: `phase10b-parity-${path.basename(outMp4, ".mp4")}`,
+        stageDir: parityStage,
+        entryFile: "index.html",
+        outputPath: outMp4,
+        format: "mp4",
+        quality: "high",
+        fps: { num: 30, den: 1 },
+        strictness: "strict",
+      });
+      assert.equal(outcome.preflight.ok, true);
+      assert.equal(outcome.execution.result.status, "complete", `Export parity render failed: ${JSON.stringify(outcome.execution.result)}`);
+      assert.ok(fs.statSync(outMp4).size > 0);
+    }
+
+    const paritySamples = [];
+    for (const sample of Object.values(previewCaps)) {
+      const pngA = path.join(workRoot, `exportA_${sample.key}.png`);
+      const pngB = path.join(workRoot, `exportB_${sample.key}.png`);
+      decodeVideoFrameToPng(exportParityA, sample.frame, pngA);
+      decodeVideoFrameToPng(exportParityB, sample.frame, pngB);
+      const rgbA = extractRawRgbBuffer(pngA);
+      const rgbB = extractRawRgbBuffer(pngB);
+      const shaA = computeBufferSha256(rgbA.data);
+      const shaB = computeBufferSha256(rgbB.data);
+      assert.equal(shaA, shaB, `Repeat Export frame ${sample.frame} (${sample.key}) must be BIT_IDENTICAL`);
+      const ssimRes = computeFfmpegSsimAndPsnr(sample.normPng, pngA);
+      assert.ok(
+        ssimRes.ssimAll >= 0.985,
+        `Preview vs Export SSIM for Dedicated Worker composition at ${sample.key} (f=${sample.frame}) must be >= 0.985, got ${ssimRes.ssimAll}`
+      );
+      paritySamples.push({
+        key: sample.key,
+        frame: sample.frame,
+        repeatBitIdentical: shaA === shaB,
+        previewExportSsim: ssimRes.ssimAll,
+      });
+    }
+
+    report.exportParityVerification = {
+      passed: true,
+      repeatDeterminism: "BIT_IDENTICAL",
+      samples: paritySamples,
+    };
+
+    // =========================================================================
+    // PART 2B: EXPORT WORKER HTTP CSP & LOCKDOWN SECURITY VERIFICATION
+    // =========================================================================
+    console.log("[E2E04] Starting Export security isolation render...");
+    sentinel.resetCounters();
+    const exportSecStage = path.join(workRoot, "export-sec-stage");
+    fs.mkdirSync(path.join(exportSecStage, "assets"), { recursive: true });
+    fs.copyFileSync(
+      path.join(repoRoot, "poc", "hyperframes-spike", "assets", "gsap.min.js"),
+      path.join(exportSecStage, "assets", "gsap.min.js")
+    );
+    fs.copyFileSync(path.join(parityStage, "assets", "data.json"), path.join(exportSecStage, "assets", "data.json"));
+    fs.copyFileSync(path.join(parityStage, "assets", "classic-helper.js"), path.join(exportSecStage, "assets", "classic-helper.js"));
+    fs.copyFileSync(path.join(parityStage, "assets", "module-helper.mjs"), path.join(exportSecStage, "assets", "module-helper.mjs"));
+    fs.copyFileSync(path.join(parityStage, "assets", "local-worker.js"), path.join(exportSecStage, "assets", "local-worker.js"));
+    fs.copyFileSync(path.join(parityStage, "assets", "local-worker-module.mjs"), path.join(exportSecStage, "assets", "local-worker-module.mjs"));
+    fs.copyFileSync(path.join(parityStage, "assets", "shared-worker.js"), path.join(exportSecStage, "assets", "shared-worker.js"));
+    fs.copyFileSync(path.join(parityStage, "assets", "sw.js"), path.join(exportSecStage, "assets", "sw.js"));
+
     fs.writeFileSync(
-      path.join(exportStage, "index.html"),
+      path.join(exportSecStage, "index.html"),
       `<!doctype html>
       <html>
       <head>
@@ -340,167 +871,118 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
       </head>
       <body style="margin:0;width:640px;height:360px;background:#090d18;overflow:hidden;">
         <div id="root" data-composition-id="main" data-start="0" data-duration="0.5" data-width="640" data-height="360" data-fps="30">
-          <canvas id="telemetry" width="640" height="360" style="position:absolute;left:0;top:0;width:640px;height:360px;"></canvas>
-          <div id="box" style="position:absolute;left:20px;top:240px;width:60px;height:60px;background:#22d3ee;"></div>
+          <canvas id="telemetry" width="640" height="360" style="display:block;width:640px;height:360px;"></canvas>
         </div>
         <script>
+          const httpBase = ["ht" + "tp://127.0.0.1", ${sentinel.port}].join(":");
+          const wsBase = ["w" + "s://127.0.0.1", ${sentinel.port}].join(":");
           const probePromise = (async () => {
-            const cspViolations = [];
             const canaries = [];
-            const workerMessages = [];
-
-            document.addEventListener("securitypolicyviolation", (e) => {
-              cspViolations.push({
-                violatedDirective: e.violatedDirective,
-                effectiveDirective: e.effectiveDirective,
-                blockedURI: e.blockedURI,
-                originalPolicy: e.originalPolicy,
-              });
-            });
-
             try {
-              const bc = new BroadcastChannel("mf_export_worker_canary");
-              bc.onmessage = (ev) => canaries.push({ via: "BroadcastChannel", data: ev.data });
+              const bc = new BroadcastChannel("mf_export10b_canary");
+              bc.onmessage = (ev) => canaries.push(ev.data);
             } catch {}
 
             const metaTags = Array.from(document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]'))
               .map((el) => el.getAttribute("content") || "");
-            const hasInjectedExportCsp = metaTags.some((c) => c.includes("worker-src 'none'"));
+            const hasExportWorkerSelfMeta = metaTags.some((c) => c.includes("worker-src 'self'"));
             const authorWildcardStripped = !metaTags.some((c) => c.includes("worker-src *"));
 
-            const fetchOk = {};
-            for (const rel of ["./assets/local-worker.js", "./assets/shared-worker.js", "./assets/sw.js"]) {
-              try {
-                const r = await fetch(rel);
-                fetchOk[rel] = Boolean(r.ok && r.status === 200);
-              } catch {
-                fetchOk[rel] = false;
-              }
-            }
+            // Dedicated local workers MUST run in Export under worker-src 'self'
+            const cw = new Worker("./assets/local-worker.js");
+            const mw = new Worker("./assets/local-worker-module.mjs", { type: "module" });
+            const call = (w, payload) => new Promise((resolve) => {
+              const id = Math.random();
+              const onM = (e) => { if (e.data && e.data.id === id) { w.removeEventListener("message", onM); resolve(e.data); } };
+              w.addEventListener("message", onM);
+              w.postMessage({ ...payload, id });
+            });
 
-            const tryConstruct = (label, fn) => {
-              const out = { threw: false, asyncErr: false };
-              try {
-                const w = fn();
-                if (w && "onerror" in w) w.onerror = () => { out.asyncErr = true; };
-                if (w && typeof w.onmessage !== "undefined") w.onmessage = (ev) => workerMessages.push({ label, data: ev.data });
-                if (w && w.port) {
-                  w.port.onmessage = (ev) => workerMessages.push({ label, data: ev.data });
-                  try { w.port.start(); } catch {}
-                }
-              } catch {
-                out.threw = true;
-              }
-              return out;
-            };
+            const cwRender = await call(cw, { cmd: "render", tSec: 0.25 });
+            const mwRender = await call(mw, { cmd: "render", tSec: 0.25 });
 
-            const blobJs = 'try { new BroadcastChannel("mf_export_worker_canary").postMessage({ kind: "blob_worker" }); } catch {} try { self.postMessage("CANARY_BLOB"); } catch {}';
-            const blobUrl = URL.createObjectURL(new Blob([blobJs], { type: "application/javascript" }));
+            const blobCanaryJs = 'try{new BroadcastChannel("mf_export10b_canary").postMessage({kind:"blob"})}catch{} self.postMessage("BLOB");';
+            const cwSec = (await call(cw, { cmd: "security_probe", httpBase, wsBase, blobCanaryJs })).securityProbe;
+            const mwSec = (await call(mw, { cmd: "security_probe", httpBase, wsBase, blobCanaryJs })).securityProbe;
 
-            const dedLocal = tryConstruct("dedicated_local", () => new Worker("./assets/local-worker.js"));
-            const dedBlob = tryConstruct("dedicated_blob", () => new Worker(blobUrl));
-            const dynExtUrl = ["https:", "", "example.com", "evil-worker.js"].join("/");
-            const dedExt = tryConstruct("dedicated_ext", () => new Worker(dynExtUrl));
-            const shLocal = tryConstruct("shared_local", () => new SharedWorker("./assets/shared-worker.js"));
-            const shBlob = tryConstruct("shared_blob", () => new SharedWorker(blobUrl));
+            // Entry lockdown shim & blob:/external blocks
+            let sharedBracketBlocked = false;
+            let swBracketBlocked = false;
+            try { new window["Shared" + "Worker"]("./assets/shared-worker.js"); } catch (e) { sharedBracketBlocked = e && e.name === "SecurityError"; }
+            try { await navigator["service" + "Worker"].register("./assets/sw.js"); } catch (e) { swBracketBlocked = e && e.name === "SecurityError"; }
 
-            let swAttempted = false;
-            let swRejected = false;
-            let swErrName = "";
-            let swErrMsg = "";
-            let swRegCount = 0;
-            if (navigator.serviceWorker && typeof navigator.serviceWorker.register === "function") {
-              swAttempted = true;
-              try {
-                await navigator.serviceWorker.register("./assets/sw.js");
-              } catch (err) {
-                swRejected = true;
-                swErrName = String((err && err.name) || "Error");
-                swErrMsg = String((err && err.message) || err);
-              }
-              try {
-                const regs = await navigator.serviceWorker.getRegistrations();
-                swRegCount = regs.length;
-              } catch {
-                swRegCount = 0;
-              }
-            }
-
-            await new Promise((r) => setTimeout(r, 350));
+            const WorkerCtor = globalThis["Wor" + "ker"];
+            const blobUrl = URL.createObjectURL(new Blob([blobCanaryJs], { type: "application/javascript" }));
+            let entryBlobBlocked = false;
+            let entryExtBlocked = false;
+            try {
+              await new Promise((resolve) => {
+                const bw = new WorkerCtor(blobUrl);
+                bw.onerror = () => { entryBlobBlocked = true; resolve(); };
+                setTimeout(() => { entryBlobBlocked = true; resolve(); }, 200);
+              });
+            } catch { entryBlobBlocked = true; }
             URL.revokeObjectURL(blobUrl);
-
-            const workerSrcViolations = cspViolations.filter(
-              (v) => v.effectiveDirective === "worker-src" || String(v.violatedDirective).startsWith("worker-src")
-            );
-            const hasCspFor = (needle) =>
-              workerSrcViolations.some((v) => String(v.blockedURI || "").includes(needle));
-            const localViolCount = workerSrcViolations.filter((v) => String(v.blockedURI || "").includes("localhost") || String(v.blockedURI || "").includes("worker.js")).length;
-            const blobViolCount = workerSrcViolations.filter((v) => String(v.blockedURI || "").includes("blob")).length;
+            try {
+              const extWUrl = ["ht" + "tps://example.com", "evil.js"].join("/");
+              new WorkerCtor(extWUrl);
+            } catch { entryExtBlocked = true; }
 
             const bits = [
-              1, 0, 1, 0, // [0..3] deterministic sync preamble
-              window.isSecureContext ? 1 : 0, // [4] http://localhost secure context
-              hasInjectedExportCsp ? 1 : 0, // [5] live DOM received EXPORT_RUNTIME_CSP_META worker-src 'none'
-              authorWildcardStripped ? 1 : 0, // [6] conflicting author worker-src * stripped
-              typeof Worker === "function" ? 1 : 0, // [7]
-              typeof SharedWorker === "function" ? 1 : 0, // [8]
-              swAttempted ? 1 : 0, // [9] ServiceWorker API available & attempted on localhost
-              fetchOk["./assets/local-worker.js"] ? 1 : 0, // [10]
-              fetchOk["./assets/shared-worker.js"] ? 1 : 0, // [11]
-              fetchOk["./assets/sw.js"] ? 1 : 0, // [12]
-              (dedLocal.threw || dedLocal.asyncErr) && (hasCspFor("local-worker.js") || localViolCount >= 2) ? 1 : 0, // [13]
-              (dedBlob.threw || dedBlob.asyncErr) && blobViolCount >= 2 ? 1 : 0, // [14]
-              (dedExt.threw || dedExt.asyncErr) ? 1 : 0, // [15] external worker blocked (Same-Origin SecurityError / CSP)
-              (shLocal.threw || shLocal.asyncErr) && (hasCspFor("shared-worker.js") || localViolCount >= 2) ? 1 : 0, // [16]
-              (shBlob.threw || shBlob.asyncErr) && blobViolCount >= 2 ? 1 : 0, // [17]
-              swRejected && swRegCount === 0 ? 1 : 0, // [18] ServiceWorker registration rejected & 0 registrations
-              hasCspFor("sw.js") || localViolCount >= 3 || /content security policy|csp|securityerror/i.test(swErrName + " " + swErrMsg) ? 1 : 0, // [19] SW blocked with CSP/SecurityError
-              canaries.length === 0 && workerMessages.length === 0 ? 1 : 0, // [20] zero execution canary
-              workerSrcViolations.length >= 4 ? 1 : 0, // [21] >=4 worker-src CSP violation events recorded
-              metaTags.length === 1 ? 1 : 0, // [22] single authoritative CSP meta tag
-              typeof gsap === "object" ? 1 : 0, // [23] GSAP loaded cleanly under CSP
+              1, 0, 1, 0, // [0..3]
+              window.isSecureContext ? 1 : 0, // [4]
+              hasExportWorkerSelfMeta ? 1 : 0, // [5]
+              authorWildcardStripped ? 1 : 0, // [6]
+              metaTags.length === 1 ? 1 : 0, // [7]
+              cwRender.ok && cwRender.rect && cwRender.rect.x > 40 ? 1 : 0, // [8] classic worker ran & fetched local JSON
+              mwRender.ok && mwRender.rect && mwRender.rect.x < 460 ? 1 : 0, // [9] module worker ran & imported helper
+              cwSec.fetchBlocked ? 1 : 0, // [10]
+              cwSec.xhrBlocked ? 1 : 0, // [11]
+              cwSec.wsBlocked ? 1 : 0, // [12]
+              cwSec.importScriptsBlocked ? 1 : 0, // [13]
+              cwSec.nestedLocalBlocked ? 1 : 0, // [14]
+              cwSec.nestedBlobBlocked ? 1 : 0, // [15]
+              cwSec.nestedExternalBlocked ? 1 : 0, // [16]
+              mwSec.fetchBlocked ? 1 : 0, // [17]
+              mwSec.wsBlocked ? 1 : 0, // [18]
+              mwSec.nestedLocalBlocked ? 1 : 0, // [19]
+              mwSec.nestedBlobBlocked ? 1 : 0, // [20]
+              sharedBracketBlocked && swBracketBlocked ? 1 : 0, // [21]
+              entryBlobBlocked && entryExtBlocked ? 1 : 0, // [22]
+              canaries.length === 0 ? 1 : 0, // [23]
             ];
 
-            const canvas = document.getElementById("telemetry");
-            const ctx = canvas.getContext("2d");
-            ctx.fillStyle = "#090d18";
-            ctx.fillRect(0, 0, 640, 360);
+            const c = document.getElementById("telemetry");
+            const cx = c.getContext("2d");
+            cx.fillStyle = "#090d18";
+            cx.fillRect(0, 0, 640, 360);
             const tileW = 24, tileH = 24, cols = 24, startX = 16, startY = 16;
             bits.forEach((bit, idx) => {
               const col = idx % cols;
               const row = Math.floor(idx / cols);
-              ctx.fillStyle = bit ? "#ffffff" : "#000000";
-              ctx.fillRect(startX + col * tileW, startY + row * tileH, tileW, tileH);
+              cx.fillStyle = bit ? "#ffffff" : "#000000";
+              cx.fillRect(startX + col * tileW, startY + row * tileH, tileW, tileH);
             });
             return bits;
           })();
 
-          const tl = gsap.timeline({ paused: true }).to("#box", { x: 400, duration: 0.5, ease: "none" }, 0);
           window.__hf = window.__hf || {};
           window.__hf.buildReady = window.__hf.buildReady || {};
           window.__hf.buildReady.workerProbe = probePromise;
-          window.renderFrame = async (tSec) => {
-            await probePromise;
-            tl.seek(tSec);
-          };
-          window.__timelines = {
-            main: {
-              duration: () => 0.5,
-              seek: (t) => window.renderFrame(t),
-            }
-          };
+          window.renderFrame = async () => { await probePromise; };
+          window.__timelines = { main: { duration: () => 0.5, seek: () => window.renderFrame(0) } };
         </script>
       </body>
       </html>`,
       "utf8"
     );
 
-    const exportMp4Path = path.join(workRoot, "export-worker-isolation.mp4");
-    const renderOutcome = await coordinator.render({
-      jobId: "e2e04-export-worker-isolation",
-      stageDir: exportStage,
+    const exportSecMp4 = path.join(workRoot, "export-worker-sec.mp4");
+    const secOutcome = await coordinator.render({
+      jobId: "e2e04-phase10b-export-security",
+      stageDir: exportSecStage,
       entryFile: "index.html",
-      outputPath: exportMp4Path,
+      outputPath: exportSecMp4,
       format: "mp4",
       quality: "draft",
       fps: { num: 30, den: 1 },
@@ -509,71 +991,111 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
       stagedAssetRelPaths: [
         "index.html",
         "assets/gsap.min.js",
+        "assets/data.json",
+        "assets/classic-helper.js",
+        "assets/module-helper.mjs",
         "assets/local-worker.js",
+        "assets/local-worker-module.mjs",
         "assets/shared-worker.js",
         "assets/sw.js",
       ],
     });
 
-    assert.equal(renderOutcome.preflight.ok, true, "Export fixture preflight must pass");
-    if (renderOutcome.execution.result.status !== "complete") {
-      console.error("EXPORT FAILURE DETAILS:", JSON.stringify({
-        result: renderOutcome.execution.result,
-        stderrTail: renderOutcome.execution.stderrTail,
-      }, null, 2));
-    }
-    assert.equal(renderOutcome.execution.result.status, "complete", "Offline MP4 export must still complete");
-    assert.equal(fs.existsSync(exportMp4Path), true);
-    assert.ok(fs.statSync(exportMp4Path).size > 0);
+    assert.equal(secOutcome.preflight.ok, true);
+    assert.equal(secOutcome.execution.result.status, "complete");
 
-    const frame0Png = path.join(workRoot, "export-frame0.png");
-    decodeVideoFrameToPng(exportMp4Path, 0, frame0Png);
+    const exportSentinelSnap = sentinel.getSnapshot();
+    assert.equal(exportSentinelSnap.tcpConnections, 0, `Export leaked TCP hits to sentinel: ${JSON.stringify(exportSentinelSnap)}`);
+    assert.equal(exportSentinelSnap.httpHits.length, 0);
+    assert.equal(exportSentinelSnap.wsHits.length, 0);
+
+    const frame0Png = path.join(workRoot, "export-sec-frame0.png");
+    decodeVideoFrameToPng(exportSecMp4, 0, frame0Png);
     const bits = readTelemetryBitsFromPng(frame0Png, 24);
+    assert.deepEqual(bits.slice(0, 4), [1, 0, 1, 0]);
 
-    assert.deepEqual(bits.slice(0, 4), [1, 0, 1, 0], "Sync preamble mismatch in Export rendered frame");
     const decoded = {
       isSecureContext: bits[4] === 1,
-      hasInjectedExportCspWorkerSrcNone: bits[5] === 1,
+      hasExportWorkerSelfMeta: bits[5] === 1,
       authorWildcardStripped: bits[6] === 1,
-      hasWorkerApi: bits[7] === 1,
-      hasSharedWorkerApi: bits[8] === 1,
-      serviceWorkerAttempted: bits[9] === 1,
-      localWorkerAsset200: bits[10] === 1,
-      sharedWorkerAsset200: bits[11] === 1,
-      swAsset200: bits[12] === 1,
-      dedicatedLocalBlockedWithCsp: bits[13] === 1,
-      dedicatedBlobBlockedWithCsp: bits[14] === 1,
-      dedicatedExternalBlockedWithCsp: bits[15] === 1,
-      sharedLocalBlockedWithCsp: bits[16] === 1,
-      sharedBlobBlockedWithCsp: bits[17] === 1,
-      serviceWorkerRejectedZeroRegs: bits[18] === 1,
-      serviceWorkerBlockedByCspOrSecurityError: bits[19] === 1,
-      zeroExecutionCanary: bits[20] === 1,
-      atLeastFourWorkerSrcViolations: bits[21] === 1,
-      singleAuthoritativeCspMeta: bits[22] === 1,
-      gsapHealthyUnderCsp: bits[23] === 1,
+      singleAuthoritativeCspMeta: bits[7] === 1,
+      classicWorkerRanAndFetchedLocalJson: bits[8] === 1,
+      moduleWorkerRanAndImportedHelper: bits[9] === 1,
+      classicWorkerFetchBlockedByCsp: bits[10] === 1,
+      classicWorkerXhrBlockedByCsp: bits[11] === 1,
+      classicWorkerWsBlockedByCsp: bits[12] === 1,
+      classicWorkerImportScriptsBlockedByCsp: bits[13] === 1,
+      classicWorkerNestedLocalBlockedByHttpCsp: bits[14] === 1,
+      classicWorkerNestedBlobBlockedByHttpCsp: bits[15] === 1,
+      classicWorkerNestedExternalBlocked: bits[16] === 1,
+      moduleWorkerFetchBlockedByCsp: bits[17] === 1,
+      moduleWorkerWsBlockedByCsp: bits[18] === 1,
+      moduleWorkerNestedLocalBlockedByHttpCsp: bits[19] === 1,
+      moduleWorkerNestedBlobBlockedByHttpCsp: bits[20] === 1,
+      sharedAndServiceWorkerLockdownShimBlocked: bits[21] === 1,
+      entryBlobAndExternalWorkerBlocked: bits[22] === 1,
+      zeroExecutionCanary: bits[23] === 1,
     };
 
     for (const [k, v] of Object.entries(decoded)) {
-      assert.equal(v, true, `Export runtime Worker Isolation bit "${k}" expected true, got ${v}`);
+      assert.equal(v, true, `Export Phase 10B bit "${k}" expected true, got ${v}`);
     }
 
-    report.exportRuntimeVerification = {
+    report.exportSecurityVerification = {
       passed: true,
-      exportStatus: renderOutcome.execution.result.status,
-      framesRendered: renderOutcome.execution.result.framesRendered,
-      exportBytes: fs.statSync(exportMp4Path).size,
+      exportStatus: secOutcome.execution.result.status,
+      sentinelHitsDuringExport: exportSentinelSnap,
       decodedTelemetry: decoded,
     };
+
+    // =========================================================================
+    // PART 3: RENDER COORDINATOR PREFLIGHT WORKER BLOCKER ENFORCEMENT (NEVER SPAWN)
+    // =========================================================================
+    const blockedCases = [
+      ["shared-worker", `new SharedWorker("./assets/classic-helper.js");`, "UNSUPPORTED_SHARED_WORKER"],
+      ["service-worker", `navigator.serviceWorker.register("./assets/sw.js");`, "UNSUPPORTED_SERVICE_WORKER"],
+      ["blob-worker", `new Worker("blob:https://local/abc");`, "UNSUPPORTED_BLOB_WORKER"],
+      ["dynamic-worker", `const dyn = "./assets/classic-helper.js"; new Worker(dyn);`, "UNRESOLVED_DYNAMIC_WORKER"],
+    ];
+    for (const [label, snippet, expectedCode] of blockedCases) {
+      const badDir = path.join(workRoot, `blocked-${label}`);
+      fs.mkdirSync(path.join(badDir, "assets"), { recursive: true });
+      fs.writeFileSync(path.join(badDir, "assets", "classic-helper.js"), "self.postMessage(1);", "utf8");
+      fs.writeFileSync(path.join(badDir, "assets", "sw.js"), "// sw", "utf8");
+      fs.writeFileSync(
+        path.join(badDir, "index.html"),
+        `<!doctype html><html><body><script>window.__timelines={main:{}}; ${snippet}</script></body></html>`,
+        "utf8"
+      );
+      await assert.rejects(
+        () =>
+          coordinator.render({
+            jobId: `reject-${label}`,
+            stageDir: badDir,
+            entryFile: "index.html",
+            outputPath: path.join(workRoot, `reject-${label}.mp4`),
+          }),
+        (err) =>
+          err &&
+          err.name === "RenderPreflightError" &&
+          err.preflight &&
+          err.preflight.blockers.some((b) => b.code === expectedCode)
+      );
+    }
+  } catch (err) {
+    console.error("[E2E04][FATAL]", err);
+    throw err;
   } finally {
+    await sentinel.close();
     await ipcCtrl.dispose();
     await coordinator.shutdown();
     await previewManager.disposeActiveSession();
+    previewHostWin.destroy();
     studioWin.destroy();
   }
 
   fs.writeFileSync(path.join(workRoot, "e2e04_worker_isolation_report.json"), JSON.stringify(report, null, 2));
-  console.log("=== E2E-04 WORKER ISOLATION PREVIEW & EXPORT PASSED ===");
+  console.log("=== E2E-04 PHASE 10B CONTROLLED WORKER & ISOLATION PASSED ===");
   console.log(JSON.stringify(report, null, 2));
   return 0;
 }

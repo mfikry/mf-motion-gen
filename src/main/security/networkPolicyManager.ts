@@ -47,6 +47,10 @@ export function evaluateNetworkRequestPolicy(
       return { allow: false, reason: "blocked_subFrame" };
     }
 
+    if (resourceType === "sharedWorker" || resourceType === "serviceWorker") {
+      return { allow: false, reason: `blocked_${resourceType}` };
+    }
+
     if (parsed.protocol === "data:" || parsed.protocol === "blob:") {
       return { allow: true, reason: "allowed_inline_data_or_blob" };
     }

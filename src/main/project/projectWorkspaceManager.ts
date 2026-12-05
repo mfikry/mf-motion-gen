@@ -784,7 +784,11 @@ export class ProjectWorkspaceManager {
           b.code === "WINDOWS_ADS_REJECTED" ||
           b.code === "ASSET_SYMLINK_ESCAPE" ||
           b.code === "UNSUPPORTED_WASM_SPRINT9" ||
-          b.code === "HARDCODED_MF_ASSET_DISALLOWED"
+          b.code === "HARDCODED_MF_ASSET_DISALLOWED" ||
+          b.code === "UNSUPPORTED_SHARED_WORKER" ||
+          b.code === "UNSUPPORTED_SERVICE_WORKER" ||
+          b.code === "UNSUPPORTED_BLOB_WORKER" ||
+          b.code === "UNRESOLVED_DYNAMIC_WORKER"
       );
       const hasExternalDepCandidates = scanFindings.some(
         (f) =>

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildPreviewAssetUrl,
   buildPreviewEntryCsp,
+  buildPreviewWorkerScriptCsp,
   evaluateAssetProtocolRequest,
   parseByteRange,
   validateAndParseAssetUrl,
@@ -14,7 +15,9 @@ import {
 import {
   enforceExportRuntimeCspInHtml,
   EXPORT_RUNTIME_CSP_META,
+  EXPORT_WORKER_SCRIPT_HTTP_CSP,
 } from "../../dist/worker/adapters/hyperFramesProducerAdapter.js";
+import { WORKER_LOCKDOWN_SCRIPT_TAG } from "../../dist/shared/workerSecurityContracts.js";
 import {
   applyPreviewWebRtcPolicy,
   evaluateNetworkRequestPolicy,
@@ -40,8 +43,10 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
     fs.mkdirSync(path.join(stageDir, "assets"), { recursive: true });
     fs.mkdirSync(outsideDir, { recursive: true });
 
-    fs.writeFileSync(path.join(stageDir, "index.html"), "<html><body>OK</body></html>");
+    fs.writeFileSync(path.join(stageDir, "index.html"), "<html><head></head><body>OK</body></html>");
     fs.writeFileSync(path.join(stageDir, "assets", "logo.svg"), "<svg/>");
+    fs.writeFileSync(path.join(stageDir, "assets", "local-worker.js"), "self.postMessage('ok');");
+    fs.writeFileSync(path.join(stageDir, "assets", "local module.mjs"), "self.postMessage('mjs');");
     fs.writeFileSync(path.join(stageDir, "assets", "range.mp4"), Buffer.alloc(1000, 65));
     fs.writeFileSync(path.join(stageDir, "assets", "blocked.bin"), "BIN");
     fs.writeFileSync(path.join(outsideDir, "secret.png"), "SECRET");
@@ -101,13 +106,16 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
     assert.ok(
       csp &&
         csp.includes(`connect-src ${expectedOrigin}`) &&
-        csp.includes("worker-src 'none'") &&
+        csp.includes(`worker-src ${expectedOrigin}`) &&
+        !csp.includes("worker-src 'none'") &&
         !csp.includes("'unsafe-eval'") &&
         csp.includes(expectedOrigin)
     );
     assert.equal(csp.match(/worker-src/g)?.length, 1);
     assert.equal(buildPreviewEntryCsp(expectedOrigin), csp);
-    await entryRes.arrayBuffer();
+    const entryHtml = await entryRes.text();
+    assert.ok(entryHtml.includes(WORKER_LOCKDOWN_SCRIPT_TAG));
+    assert.equal(entryHtml.includes("Content-Security-Policy"), false);
 
     // Browser-initiated non-entry load -> 403
     const nonEntryRes = await evaluateAssetProtocolRequest(
@@ -140,6 +148,30 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
     assert.equal(subRes.headers.get("Content-Security-Policy"), null);
     assert.equal(subRes.headers.get("X-Content-Type-Options"), "nosniff");
     await subRes.arrayBuffer();
+
+    // Valid .js and .mjs (with query string / encoded spaces) must receive isolated worker script CSP
+    const expectedWorkerCsp = buildPreviewWorkerScriptCsp(expectedOrigin);
+    assert.ok(expectedWorkerCsp.includes("default-src 'none'"));
+    assert.ok(expectedWorkerCsp.includes(`script-src ${expectedOrigin}`));
+    assert.ok(expectedWorkerCsp.includes(`connect-src ${expectedOrigin}`));
+    assert.ok(expectedWorkerCsp.includes("worker-src 'none'"));
+
+    for (const scriptUrl of [
+      `${expectedOrigin}/assets/local-worker.js?v=1`,
+      `${expectedOrigin}/assets/local%20module.mjs?t=2`,
+    ]) {
+      const jsRes = await evaluateAssetProtocolRequest(
+        { method: "GET", url: scriptUrl, initiatorOrigin: expectedOrigin },
+        sessionId,
+        stageDir,
+        "/index.html"
+      );
+      assert.equal(jsRes.status, 200);
+      assert.equal(jsRes.headers.get("Content-Security-Policy"), expectedWorkerCsp);
+      assert.equal(jsRes.headers.get("Cache-Control"), "no-store");
+      assert.equal(jsRes.headers.get("X-Content-Type-Options"), "nosniff");
+      await jsRes.arrayBuffer();
+    }
 
     // Disallowed extension -> 415 Unsupported Media Type
     const badMimeRes = await evaluateAssetProtocolRequest(
@@ -374,13 +406,30 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
     assert.equal(PREVIEW_WEBRTC_IP_HANDLING_POLICY, "disable_non_proxied_udp");
   });
 
-  it("enforces explicit worker-src 'none' in EXPORT_RUNTIME_CSP_META and strips conflicting author CSP tags", () => {
-    assert.ok(EXPORT_RUNTIME_CSP_META.includes("worker-src 'none'"));
+  it("enforces Phase 10B worker-src 'self' in EXPORT_RUNTIME_CSP_META, worker script HTTP CSP, lockdown shim, and strips conflicting author CSP tags", () => {
+    assert.ok(EXPORT_RUNTIME_CSP_META.includes("worker-src 'self'"));
     assert.equal(EXPORT_RUNTIME_CSP_META.match(/worker-src/g)?.length, 1);
+    assert.ok(EXPORT_WORKER_SCRIPT_HTTP_CSP.includes("worker-src 'none'"));
+    assert.ok(EXPORT_WORKER_SCRIPT_HTTP_CSP.includes("connect-src 'self'"));
+    assert.ok(EXPORT_WORKER_SCRIPT_HTTP_CSP.includes("script-src 'self'"));
+
+    assert.equal(
+      evaluateNetworkRequestPolicy(`${expectedOrigin}/assets/local-worker.js`, "worker", sessionId, "/index.html").allow,
+      true
+    );
+    assert.equal(
+      evaluateNetworkRequestPolicy(`${expectedOrigin}/assets/shared-worker.js`, "sharedWorker", sessionId, "/index.html").allow,
+      false
+    );
+    assert.equal(
+      evaluateNetworkRequestPolicy(`${expectedOrigin}/assets/sw.js`, "serviceWorker", sessionId, "/index.html").allow,
+      false
+    );
 
     const maliciousHtml = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src *; script-src * 'unsafe-eval'; worker-src * blob: data:;"><script src="./assets/gsap.min.js"></script></head><body>OK</body></html>`;
     const hardened = enforceExportRuntimeCspInHtml(maliciousHtml);
     assert.ok(hardened.includes(EXPORT_RUNTIME_CSP_META));
+    assert.ok(hardened.includes(WORKER_LOCKDOWN_SCRIPT_TAG));
     assert.ok(!hardened.includes("worker-src *"));
     assert.ok(!hardened.includes("unsafe-eval"));
   });

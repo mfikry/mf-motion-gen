@@ -393,6 +393,23 @@ function getStaticStringFromAstNode(node: acorn.AnyNode | null | undefined): str
   return null;
 }
 
+function isWorkerModuleOptionsNode(argNode: acorn.AnyNode | null | undefined): boolean {
+  if (!argNode || argNode.type !== "ObjectExpression") return false;
+  for (const prop of argNode.properties) {
+    if (prop.type !== "Property") continue;
+    const keyName =
+      !prop.computed && prop.key.type === "Identifier"
+        ? prop.key.name
+        : prop.key.type === "Literal"
+          ? String(prop.key.value)
+          : null;
+    if (keyName === "type" && getStaticStringFromAstNode(prop.value) === "module") {
+      return true;
+    }
+  }
+  return false;
+}
+
 function resolveImportMapSpecifier(
   specifier: string,
   importMap: ImportMapParseResult
@@ -482,6 +499,7 @@ export function scanCompositionDependencies(
   const localFetchTargets = new Set<string>();
   const localModuleDependencies = new Set<string>();
   const scannedJsRealPaths = new Set<string>();
+  const emittedWorkerBlockerKeys = new Set<string>();
 
   const importMap: ImportMapParseResult = {
     present: false,
@@ -544,7 +562,55 @@ export function scanCompositionDependencies(
   const maskedHtml = maskHtmlCommentsPreserveLines(entryHtml);
   scannedFiles.add(entryFile);
 
-  const pendingJsQueue: Array<{ absPath: string; relPosix: string; isModule: boolean }> = [];
+  const pendingJsQueue: Array<{
+    absPath: string;
+    relPosix: string;
+    isModule: boolean;
+    isWorkerContext: boolean;
+  }> = [];
+
+  const pushWorkerPolicyBlocker = (params: {
+    code:
+      | "UNSUPPORTED_SHARED_WORKER"
+      | "UNSUPPORTED_SERVICE_WORKER"
+      | "UNSUPPORTED_BLOB_WORKER"
+      | "UNRESOLVED_DYNAMIC_WORKER"
+      | "UNSAFE_ASSET_PATH"
+      | "EXTERNAL_NETWORK_DISALLOWED";
+    message: string;
+    reference: string;
+    fileRel: string;
+    line: number;
+    column: number;
+    classification?: DependencyClassification;
+    isExternal?: boolean;
+    isCspHazard?: boolean;
+  }): void => {
+    const dedupKey = `${params.code}:${params.fileRel}:${params.line}:${params.column}:${params.reference}`;
+    if (emittedWorkerBlockerKeys.has(dedupKey)) return;
+    emittedWorkerBlockerKeys.add(dedupKey);
+    blockers.push({
+      code: params.code,
+      severity: "error",
+      message: params.message,
+      reference: params.reference,
+    });
+    findings.push({
+      id: nextId(),
+      classification: params.classification ?? "external_remote_api",
+      sourceKind: "worker",
+      file: params.fileRel,
+      line: params.line,
+      column: params.column,
+      rawSpecifier: params.reference,
+      isExternal: Boolean(params.isExternal),
+      isCspHazard: Boolean(params.isCspHazard),
+      canResolveViaCatalog: false,
+      canResolveViaOnDemand: false,
+      requiresUserPackage: false,
+      message: params.message,
+    });
+  };
 
   const handleWasmCheck = (
     raw: string,
@@ -613,6 +679,7 @@ export function scanCompositionDependencies(
     isFontContext?: boolean;
     enqueueJsModule?: boolean;
     isModuleHint?: boolean;
+    isWorkerContextTarget?: boolean;
     treatLocalAsFetchTarget?: boolean;
   }): void => {
     const raw = params.raw.trim();
@@ -868,17 +935,26 @@ export function scanCompositionDependencies(
         });
       }
 
-      if (!scannedJsRealPaths.has(resolved.resolvedPath) && /\.(?:mjs|js|cjs)$/i.test(resolved.resolvedPath)) {
+      const scanKey = `${resolved.resolvedPath}::${params.isWorkerContextTarget ? "worker" : "page"}`;
+      if (!scannedJsRealPaths.has(scanKey) && /\.(?:mjs|js|cjs)$/i.test(resolved.resolvedPath)) {
         pendingJsQueue.push({
           absPath: resolved.resolvedPath,
           relPosix,
           isModule: Boolean(params.isModuleHint) || resolved.resolvedPath.toLowerCase().endsWith(".mjs"),
+          isWorkerContext: Boolean(params.isWorkerContextTarget),
         });
       }
     }
   };
 
-  const scanJsCodeWithAst = (code: string, baseDir: string, fileRel: string, lineOffset: number, isModule: boolean): void => {
+  const scanJsCodeWithAst = (
+    code: string,
+    baseDir: string,
+    fileRel: string,
+    lineOffset: number,
+    isModule: boolean,
+    isWorkerContext = false
+  ): void => {
     let ast: acorn.Program;
     try {
       ast = acorn.parse(code, {
@@ -919,8 +995,9 @@ export function scanCompositionDependencies(
 
     const absLine = (locLine?: number) => lineOffset + Math.max(0, (locLine ?? 1) - 1);
     const absCol = (locCol?: number) => (locCol ?? 0) + 1;
+    const runtimeResolveBaseDir = isWorkerContext ? baseDir : entryDir;
 
-    walk.simple(ast, {
+    walk.ancestor(ast, {
       ImportDeclaration(node) {
         const spec = node.source?.value;
         if (typeof spec === "string") {
@@ -933,6 +1010,7 @@ export function scanCompositionDependencies(
             sourceKind: "esm_import",
             enqueueJsModule: true,
             isModuleHint: true,
+            isWorkerContextTarget: isWorkerContext,
           });
         }
       },
@@ -948,6 +1026,7 @@ export function scanCompositionDependencies(
             sourceKind: "esm_import",
             enqueueJsModule: true,
             isModuleHint: true,
+            isWorkerContextTarget: isWorkerContext,
           });
         }
       },
@@ -963,6 +1042,7 @@ export function scanCompositionDependencies(
             sourceKind: "esm_import",
             enqueueJsModule: true,
             isModuleHint: true,
+            isWorkerContextTarget: isWorkerContext,
           });
         }
       },
@@ -980,6 +1060,7 @@ export function scanCompositionDependencies(
             sourceKind: "dynamic_import",
             enqueueJsModule: true,
             isModuleHint: true,
+            isWorkerContextTarget: isWorkerContext,
           });
         } else {
           warnings.push({
@@ -1041,7 +1122,7 @@ export function scanCompositionDependencies(
           if (urlArg !== null) {
             classifyAndRecordUrlRef({
               raw: urlArg,
-              baseDir: entryDir, // fetch() resolves against document base URL!
+              baseDir: runtimeResolveBaseDir,
               fileRel,
               line,
               column: col,
@@ -1088,7 +1169,7 @@ export function scanCompositionDependencies(
             if (urlArg !== null) {
               classifyAndRecordUrlRef({
                 raw: urlArg,
-                baseDir: entryDir,
+                baseDir: runtimeResolveBaseDir,
                 fileRel,
                 line,
                 column: col,
@@ -1182,6 +1263,31 @@ export function scanCompositionDependencies(
           for (const arg of node.arguments) {
             const s = getStaticStringFromAstNode(arg);
             if (s !== null) {
+              const trimmed = s.trim();
+              if (/^(?:blob:|data:)/i.test(trimmed)) {
+                pushWorkerPolicyBlocker({
+                  code: "UNSUPPORTED_BLOB_WORKER",
+                  message: `blob:/data: importScripts() target at ${fileRel}:${line} is disallowed in Phase 10B: "${s}"`,
+                  reference: s,
+                  fileRel,
+                  line,
+                  column: col,
+                  isCspHazard: true,
+                });
+                continue;
+              }
+              if (/^(?:wss?):/i.test(trimmed)) {
+                pushWorkerPolicyBlocker({
+                  code: "EXTERNAL_NETWORK_DISALLOWED",
+                  message: `External importScripts() URL is disallowed in offline runtime: "${s}"`,
+                  reference: s,
+                  fileRel,
+                  line,
+                  column: col,
+                  isExternal: true,
+                });
+                continue;
+              }
               classifyAndRecordUrlRef({
                 raw: s,
                 baseDir,
@@ -1190,6 +1296,17 @@ export function scanCompositionDependencies(
                 column: col,
                 sourceKind: "import_scripts",
                 enqueueJsModule: true,
+                isWorkerContextTarget: true,
+              });
+            } else if (isWorkerContext) {
+              pushWorkerPolicyBlocker({
+                code: "UNRESOLVED_DYNAMIC_WORKER",
+                message: `Dynamic importScripts() argument inside worker at ${fileRel}:${line} cannot be statically verified.`,
+                reference: `importScripts(<dynamic>)`,
+                fileRel,
+                line,
+                column: col,
+                classification: "unresolved_dynamic",
               });
             } else {
               warnings.push({
@@ -1215,6 +1332,58 @@ export function scanCompositionDependencies(
             }
           }
         }
+      },
+      MemberExpression(node) {
+        const line = absLine(node.loc?.start.line);
+        const col = absCol(node.loc?.start.column);
+        const propName =
+          !node.computed && node.property.type === "Identifier"
+            ? node.property.name
+            : node.computed
+              ? getStaticStringFromAstNode(node.property)
+              : null;
+
+        if (propName === "SharedWorker") {
+          pushWorkerPolicyBlocker({
+            code: "UNSUPPORTED_SHARED_WORKER",
+            message: `SharedWorker access at ${fileRel}:${line} is disabled in Phase 10B (Dedicated Local File Worker only).`,
+            reference: "SharedWorker",
+            fileRel,
+            line,
+            column: col,
+            isCspHazard: true,
+          });
+        } else if (propName === "serviceWorker") {
+          pushWorkerPolicyBlocker({
+            code: "UNSUPPORTED_SERVICE_WORKER",
+            message: `ServiceWorker access at ${fileRel}:${line} is disabled in Phase 10B (Dedicated Local File Worker only).`,
+            reference: "navigator.serviceWorker",
+            fileRel,
+            line,
+            column: col,
+            isCspHazard: true,
+          });
+        }
+      },
+      Identifier(node, _state, ancestors) {
+        if (node.name !== "SharedWorker") return;
+        const parent = ancestors[ancestors.length - 2];
+        if (
+          (parent?.type === "NewExpression" && parent.callee === node) ||
+          (parent?.type === "MemberExpression" && !parent.computed && parent.property === node) ||
+          (parent?.type === "Property" && !parent.computed && parent.key === node && !parent.shorthand)
+        ) {
+          return;
+        }
+        pushWorkerPolicyBlocker({
+          code: "UNSUPPORTED_SHARED_WORKER",
+          message: `SharedWorker reference at ${fileRel}:${absLine(node.loc?.start.line)} is disabled in Phase 10B.`,
+          reference: "SharedWorker",
+          fileRel,
+          line: absLine(node.loc?.start.line),
+          column: absCol(node.loc?.start.column),
+          isCspHazard: true,
+        });
       },
       NewExpression(node) {
         const line = absLine(node.loc?.start.line);
@@ -1275,40 +1444,112 @@ export function scanCompositionDependencies(
           return;
         }
 
-        if (ctor === "Worker" || ctor === "SharedWorker") {
+        if (ctor === "SharedWorker") {
+          const rawSharedUrl = getStaticStringFromAstNode(node.arguments[0]) ?? "new SharedWorker(<dynamic>)";
+          pushWorkerPolicyBlocker({
+            code: "UNSUPPORTED_SHARED_WORKER",
+            message: `SharedWorker at ${fileRel}:${line} is disallowed in Phase 10B (Dedicated Local File Worker only): "${rawSharedUrl}"`,
+            reference: rawSharedUrl,
+            fileRel,
+            line,
+            column: col,
+            isCspHazard: true,
+          });
+          return;
+        }
+
+        if (ctor === "Worker") {
           const workerUrl = getStaticStringFromAstNode(node.arguments[0]);
-          if (workerUrl !== null) {
-            classifyAndRecordUrlRef({
-              raw: workerUrl,
-              baseDir: entryDir,
+          if (isWorkerContext) {
+            pushWorkerPolicyBlocker({
+              code: "UNRESOLVED_DYNAMIC_WORKER",
+              message: `Nested new Worker(...) inside worker "${fileRel}:${line}" is disallowed in Phase 10B (worker scripts enforce worker-src 'none').`,
+              reference: workerUrl ?? "new Worker(<nested>)",
               fileRel,
               line,
               column: col,
-              sourceKind: "worker",
-              enqueueJsModule: true,
-            });
-          } else {
-            warnings.push({
-              code: "UNRESOLVED_DYNAMIC_DEPENDENCY",
-              severity: "warning",
-              message: `Dynamic ${ctor} URL at ${fileRel}:${line} cannot be statically verified.`,
-              reference: fileRel,
-            });
-            findings.push({
-              id: nextId(),
               classification: "unresolved_dynamic",
-              sourceKind: "worker",
-              file: fileRel,
+              isCspHazard: true,
+            });
+            return;
+          }
+
+          if (workerUrl === null) {
+            pushWorkerPolicyBlocker({
+              code: "UNRESOLVED_DYNAMIC_WORKER",
+              message: `Dynamic new Worker(...) URL at ${fileRel}:${line} cannot be statically verified.`,
+              reference: "new Worker(<dynamic>)",
+              fileRel,
               line,
               column: col,
-              rawSpecifier: `new ${ctor}(<dynamic>)`,
-              isExternal: false,
-              canResolveViaCatalog: false,
-              canResolveViaOnDemand: false,
-              requiresUserPackage: false,
-              message: `Dynamic Worker URL cannot be statically verified.`,
+              classification: "unresolved_dynamic",
             });
+            return;
           }
+
+          const trimmed = workerUrl.trim();
+          if (/^(?:blob:|data:)/i.test(trimmed)) {
+            pushWorkerPolicyBlocker({
+              code: "UNSUPPORTED_BLOB_WORKER",
+              message: `blob:/data: Worker URL at ${fileRel}:${line} is disallowed in Phase 10B: "${workerUrl}"`,
+              reference: workerUrl,
+              fileRel,
+              line,
+              column: col,
+              isCspHazard: true,
+            });
+            return;
+          }
+
+          if (/^(?:https?|wss?):|^\/\//i.test(trimmed)) {
+            pushWorkerPolicyBlocker({
+              code: "EXTERNAL_NETWORK_DISALLOWED",
+              message: `External Worker URL is disallowed in offline runtime: "${workerUrl}"`,
+              reference: workerUrl,
+              fileRel,
+              line,
+              column: col,
+              isExternal: true,
+            });
+            return;
+          }
+
+          if (/^mf-asset:/i.test(trimmed)) {
+            handleHardcodedMfAsset(trimmed, fileRel, line, col, "worker");
+            return;
+          }
+
+          if (handleWasmCheck(trimmed, fileRel, line, col, "worker")) {
+            return;
+          }
+
+          const cleanedWorkerPath = cleanRefPath(trimmed);
+          if (!/^file:/i.test(trimmed) && !/\.(?:js|mjs)$/i.test(cleanedWorkerPath)) {
+            pushWorkerPolicyBlocker({
+              code: "UNSAFE_ASSET_PATH",
+              message: `Dedicated Worker script must target a local .js or .mjs file (unsupported extension): "${workerUrl}"`,
+              reference: workerUrl,
+              fileRel,
+              line,
+              column: col,
+            });
+            return;
+          }
+
+          const isModuleWorker =
+            isWorkerModuleOptionsNode(node.arguments[1]) || /\.mjs$/i.test(cleanedWorkerPath);
+
+          classifyAndRecordUrlRef({
+            raw: workerUrl,
+            baseDir: entryDir,
+            fileRel,
+            line,
+            column: col,
+            sourceKind: "worker",
+            enqueueJsModule: true,
+            isModuleHint: isModuleWorker,
+            isWorkerContextTarget: true,
+          });
         }
       },
       Literal(node) {
@@ -1538,8 +1779,9 @@ export function scanCompositionDependencies(
   // Pass 5: Recursively scan linked local .js / .mjs / worker files (guarded by realpath)
   while (pendingJsQueue.length > 0) {
     const nextFile = pendingJsQueue.shift()!;
-    if (scannedJsRealPaths.has(nextFile.absPath)) continue;
-    scannedJsRealPaths.add(nextFile.absPath);
+    const scanKey = `${nextFile.absPath}::${nextFile.isWorkerContext ? "worker" : "page"}`;
+    if (scannedJsRealPaths.has(scanKey)) continue;
+    scannedJsRealPaths.add(scanKey);
     scannedFiles.add(nextFile.relPosix);
 
     // Skip scanning known third-party vendor bundles inside .mf-deps/ or vendor names to avoid false positive eval/xhr inside library internals,
@@ -1547,16 +1789,24 @@ export function scanCompositionDependencies(
     const baseLower = path.basename(nextFile.absPath).toLowerCase();
     const isUnderMfDeps = nextFile.relPosix.startsWith(".mf-deps/") || nextFile.relPosix.includes("/.mf-deps/");
     if (
-      isUnderMfDeps ||
-      /^(?:gsap|scrolltrigger|motionpathplugin|drawsvgplugin|splittext|flip|anime|lottie(?:_light|_svg)?|three(?:\.module|\.core)?|pixi)(?:\.min)?\.m?js$/i.test(
-        baseLower
-      )
+      !nextFile.isWorkerContext &&
+      (isUnderMfDeps ||
+        /^(?:gsap|scrolltrigger|motionpathplugin|drawsvgplugin|splittext|flip|anime|lottie(?:_light|_svg)?|three(?:\.module|\.core)?|pixi)(?:\.min)?\.m?js$/i.test(
+          baseLower
+        ))
     ) {
       continue;
     }
 
     const code = fs.readFileSync(nextFile.absPath, "utf8");
-    scanJsCodeWithAst(code, path.dirname(nextFile.absPath), nextFile.relPosix, 1, nextFile.isModule);
+    scanJsCodeWithAst(
+      code,
+      path.dirname(nextFile.absPath),
+      nextFile.relPosix,
+      1,
+      nextFile.isModule,
+      nextFile.isWorkerContext
+    );
   }
 
   let gsapDeferredCount = 0;

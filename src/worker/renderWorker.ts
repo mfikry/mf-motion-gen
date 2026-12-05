@@ -4,6 +4,9 @@ import {
   type WorkerToMainMessage,
 } from "../shared/renderContracts.js";
 import type { HyperFramesProducerAdapter as HyperFramesProducerAdapterType } from "./adapters/hyperFramesProducerAdapter.js";
+import { installExportHttpCspHook } from "./security/exportHttpCspInterceptor.js";
+
+installExportHttpCspHook();
 
 interface ActiveJobEntry {
   controller: AbortController;

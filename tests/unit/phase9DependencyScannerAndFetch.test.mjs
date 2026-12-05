@@ -287,4 +287,88 @@ describe("Sprint 9 Phase 9A — AST Dependency Scanner & Local Fetch Security", 
     assert.equal(pixiUmdFinding?.classification, "resolvable_bundled");
     assert.equal(pixiUmdFinding?.canResolveViaCatalog, true);
   });
+
+  it("Phase 10B: allows Dedicated Local File Workers (.js classic & .mjs module) with local helpers/fetch while rejecting SharedWorker, ServiceWorker, blob:, and nested workers", () => {
+    const okWorkerComp = makeComp("phase10b-worker-allow", {
+      "assets/data.json": JSON.stringify({ step: 12 }),
+      "assets/classic-helper.js": "self.HELPER_OK = true;",
+      "assets/mod-helper.mjs": "export const factor = 3;",
+      "assets/classic-worker.js": `
+        importScripts("./classic-helper.js");
+        self.onmessage = async () => {
+          const r = await fetch("./data.json");
+          self.postMessage(await r.json());
+        };
+      `,
+      "assets/module-worker.mjs": `
+        import { factor } from "./mod-helper.mjs";
+        self.onmessage = (e) => self.postMessage(e.data * factor);
+      `,
+      "index.html": `<!doctype html><html><body>
+        <script>
+          window.__timelines = { main: {} };
+          const w1 = new Worker("./assets/classic-worker.js");
+          const w2 = new Worker("./assets/module-worker.mjs", { type: "module" });
+        </script>
+      </body></html>`,
+    });
+
+    const okPreflight = validateCompositionPreflight(okWorkerComp);
+    assert.equal(okPreflight.ok, true);
+    assert.equal(okPreflight.blockers.length, 0);
+    assert.ok(okPreflight.dependencyScan?.localModuleDependencies.includes("assets/classic-worker.js"));
+    assert.ok(okPreflight.dependencyScan?.localModuleDependencies.includes("assets/classic-helper.js"));
+    assert.ok(okPreflight.dependencyScan?.localModuleDependencies.includes("assets/module-worker.mjs"));
+    assert.ok(okPreflight.dependencyScan?.localModuleDependencies.includes("assets/mod-helper.mjs"));
+    assert.ok(okPreflight.dependencyScan?.localFetchTargets.includes("assets/data.json"));
+
+    // Reject SharedWorker (direct + window property + bracket bypass)
+    const badShared = makeComp("phase10b-shared-reject", {
+      "assets/s.js": "onconnect = () => {};",
+      "index.html": `<!doctype html><html><body><script>
+        window.__timelines = { main: {} };
+        const a = new SharedWorker("./assets/s.js");
+        const b = globalThis.SharedWorker;
+        const c = window["SharedWorker"];
+      </script></body></html>`,
+    });
+    const sharedRes = validateCompositionPreflight(badShared);
+    assert.equal(sharedRes.ok, false);
+    assert.ok(sharedRes.blockers.some((b) => b.code === "UNSUPPORTED_SHARED_WORKER"));
+
+    // Reject ServiceWorker
+    const badSw = makeComp("phase10b-sw-reject", {
+      "assets/sw.js": "// sw",
+      "index.html": `<!doctype html><html><body><script>
+        window.__timelines = { main: {} };
+        navigator.serviceWorker.register("./assets/sw.js");
+        const swc = navigator["serviceWorker"];
+      </script></body></html>`,
+    });
+    const swRes = validateCompositionPreflight(badSw);
+    assert.equal(swRes.ok, false);
+    assert.ok(swRes.blockers.some((b) => b.code === "UNSUPPORTED_SERVICE_WORKER"));
+
+    // Reject blob:, data:, dynamic, external, .cjs worker, and nested worker
+    const badVariants = makeComp("phase10b-bad-variants", {
+      "assets/nest-target.js": "self.postMessage(1);",
+      "assets/outer-worker.js": `new Worker("./nest-target.js"); importScripts(dynamicVar);`,
+      "assets/legacy.cjs": "module.exports = {};",
+      "index.html": `<!doctype html><html><body><script>
+        window.__timelines = { main: {} };
+        new Worker("blob:https://example.com/123");
+        new Worker("data:application/javascript,postMessage(1)");
+        new Worker(URL.createObjectURL(new Blob(["postMessage(1)"])));
+        new Worker("https://evil.example/w.js");
+        new Worker("./assets/legacy.cjs");
+        new Worker("./assets/outer-worker.js");
+      </script></body></html>`,
+    });
+    const varRes = validateCompositionPreflight(badVariants);
+    assert.equal(varRes.ok, false);
+    assert.ok(varRes.blockers.some((b) => b.code === "UNSUPPORTED_BLOB_WORKER"));
+    assert.ok(varRes.blockers.some((b) => b.code === "UNRESOLVED_DYNAMIC_WORKER"));
+    assert.ok(varRes.blockers.some((b) => b.code === "EXTERNAL_NETWORK_DISALLOWED"));
+    assert.ok(varRes.blockers.some((b) => b.code === "UNSAFE_ASSET_PATH"));
+  });
 });

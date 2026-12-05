@@ -3,7 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { validateCompositionPreflight } from "../../dist/main/validation/hostPreflightValidator.js";
+import {
+  collectReferencedRelativePaths,
+  validateCompositionPreflight,
+} from "../../dist/main/validation/hostPreflightValidator.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -159,6 +162,47 @@ describe("Host-Side Preflight Validator", () => {
       assert.ok(resFile.blockers.some((b) => b.code === "ASSET_SYMLINK_ESCAPE"));
     } catch {
       // Unprivileged Windows accounts may disallow file symlinks without Developer Mode; junction test above always runs.
+    }
+  });
+
+  it("collects Dedicated Worker modules + local fetch deps in collectReferencedRelativePaths and rejects disallowed workers at host preflight", () => {
+    const okStage = makeStage("worker-stage-ok", {
+      "assets/worker-helper.mjs": "export const val = 7;",
+      "assets/worker-data.json": JSON.stringify({ n: 2 }),
+      "assets/worker-mod.mjs": `import { val } from "./worker-helper.mjs"; fetch("./worker-data.json"); self.postMessage(val);`,
+      "index.html": `<!doctype html><html><body>
+        <script type="module">
+          window.__timelines = { main: {} };
+          new Worker("./assets/worker-mod.mjs", { type: "module" });
+        </script>
+      </body></html>`,
+    });
+
+    const okPreflight = validateCompositionPreflight(okStage);
+    assert.equal(okPreflight.ok, true);
+    const stagedRel = collectReferencedRelativePaths(okStage, "index.html", okPreflight);
+    assert.ok(stagedRel.includes("index.html"));
+    assert.ok(stagedRel.includes("assets/worker-mod.mjs"));
+    assert.ok(stagedRel.includes("assets/worker-helper.mjs"));
+    assert.ok(stagedRel.includes("assets/worker-data.json"));
+
+    for (const [label, scriptSnippet, expectedCode] of [
+      ["shared-worker", `new SharedWorker("./assets/worker-mod.mjs");`, "UNSUPPORTED_SHARED_WORKER"],
+      ["service-worker", `navigator.serviceWorker.register("./assets/sw.js");`, "UNSUPPORTED_SERVICE_WORKER"],
+      ["blob-worker", `new Worker("blob:https://local/abc");`, "UNSUPPORTED_BLOB_WORKER"],
+      ["dynamic-worker", `const dyn = "./assets/worker-mod.mjs"; new Worker(dyn);`, "UNRESOLVED_DYNAMIC_WORKER"],
+    ]) {
+      const badStage = makeStage(`worker-reject-${label}`, {
+        "assets/worker-mod.mjs": "self.postMessage(1);",
+        "assets/sw.js": "// sw",
+        "index.html": `<!doctype html><html><body><script>window.__timelines={main:{}}; ${scriptSnippet}</script></body></html>`,
+      });
+      const badRes = validateCompositionPreflight(badStage);
+      assert.equal(badRes.ok, false, `Expected preflight failure for ${label}`);
+      assert.ok(
+        badRes.blockers.some((b) => b.code === expectedCode),
+        `Expected ${expectedCode} for ${label}, got ${JSON.stringify(badRes.blockers)}`
+      );
     }
   });
 });

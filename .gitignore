@@ -24,6 +24,7 @@ poc/hyperframes-spike/tools/node22/node.exe
 .hyperframes/
 poc/**/.hyperframes/
 poc/**/previews/
+poc/**/fixtures/
 poc/hyperframes-spike/tests/output-determinism/*.png
 poc/hyperframes-spike/tests/snap1/
 poc/hyperframes-spike/tests/snap2/

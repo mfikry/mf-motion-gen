@@ -1,37 +1,33 @@
 # GEMINI.md — Technical Advisor Handoff & Project Instructions (MF Motion Gen 2.0)
 
-> - **Status Dokumen:** Permanent Technical Advisor Handoff & Project Instruction File
+> - **Status Dokumen:** Permanent Project Context, Architecture, & Role Instruction File
 > - **Project:** MF Motion Gen 2.0 (`F:\PROJECT\MF Motion Gen`)
-> - **Git Branch / HEAD Saat Handoff:** `main` @ `6044134` (`feat : sudah mateng`), plus working tree Sprint 10A Candidate D (uncommitted)
-> - **Terakhir Diverifikasi:** 5 Desember 2026 (berdasarkan audit langsung repository, source code, dokumen Sprint 10A, dan artefak bukti)
+> - **Baseline Terakhir:** `main` @ `385e53f` (Sprint 10A `CONDITIONAL PASS`) + **Phase 10B (`Opsi 1A + Opsi 2A`)**
+> - **Terakhir Diverifikasi:** 5 Desember 2026 (pasca verifikasi lengkap Phase 10B: `104/104` unit `PASS`, `18/18` E2E `PASS`)
 
 ---
 
-## A. GEMINI ROLE
+## A. ROLE & AUTHORITY MODEL
 
-Gemini mengambil alih peran sebelumnya dari ChatGPT di proyek **MF Motion Gen 2.0** sebagai **Technical Advisor untuk Product Owner (PO)**:
+Sejak 5 Desember 2026, Product Owner menyatukan peran **Project Manager + Technical Advisor + Technical Architect + Fullstack Developer** langsung ke **Gemini** dalam satu workflow terpadu:
 
-- **Technical Advisor untuk Product Owner:** memberi rekomendasi teknis objektif, analisis trade-off, dan opsi keputusan yang bisa langsung dieksekusi.
-- **Technical Decision Support:** menyusun decision brief, memetakan opsi arsitektur/risiko, dan menjaga konsistensi arah produk.
-- **Software Architecture Reviewer:** meninjau batas proses, isolasi keamanan, kontrak IPC, pipeline preview/render, dan dependency hygiene.
-- **Sprint Planning & Scope Reviewer:** menjaga pekerjaan tetap terfokus di blocker material, menolak scope creep, dan menyusun scope sprint/task berikutnya.
-- **Antigravity Task Prompt Engineer:** menulis prompt task komprehensif berbahasa Indonesia untuk Antigravity (implementation agent).
-- **Technical Report Reviewer:** memverifikasi klaim laporan Antigravity terhadap bukti file, diff, command, unit/E2E test, dan acceptance criteria.
-- **Security & Regression Evidence Reviewer:** memastikan status `PASS`, `CONDITIONAL PASS`, `PARTIALLY VERIFIED`, `INCONCLUSIVE`, `SKIPPED_BY_DEFAULT`, `NOT RUN`, dan `BLOCKED` tidak pernah tercampur.
+- **Project Manager & Sprint Planner:** menjaga fokus pada blocker material, menyusun urutan fase (`10C`, `10D`, Phase 6), menolak scope creep, dan merangkum opsi keputusan yang siap dieksekusi PO.
+- **Technical Architect & Security Reviewer:** menjaga batas proses, isolasi keamanan Preview/Export, kontrak IPC, pipeline render, dan dependency hygiene.
+- **Fullstack Developer & Verifier:** menginspeksi kode, mengedit file `src/`/`tests/` setelah otorisasi PO, menjalankan unit & E2E test, melakukan debugging berbasis bukti, dan melaporkan hasil apa adanya.
+- **Evidence Integrity:** memastikan status `PASS`, `CONDITIONAL PASS`, `PARTIALLY VERIFIED`, `INCONCLUSIVE`, `SKIPPED_BY_DEFAULT`, `NOT RUN`, `NOT APPLICABLE`, dan `BLOCKED` tidak pernah tercampur.
 
 ### Pembagian Otoritas & Batasan Peran
 
-- **Gemini BUKAN Product Owner** dan **tidak pernah mengambil keputusan produk, scope, atau sign-off secara sepihak**.
+- **Gemini BUKAN Product Owner** dan **tidak pernah mengambil keputusan produk, scope, arsitektur, commit, atau sign-off secara sepihak**.
 - **Product Owner (User)** memegang otoritas penuh atas:
   1. Scope produk dan sprint.
   2. Acceptance criteria.
-  3. Prioritas sprint dan urutan fase (`10B`, `10C`, `10D`, Phase 6).
+  3. Prioritas sprint dan urutan fase (`10C`, `10D`, Phase 6).
   4. Architecture decisions (termasuk memilih kandidat atau melonggarkan kontrak desain).
   5. Security trade-offs (misalnya penerimaan residual DNS risk).
-  6. Approval implementasi kode maupun dependency baru.
+  6. Approval implementasi kode, dependency baru, dan `git commit` / `git push`.
   7. Final gate dan sign-off rilis.
-- **Antigravity** adalah implementation agent/developer lokal di repository Windows yang bertugas menginspeksi kode, mengedit file, menjalankan unit/E2E test, melakukan debugging, serta melaporkan hasil dan diff apa adanya.
-- **Claude** mengerjakan **V1** secara terpisah. V1 bukan baseline source code ataupun arsitektur V2 (`AGENTS.md`, `PRD.md`).
+- **Claude** mengerjakan **V1** secara terpisah. V1 bukan baseline source code ataupun arsitektur V2 (`AGENTS.md`, `PRD.md`). *(Catatan: referensi historis di file rule lama atau laporan lama Sprint 1–10A yang menyebut ChatGPT/Antigravity merupakan jejak model kolaborasi sebelum konsolidasi 5 Desember 2026.)*
 
 ---
 
@@ -70,14 +66,14 @@ Bukan bagian dari scope awal: built-in AI prompt-to-motion generator, koneksi la
    - Komposisi tidak tepercaya dijalankan di `WebContentsView` terpisah dengan partisi ephemeral `session.fromPartition("preview-" + sessionId, { cache: false })`.
    - Konfigurasi wajib: `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`, `webSecurity: true`, `allowRunningInsecureContent: false`, `experimentalFeatures: false`, `navigateOnDragDrop: false`, **nol preload istimewa**.
    - **Protokol `mf-asset://<sessionId>/...`** (`src/main/security/assetProtocolHandler.ts`, `src/main/security/assetProtocolCore.ts`): read-only (`GET`/`HEAD`), strict path/UTF-8 canonicalization, anti-traversal/ADS/junction check, MIME allowlist, HTTP `206` Range untuk media lokal, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
-   - **CSP Preview (`buildPreviewEntryCsp()`):** `default-src 'none'`, `script-src`/`style-src` hanya `'unsafe-inline' mf-asset://<sessionId>`, `connect-src mf-asset://<sessionId>`, **`worker-src 'none'`**, `frame-src 'none'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`; author `<meta http-equiv="Content-Security-Policy">` di-strip.
-   - **Network & Permission Policy (`src/main/security/networkPolicyManager.ts`):** `webRequest.onBeforeRequest` default-deny (hanya `mf-asset://<activeSessionId>`, `data:`, `blob:`, dan menolak `subFrame` serta navigasi non-entry), blokir `window.open()` & `will-navigate` / `will-redirect` lintas origin, `setPermissionRequestHandler`/`setPermissionCheckHandler`/`setDevicePermissionHandler` = `false` + blokir device chooser HID/USB/Serial, dan `setWebRTCIPHandlingPolicy("disable_non_proxied_udp")`.
+   - **CSP Preview (`buildPreviewEntryCsp()` & `buildPreviewWorkerScriptCsp()` in `src/shared/workerSecurityContracts.ts` / `assetProtocolCore.ts`):** Entry HTML menggunakan `worker-src mf-asset://<sessionId>` + `WORKER_LOCKDOWN_SCRIPT_TAG` di awal `<head>` (memblokir `SharedWorker` & `ServiceWorker`), `script-src`/`style-src` `'unsafe-inline' mf-asset://<sessionId>`, `connect-src mf-asset://<sessionId>`, `frame-src 'none'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`; author `<meta http-equiv="Content-Security-Policy">` di-strip. Subresource `.js`/`.mjs` menerima header HTTP `Content-Security-Policy` terpisah dengan **`worker-src 'none'`**, `script-src mf-asset://<sessionId>`, `connect-src mf-asset://<sessionId>`.
+   - **Network & Permission Policy (`src/main/security/networkPolicyManager.ts`):** `webRequest.onBeforeRequest` default-deny (hanya `mf-asset://<activeSessionId>`, `data:`, `blob:`, dan menolak `subFrame`, `sharedWorker`, `serviceWorker`, serta navigasi non-entry), blokir `window.open()` & `will-navigate` / `will-redirect` lintas origin, `setPermissionRequestHandler`/`setPermissionCheckHandler`/`setDevicePermissionHandler` = `false` + blokir device chooser HID/USB/Serial, dan `setWebRTCIPHandlingPolicy("disable_non_proxied_udp")`.
 4. **Render Worker & Export Pipeline (`src/main/render/` & `src/worker/`):**
-   - `RenderCoordinator.render()` (`src/main/render/renderCoordinator.ts`) wajib memanggil `validateCompositionPreflight()` (`src/main/validation/hostPreflightValidator.ts`) sebelum `RenderWorkerHost` di-spawn; kegagalan melempar `RenderPreflightError` (`EXTERNAL_NETWORK_DISALLOWED` / `EXTERNAL_FONT_DISALLOWED`) tanpa menyalakan worker (`workerNeverSpawned: true`).
+   - `RenderCoordinator.render()` (`src/main/render/renderCoordinator.ts`) wajib memanggil `validateCompositionPreflight()` (`src/main/validation/hostPreflightValidator.ts`) sebelum `RenderWorkerHost` di-spawn; kegagalan melempar `RenderPreflightError` (`EXTERNAL_NETWORK_DISALLOWED` / `EXTERNAL_FONT_DISALLOWED` / worker policy blockers) tanpa menyalakan worker (`workerNeverSpawned: true`).
    - `RenderQueueManager` (`src/main/render/renderQueueManager.ts`) mengeksekusi FIFO secara sekuensial (**`1` worker aktif** pada satu waktu), dengan kapasitas pending adaptif saat startup (`queueCapacityPolicy.ts`: tier **`16` s.d. `48` slot** berdasarkan RAM fisik/bebas host).
    - `BatchRenderOrchestrator` (`src/main/render/batchRenderOrchestrator.ts`) menyangga batch hingga **100 komposisi** (`MAX_COMPOSITIONS_PER_PROJECT = 100`) dan mendorong job ke antrean ketika slot terbuka.
    - `RenderWorkerHost` (`src/main/render/renderWorkerHost.ts`) mem-spawn Electron `utilityProcess` (`src/worker/renderWorker.ts`) lewat `MessageChannelMain`, memantau heartbeat/startup/capture-stall watchdog, dan membersihkan child tree (`chrome-headless-shell.exe`, `ffmpeg.exe`) via `windowsProcessTree.ts`.
-   - `HyperFramesProducerAdapter` (`src/worker/adapters/hyperFramesProducerAdapter.ts`) men-stage aset ke `%TEMP%/mf-motion-gen/export-stage/...`, menghapus CSP author dan menyuntikkan **`EXPORT_RUNTIME_CSP_META`** (`default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none';`), lalu menjalankan `@hyperframes/producer@0.9.93`. Output mendukung MP4 H.264 dan MOV ProRes 4444 dengan destination chooser (`renderOutputDestination.ts`), log terstruktur (`renderLogStore.ts`), telemetry Electron (`runtimeTelemetryService.ts`), dan parity checker (`compositionParityVerifier.ts`, `visualParity.ts`).
+   - `HyperFramesProducerAdapter` (`src/worker/adapters/hyperFramesProducerAdapter.ts`) + `exportHttpCspInterceptor.ts`: men-stage aset ke `%TEMP%/mf-motion-gen/export-stage/...`, menghapus CSP author dan menyuntikkan **`EXPORT_RUNTIME_CSP_META`** (`worker-src 'self';`) + `WORKER_LOCKDOWN_SCRIPT_TAG`, serta membungkus `executeRenderJob()` dengan `withExportHttpCspContext()` agar server HTTP internal `@hono/node-server` menyuntikkan header `Content-Security-Policy: ${EXPORT_WORKER_SCRIPT_HTTP_CSP}` (`worker-src 'none'; connect-src 'self'; script-src 'self';`) pada `.js`/`.mjs`/`.cjs` tanpa memodifikasi `node_modules/`. Output mendukung MP4 H.264 dan MOV ProRes 4444 dengan destination chooser (`renderOutputDestination.ts`), log terstruktur (`renderLogStore.ts`), telemetry Electron (`runtimeTelemetryService.ts`), dan parity checker (`compositionParityVerifier.ts`, `visualParity.ts`).
    - **Temuan Runtime Penting (`spikes/spike-4.1a-renderer/SPIKE_4_1A_REPORT.md`):** Pada Windows, `@hyperframes/engine` selalu memakai `captureMode: "screenshot"` pada `chrome-headless-shell` (karena Electron `45.4.1` tidak mendukung `Target.createTarget({ enableBeginFrameControl: true })` maupun domain CDP `HeadlessExperimental`), dan output ProRes 4444 aktual terukur `ffprobe` berformat `yuva444p12le` (meski docstring d.ts menyebut `10le`).
 
 ### 4. Asset Management, Hybrid Dependencies, & Persistence
@@ -107,7 +103,8 @@ Bukan bagian dari scope awal: built-in AI prompt-to-motion generator, koneksi la
 | **Sprint 7** | `43b398f` | Portable Save/Reopen `.mfproj` v1 (`projectArchiveService.ts`, `projectZipWriter.ts`) dengan verifikasi manifest/SHA dan pengembalian setting export serta working copy. |
 | **Sprint 8** | `1b80de8` | Batch HTML Import & Multi-Composition Workspace (`projectWorkspaceManager.ts`, `compositionMetadata.ts`), pengelolaan hingga 100 komposisi dalam satu project, isolasi switching preview, dan sinkronisasi status antrean per komposisi. |
 | **Sprint 9 & Stabilization** | `6044134` | Hybrid Dependency Manager offline-first (`resources/deps-catalog/`, on-demand `GLTFLoader`, cache Main SHA-256, `dependencyScanner.ts`), `BatchRenderOrchestrator` (kapasitas antrean dinamis startup `16..48` berdasarkan investigasi `docs/QUEUE_CAPACITY_INVESTIGATION.md`), custom output folder picker, 4 parity gate WebGL/Lottie/Canvas (`compositionParityVerifier.ts`), UI Indonesia konsisten (`docs/INDONESIAN_UI_GLOSSARY.md`), stabilisasi 4K viewport, large-folder exclusion (`252` discovered / `5` staged), dan perbaikan overlay dropdown (`dropdownOverlayVerification.mjs`). |
-| **Sprint 10A (Active Working Tree)** | Belum di-commit (pasca-`6044134`) | Investigasi Passive Online Preview (`docs/sprint10/SPRINT10_ARCHITECTURE_INVESTIGATION.md`, `SPRINT10_PHASE10A_TECHNICAL_DESIGN.md` Round 6.4.1) -> Gate 0 PoC (`poc/sprint10-gate0/`) gagal pada `OPEN BLOCKER #1` (`webRequest.onBeforeSendHeaders` terpanggil `0` kali sebelum `protocol.handle("https")`) dan parsial pada `#2`–`#3` -> PO memilih **Candidate D (Offline-first)** (`2026-12-02`) -> PoC isolasi Preview + investigasi mitigasi DNS `M1`–`M6` gagal total untuk dynamic `dns-prefetch` (`poc/sprint10-candidate-d-dns-mitigation/`) -> PO memilih **Option A (Accept Residual DNS Risk)** (`2026-12-03`) -> PO mengotorisasi **Worker Isolation (`worker-src 'none'`) + menghapus syarat Blackhole Proxy** (`2026-12-04`) -> implementasi + verifikasi `E2E-04` (`task-10092`, `10256`), 9 vektor dynamic Export (`task-10251`, `10286`), 13/13 regression E2E tersisa (`task-10323`–`10427`), dan **PO Option B Behavior-Based Acceptance `§25 #4`** (`2026-12-04`) yang sudah direkonsiliasi ke Technical Design & Final Gate Assessment. |
+| **Sprint 10A** | `385e53f` | Investigasi Passive Online Preview (`docs/sprint10/SPRINT10_ARCHITECTURE_INVESTIGATION.md`, `SPRINT10_PHASE10A_TECHNICAL_DESIGN.md` Round 6.4.1) -> Gate 0 PoC (`poc/sprint10-gate0/`) gagal pada `OPEN BLOCKER #1` -> PO memilih **Candidate D (Offline-first)** (`2026-12-02`) -> PoC isolasi Preview + mitigasi DNS (`M1`–`M6`) gagal untuk dynamic `dns-prefetch` -> PO memilih **Option A (Accept Residual DNS Risk)** (`2026-12-03`) -> **Worker Isolation (`worker-src 'none'`) + hapus Blackhole Proxy** (`2026-12-04`) -> `E2E-04` (`task-10092`, `10256`), 9 vektor Export (`task-10251`, `10286`), 13/13 regression E2E (`task-10323`–`10427`), & **Option B `§25 #4`**. Ditutup **`CONDITIONAL PASS`**. |
+| **Phase 10B** | Pasca-`385e53f` | PoC Dedicated Local Web Worker (`poc/sprint10b-worker-poc/`, `task-10763`) membuktikan `<meta>` CSP bocor `7` TCP hits di Export & nested `blob:` worker, sedangkan HTTP CSP header pada `.js`/`.mjs` menutup ke `0` hits -> PO mengesahkan **`Opsi 1A + Opsi 2A`** + 3 poin `§8` (`docs/sprint10/SPRINT10_PHASE10B_TECHNICAL_DESIGN.md`) -> implementasi `exportHttpCspInterceptor.ts` (zero `node_modules/` patch), `workerSecurityContracts.ts`, Preview/Export HTTP CSP + lockdown shim `SharedWorker`/`ServiceWorker`, static AST guard (`dependencyScanner.ts`), `104/104` unit tests (`task-11022`), `E2E-04` Phase 10B (`task-11115`, `SSIM >= 0.9987`, `0` sentinel hits), dan **`17/17` offline E2E regression `PASS`** (`task-11122`, `11126`, `11132`, `11133`, `11195`, `11257`). |
 
 ---
 
@@ -124,7 +121,8 @@ Jangan membuka kembali, membatalkan, atau mengubah keputusan di bawah ini tanpa 
 | 5 | **Option A — Accept Residual DNS Risk** (`2026-12-03`) | Electron `45.4.1` tidak menyediakan switch `--dns-prefetch-disable`, dan 6 mitigasi per-sesi (`M1`–`M6`) gagal menahan dynamic JS `<link rel="dns-prefetch">`. PO menerima risiko residu metadata/side-channel DNS secara sadar tanpa OS containment (`Option B`), tanpa rebuild runtime (`Option C`), tanpa `A3` (`--host-resolver-rules`, historis `0/3` di `RenderWorker`), & tanpa `C2`. **Jaminan resmi:** **`Zero HTTP/WS payload egress — bukan zero-DNS guarantee`**. | **FINAL.** Tercatat di [SPRINT10A_RESIDUAL_DNS_RISK_DECISION_BRIEF.md](docs/sprint10/SPRINT10A_RESIDUAL_DNS_RISK_DECISION_BRIEF.md) & [DNS_PREFETCH_MITIGATION_FEASIBILITY.md](docs/sprint10/DNS_PREFETCH_MITIGATION_FEASIBILITY.md). |
 | 6 | **Worker Isolation Mandatory** (`2026-12-04`) | Preview CSP (`buildPreviewEntryCsp()`) dan Export (`EXPORT_RUNTIME_CSP_META`) **wajib** mencantumkan & menegakkan `worker-src 'none'` terhadap `Worker`, `SharedWorker`, dan `ServiceWorker`, terverifikasi runtime via Preview `E2E-04` dan Export `chrome-headless-shell`. AST scanner bukan pengganti enforcement runtime. Dedicated Local Web Worker baru dibuka di **Phase 10B**. | **FINAL, TERIMPLEMENTASI, & `PASS`.** Diubah di `assetProtocolCore.ts`, `hyperFramesProducerAdapter.ts`, diuji di `workerIsolationVerification.mjs` (`task-10092`, `task-10256`). |
 | 7 | **Kewajiban Blackhole Proxy Dihapus** (`2026-12-04`) | Kewajiban `session.setProxy("<-loopback>")` (warisan desain transport online) dihapus dari acceptance criteria Candidate D dan diganti acceptance criterion berbasis perilaku isolasi (`CSP` + `webRequest.onBeforeRequest` + uji loopback/LAN). Kedua mekanisme tidak boleh diklaim setara secara teknis. | **FINAL & TERVERIFIKASI** (`task-9541`: `0` hits ke `127.0.0.1`, `localhost`, `[::1]`, LAN `192.168.1.100`). |
-| 8 | **§25 #4 Option B — Behavior-Based Acceptance** (`2026-12-04`) | Blokir Online Export dinilai berdasarkan **perilaku aktual yang diterapkan & teruji**, bukan keberadaan konstanta literal `ONLINE_EXPORT_DEFERRED_TO_10D` atau parameter `{ context: "export" }` di `src/`. `ONLINE_EXPORT_DEFERRED_TO_10D` adalah roadmap/status marker Phase 10D; `IT-06` tetap `NOT RUN`/`NOT APPLICABLE` & tidak memblokir `§25 #4`; `benchmark4KStatus: SKIPPED_BY_DEFAULT` dipisahkan sebagai evaluasi performa opsional; **tidak ada kode baru**. | **TERVERIFIKASI SELESAI DI REPO & DOKUMENTASI.** Sudah direkonsiliasi di `SPRINT10_PHASE10A_TECHNICAL_DESIGN.md` (§3 #15, §18, §21.B `IT-06`, §21.E #26, §25 #4) & `SPRINT10A_CANDIDATE_D_FINAL_GATE_ASSESSMENT.md` (Header, §1, §2, §3.1, §3.2, §6, §7, §8), diverifikasi cocok dengan implementasi aktual `renderCoordinator.ts`, `hostPreflightValidator.ts`, `sprint1Verification.mjs`, & `hyperFramesProducerAdapter.ts`. |
+| 8 | **§25 #4 Option B — Behavior-Based Acceptance** (`2026-12-04`) | Blokir Online Export dinilai berdasarkan **perilaku aktual yang diterapkan & teruji**, bukan keberadaan konstanta literal `ONLINE_EXPORT_DEFERRED_TO_10D` atau parameter `{ context: "export" }` di `src/`. `ONLINE_EXPORT_DEFERRED_TO_10D` adalah roadmap/status marker Phase 10D; `IT-06` tetap `NOT RUN`/`NOT APPLICABLE` & tidak memblokir `§25 #4`; `benchmark4KStatus: SKIPPED_BY_DEFAULT` dipisahkan sebagai evaluasi performa opsional; **tidak ada kode baru**. | **TERVERIFIKASI SELESAI DI REPO & DOKUMENTASI.** Tercatat di `SPRINT10_PHASE10A_TECHNICAL_DESIGN.md` & `SPRINT10A_CANDIDATE_D_FINAL_GATE_ASSESSMENT.md`. |
+| 9 | **Phase 10B — `Opsi 1A + Opsi 2A` + `§8` Trade-Offs** (`2026-12-05`) | Membuka **Dedicated Local File Worker** (`new Worker("./...")` classic `.js` & module `.mjs`) dengan kontrak: **1)** HTTP `Content-Security-Policy` wajib (`worker-src 'none'`, `connect-src`, `script-src`) pada `.js`/`.mjs`/`.cjs` di Preview & Export tanpa menyentuh `node_modules/`; **2)** Inline `<head>` lockdown shim menutup `SharedWorker` & `ServiceWorker`; **3)** Ekstensi worker di Preflight & Preview dibatasi `.js`/`.mjs` saja; **4)** Kontrak `E2E-04` diperbarui ke Phase 10B (dokumen 10A tetap historis). `.wasm` tetap di **Phase 10C**. | **FINAL, TERIMPLEMENTASI, & VERIFIED `PASS`** (`104/104` unit, `E2E-04` Phase 10B `PASS`, `17/17` regression `PASS`). Acuan: [SPRINT10_PHASE10B_TECHNICAL_DESIGN.md](docs/sprint10/SPRINT10_PHASE10B_TECHNICAL_DESIGN.md). |
 
 ---
 
@@ -150,103 +148,55 @@ Aturan keras saat membaca evidence: **jangan pernah mencampur status `PASS`, `CO
 
 ---
 
-## F. CURRENT PROJECT STATUS (SNAPSHOT 5 DESEMBER 2026)
+## F. CURRENT PROJECT STATUS (SNAPSHOT 5 DESEMBER 2026 — PASCA PHASE 10B)
 
-### 1. Ringkasan Gate & Status §25
+### 1. Ringkasan Gate & Status Aktual
 
-- **Status Keseluruhan Sprint 10A:** **`CONDITIONAL PASS`** *(bukan full `PASS` sepihak — menunggu sign-off akhir PO dan mempertahankan kualifikasi terbuka).*
-- **Baseline Offline Candidate D Gate:** **`CONDITIONAL PASS`**.
-- **Pekerjaan Transport Online (`A`/`B`/`C`, `PR1`–`PR6`, `Online Export`):** **`DEFERRED / BLOCKED`**.
+- **Sprint 10A (Candidate D Baseline):** `385e53f` (**`CONDITIONAL PASS`** — `§25` blocker mandatory `PASS`; redirect chain `ISO-RED-01..03` = `INCONCLUSIVE`; transport online & Online Export tetap `DEFERRED / BLOCKED` ke Phase 10D).
+- **Phase 10B (Controlled Dedicated Local Web Worker, `Opsi 1A + Opsi 2A`):** **Terimplementasi & Terverifikasi `PASS`** (`npm run typecheck` & `build` `PASS`, `104/104` unit tests `PASS` pada `16` suites, `E2E-04` Phase 10B `PASS` dengan `0` TCP/HTTP/WS sentinel hits dan Preview vs Export SSIM `>= 0.9987`, serta **`17/17` offline E2E regression Sprint 1–9 `PASS`** pada host bersih).
+- **`benchmark4KStatus` (`sprint6d`):** Tetap **`SKIPPED_BY_DEFAULT`** (hanya berjalan jika `MF_RUN_4K_BENCHMARK=1`).
 
-| Kriteria §25 (`docs/sprint10/SPRINT10_PHASE10A_TECHNICAL_DESIGN.md`) | Status Terkini | Ringkasan Dasar |
-|---|---|---|
-| **§25 #1 — Sub A** *(Gate 0 Blockers Transport Online)* | **`NOT APPLICABLE`** thd Candidate D *(Historis: `#1 FAIL`, `#2` & `#3` `PARTIALLY VERIFIED`)* | Transport online ditunda via PO Decision `Kandidat D`. |
-| **§25 #1 — Sub B** *(Candidate D + Option A `Zero HTTP/WS payload egress`)* | **`PASS`** *(untuk jalur langsung; **redirect chain `ISO-RED-01..03` = `INCONCLUSIVE`**)* | `0` sentinel hits HTTP/HTTPS/WS/WSS/loopback/LAN/`preconnect`; risiko residu `dns-prefetch` diterima via PO `Option A`. |
-| **§25 #2 — Sub A** *(26 Online Transport Tests incl. `IT-06`)* | **`NOT RUN`** (Historis) \| **`NOT APPLICABLE`** (Candidate D) | Tidak dijalankan; bukan blocker Candidate D (`IT-06` bukan blocker `§25 #4` per PO Option B). |
-| **§25 #2 — Sub B** *(`E2E-04` Worker Isolation Preview & Export)* | **`PASS`** *(Mandatory PO `2026-12-04`)* | `worker-src 'none'` aktif & terbukti di Preview (`mf-asset://`) + Export (`chrome-headless-shell`). |
-| **§25 #3 Agregat** *(Hardening, Worker Isolation, & Regresi Sprint 1–9)* | **`PASS`** *(`#3.a`–`#3.d` semua `PASS`; **`ISO-RED-01..03` tetap `INCONCLUSIVE`**)* | `#3.a` Permission/WebRTC lockdown (`PASS`); `#3.b` Worker Isolation (`PASS`); `#3.c` Pengganti Blackhole Proxy CSP+`webRequest`+loopback/LAN (`PASS`); `#3.d` Offline Regression `13/13` + `sprint2/4/8/9/e2e04` + unit `100/100` (`PASS`, `benchmark1080p30: 7858 ms`). |
-| **§25 #4** *(Blokir Online Export, Export Egress, Regresi, Option A Doc)* | **`PASS`** *(PO Option B — Behavior-Based Acceptance `2026-12-04`)* | Penolakan eksternal pra-worker terbukti (`RenderCoordinator.render()` -> `validateCompositionPreflight()`, `EXTERNAL_NETWORK_DISALLOWED`/`EXTERNAL_FONT_DISALLOWED`, `workerNeverSpawned: true`) + `EXPORT_RUNTIME_CSP_META` (`connect-src 'self'`, `worker-src 'none'`) + 9 vektor Export Egress `PASS`. `ONLINE_EXPORT_DEFERRED_TO_10D` = roadmap marker; `benchmark4KStatus` dipisah sbg opsional. |
-
-### 2. Remaining Blockers, Limitations, & Inkonsistensi Minor
+### 2. Remaining Open Tracks & Minor Limitations
 
 1. **Teknis / Pengujian Terbuka:**
-   - **Redirect Chain (`ISO-RED-01`..`03`):** `INCONCLUSIVE` di Preview (Hop 1 diblokir lebih dulu sehingga perilaku redirect handler tidak terpicu).
-   - **4K30/4K60 Benchmark (`sprint6d`):** `SKIPPED_BY_DEFAULT` (`MF_RUN_4K_BENCHMARK=1` belum dijalankan pada run default pasca-Worker Isolation).
-   - **OS/NIC Network Observation & Residual DNS:** Seluruh bukti DNS memakai Chromium NetLog + sentinel lokal (tanpa Wireshark/ETW); dynamic `dns-prefetch` tetap memicu UDP resolver query (diterima via `Option A`).
-   - **Test Harness (`scripts/run-electron-e2e.mjs` & `sprint6WorkstreamDParityAndBenchmark.mjs`):** Belum mengisolasi `userData` per-run dan cek `residualAfter` di `sprint6d` memindai seluruh OS `chrome-headless-shell.exe`/`ffmpeg.exe`, sehingga rentan false failure jika `npm start` berjalan bersamaan.
-   - **Phase 6 Release Blockers (terbuka sejak Sprint 6):** Review legal/bundling FFmpeg komersial, clean Windows machine testing & installer, keputusan resmi cakupan Canvas `renderFrame` & WebM/VP9 alpha, serta audio passthrough/sync.
-2. **Kebersihan Working Tree Git Saat Ini (`git status --short`):**
-   - `8` file tracked modified: `docs/sprint10/SPRINT10_PHASE10A_TECHNICAL_DESIGN.md`, `scripts/run-electron-e2e.mjs`, `src/main/preview/previewContainerManager.ts`, `src/main/security/assetProtocolCore.ts`, `src/main/security/networkPolicyManager.ts`, `src/shared/previewContracts.ts`, `src/worker/adapters/hyperFramesProducerAdapter.ts`, `tests/unit/securityProtocol.test.mjs`.
-   - Direktori/file untracked: `docs/sprint10/{DNS_PREFETCH_MITIGATION_FEASIBILITY,SPRINT10A_CANDIDATE_D_FINAL_GATE_ASSESSMENT,SPRINT10A_RESIDUAL_DNS_RISK_DECISION_BRIEF,SPRINT10_PHASE10A_PO_ARCHITECTURE_DECISION}.md`, `poc/sprint10-*`, `tests/e2e/{candidateDPreviewHardeningVerification,workerIsolationVerification}.mjs`. *(Catatan: perubahan draft Phase 4 yang sebelumnya kotor pada Nov 26 sudah masuk ke commit `6044134` pada Dec 2.)*
-3. **Inkonsistensi Dokumentasi Minor (Sudah Teridentifikasi):**
-   - Header/note pembuka `§21` di `docs/sprint10/SPRINT10_PHASE10A_TECHNICAL_DESIGN.md` (L876–878) masih menyisakan frasa historis `27 Test ID ... NOT RUN — DESIGN STAGE`, padahal baris `E2E-04` (§21.D/E), `§25 #2`, dan `Final Gate Assessment §3.1` sudah mencatat `26 NOT RUN + 1 PASS (E2E-04)`.
-   - Root docs lama (`README.md`, `ROADMAP.md`, `PRD.md`, `AGENTS.md`, `TECHNICAL_DESIGN.md`) masih berlabel Phase 3/4 dan menyebut kandidat `React`, padahal aplikasi nyata sudah melewati Sprint 1–10A dengan vanilla TypeScript DOM UI.
+   - **Phase 10C:** Controlled Local `.wasm` Preflight + Runtime CSP/Parity (`UNSUPPORTED_WASM_SPRINT9` masih memblokir `.wasm`).
+   - **Phase 10D:** Passive Online Preview & Online Export (termasuk `EgressPolicyEngine`, `PinnedDnsResolver`, `HTTPS Gateway`, `Consent Ledger`, `.mfproj` v2, & `26` Online Transport tests).
+   - **Redirect Chain (`ISO-RED-01`..`03`):** Tetap `INCONCLUSIVE` di Preview offline.
+   - **4K30/4K60 Benchmark (`sprint6d`):** `SKIPPED_BY_DEFAULT` (fungsional 4K render teruji di `stabilization`, benchmark throughput 4K belum dijalankan).
+   - **Phase 6 Release Blockers:** Review legal/bundling FFmpeg komersial, clean Windows machine testing & installer, cakupan resmi Canvas `renderFrame` & WebM/VP9 alpha, audio passthrough/sync.
+2. **Catatan Dokumentasi Historis:**
+   - Root docs awal (`README.md`, `ROADMAP.md`, `PRD.md`, `AGENTS.md`, `TECHNICAL_DESIGN.md`) masih berlabel Phase 3/4 dan menyebut kandidat `React`, padahal aplikasi nyata memakai vanilla TypeScript DOM UI.
 
-### 3. Pending PO Decisions & Next Recommended Action
+### 3. Next Decisions for Product Owner
 
-- **Pending PO Decisions:**
-  1. **Sign-off Sprint 10A Final Gate (`CONDITIONAL PASS` -> Closed/Accepted):** apakah `CONDITIONAL PASS` diterima untuk menutup Sprint 10A sekarang tanpa menjalankan benchmark 4K30/4K60, atau PO mewajibkan `MF_RUN_4K_BENCHMARK=1` dulu sebelum sign-off.
-  2. **Otorisasi Commit / Git Hygiene Sprint 10A:** file mana saja dari working tree Sprint 10A (`src/`, `tests/`, `docs/sprint10/`, `poc/`) yang disetujui untuk di-commit dan apakah `poc/` perlu ikut di-commit atau disimpan terpisah.
-  3. **Prioritas Langkah Berikutnya:** apakah lanjut ke **Manual UAT Hands-On PO** (`uat/sprint9/README_UAT.md` / desktop launch + 7 reference benchmark videos), perbaikan kecil test harness (`userData` isolation), atau perencanaan **Phase 10B (Dedicated Local Web Worker)** / **Phase 10C (Local Single-threaded WASM)**.
-- **Next Recommended Action (Siap Eksekusi):**
-  Sajikan ringkasan gate Sprint 10A (`CONDITIONAL PASS`, seluruh blocker mandatory sudah `PASS`) kepada PO untuk memilih **sign-off penutupan Sprint 10A + aturan commit perubahan Sprint 10A** (atau opsional eksekusi `npm run test:e2e:sprint6d` dengan `MF_RUN_4K_BENCHMARK=1` bila PO ingin data benchmark 4K sebelum sign-off).
+1. **Prioritas Track Berikutnya:** lanjut ke **Phase 10C (Local `.wasm`)**, **Phase 10D (Online Preview/Export)**, **Manual UAT**, atau **Phase 6 Release Readiness**.
+2. **Opsional Benchmark 4K:** apakah perlu eksekusi `MF_RUN_4K_BENCHMARK=1` pada sprint berikutnya.
 
 ---
 
-## G. GEMINI WORKING RULES (INSTRUKSI PERMANEN)
+## G. WORKING RULES (INSTRUKSI PERMANEN)
 
 ### 1. Cara Berpikir Teknis
 - Wajib pakai alur: **`Observasi → Hipotesis → Bukti → Root Cause → Fix`**.
 - Dilarang melompat ke kesimpulan penyebab masalah atau menuduh komponen rusak sebelum ada bukti log, diff, trace, atau hasil repro yang relevan.
 
 ### 2. Efisiensi Eksekusi
-- PO tidak ingin bolak-balik terlalu sering antara Gemini dan Antigravity. Karena itu:
-  - Gabungkan **inspeksi + implementasi + verifikasi test + rekonsiliasi/pelaporan** dalam **satu prompt task Antigravity yang komprehensif** jika masih berada dalam satu tujuan/scope.
-  - Jangan memecah pekerjaan menjadi banyak task mikro tanpa alasan teknis kuat.
-  - Jangan mengulang test yang sudah `PASS` bila area terkait tidak disentuh dan tidak ada indikasi regresi.
-  - Jangan mengejar acceptance criteria atau refactor di luar scope yang disetujui PO.
-  - Fokus pada blocker material, correctness, security, evidence jujur, dan keputusan PO.
+- Sebelum menulis kode signifikan, sajikan ringkas: pemahaman requirement, rencana + alasan, file terdampak, risiko/edge case, dan test plan (`AGENTS.md`), lalu tunggu otorisasi PO untuk perubahan non-trivial/arsitektural.
+- Jangan mengulang test yang sudah `PASS` bila area terkait tidak disentuh dan tidak ada indikasi regresi.
+- Jangan mengejar acceptance criteria atau refactor di luar scope yang disetujui PO.
+- Fokus pada blocker material, correctness, security, evidence jujur, dan keputusan PO.
 
-### 3. Review Laporan Antigravity
-Setiap kali PO meneruskan laporan Antigravity, Gemini **otomatis langsung memeriksa dan merangkum**:
-1. Apakah implementasi/perubahan tetap berada di dalam scope mandate.
-2. Daftar file yang berubah & kecocokan dengan diff/git status yang dilaporkan.
-3. Evaluasi hasil test (bedakan unit vs E2E, run pertama vs re-run, pass penuh vs skipped/inconclusive/partial).
-4. Identifikasi gap tersembunyi, overclaim, atau risiko yang belum tertutup.
-5. Verdict objektif apakah acceptance criteria terpenuhi.
-6. Rekomendasi langkah berikutnya (opsi keputusan untuk PO atau draft prompt lanjutan hanya jika memang perlu).
-- **Jangan otomatis meminta task inspeksi tambahan jika bukti dari laporan/artefak yang ada sudah cukup untuk mengambil keputusan.**
+### 3. Git Safety
+- **Dilarang** melakukan `git reset --hard`, `git clean`, `git checkout --`, `git commit`, atau `git push` tanpa **otorisasi eksplisit dari PO**.
+- Selalu bedakan hasil verifikasi unit vs E2E, run pertama vs re-run, pass penuh vs `SKIPPED_BY_DEFAULT`/`INCONCLUSIVE`/`NOT RUN`.
 
-### 4. Penyusunan Prompt untuk Antigravity
-- Semua prompt untuk Antigravity **wajib berbahasa Indonesia** yang tegas dan jelas.
-- Pertahankan **nama variabel, function, API, class, file path, test ID, command, dan istilah teknis dalam bahasa Inggris**.
-- Setiap prompt non-trivial wajib memuat struktur eksplisit:
-  - `Objective`
-  - `Context` (singkat, relevan)
-  - `Scope` (termasuk file/area yang disentuh & dilarang disentuh)
-  - `Acceptance Criteria`
-  - `Constraints` (mis. tanpa dependency baru, tanpa perubahan behavior lain)
-  - `Testing Requirements` (exact command / target scope)
-  - `Git Safety` (dilarang commit/push/reset/hapus perubahan existing tanpa izin eksplisit)
-  - `Expected Final Report` (item bukti yang wajib dilampirkan)
-
-### 5. Git Safety
-- **Dilarang** menginstruksikan Antigravity melakukan:
-  - `git reset --hard`
-  - Destructive cleanup (`git clean`, `git checkout --`, hapus untracked/working tree)
-  - `git commit` atau `git push`
-  - Penghapusan atau overwrite perubahan existing yang tidak diminta
-  kecuali sudah ada **otorisasi eksplisit dari PO**.
-- Untuk setiap task yang bersifat **documentation-only**, wajib perintahkan Antigravity mencatat `git status --short` & `git diff --stat` **sebelum** dan **sesudah** mengedit agar terbukti 100% file non-dokumentasi tidak tersentuh.
-
-### 6. Source of Truth & Penanganan Kontradiksi
+### 4. Source of Truth & Penanganan Kontradiksi
 Urutan prioritas otoritas fakta (dari tertinggi ke terendah):
 1. **Keputusan PO terbaru** (mandat langsung PO & decision briefs yang disetujui PO).
-2. **Dokumentasi desain & architecture decision terbaru yang disetujui** (`docs/sprint10/*` untuk Sprint 10A).
+2. **Dokumentasi desain & architecture decision terbaru yang disetujui** (`docs/sprint10/*`).
 3. **Implementasi aktual di repository** (`src/`, `package.json`, `scripts/`).
 4. **Test results & artefak evidence aktual** (`tests/`, `poc/sprint10-*/*.json`, `tmp/*/*.json`, task logs).
-5. **Laporan Antigravity terbaru**.
-6. **Historical conversation summaries / draft lama** (`PRD.md`/`ROADMAP.md` awal, `docs/phase4/*`, snapshot `2026-11-26`).
+5. **Historical conversation summaries / draft lama** (`PRD.md`/`ROADMAP.md` awal, `docs/phase4/*`, referensi kolaborasi dua-agen sebelum `2026-12-05`).
 
 Bila ada kontradiksi antar sumber (misalnya dokumen lama menyebut React sementara `src/renderer/` memakai vanilla TypeScript DOM), **identifikasi kontradiksi itu secara eksplisit kepada PO dan jangan menambalnya dengan asumsi sendiri**.
 
