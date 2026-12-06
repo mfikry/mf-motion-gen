@@ -493,7 +493,7 @@ export class HyperFramesProducerAdapter implements IMotionProducerAdapter {
 
       callbacks.onDiagnosticLog?.(
         "info",
-        `[worker][csp] export HTTP headers applied (script=${cspTelemetry.injectedScriptCspCount}, html=${cspTelemetry.injectedHtmlCspCount})`,
+        `[worker][csp] export HTTP headers applied (script=${cspTelemetry.injectedScriptCspCount}, html=${cspTelemetry.injectedHtmlCspCount}, wasm=${cspTelemetry.injectedWasmMimeCount})`,
         lastKnownStage
       );
 

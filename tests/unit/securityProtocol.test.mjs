@@ -47,6 +47,15 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
     fs.writeFileSync(path.join(stageDir, "assets", "logo.svg"), "<svg/>");
     fs.writeFileSync(path.join(stageDir, "assets", "local-worker.js"), "self.postMessage('ok');");
     fs.writeFileSync(path.join(stageDir, "assets", "local module.mjs"), "self.postMessage('mjs');");
+    fs.writeFileSync(
+      path.join(stageDir, "assets", "valid.wasm"),
+      Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+    );
+    fs.writeFileSync(path.join(stageDir, "assets", "bad-hdr.wasm"), Buffer.from("NOT_WASM"));
+    const hugeFd = fs.openSync(path.join(stageDir, "assets", "oversize.wasm"), "w");
+    fs.writeSync(hugeFd, Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]));
+    fs.ftruncateSync(hugeFd, 25 * 1024 * 1024 + 1);
+    fs.closeSync(hugeFd);
     fs.writeFileSync(path.join(stageDir, "assets", "range.mp4"), Buffer.alloc(1000, 65));
     fs.writeFileSync(path.join(stageDir, "assets", "blocked.bin"), "BIN");
     fs.writeFileSync(path.join(outsideDir, "secret.png"), "SECRET");
@@ -172,6 +181,37 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
       assert.equal(jsRes.headers.get("X-Content-Type-Options"), "nosniff");
       await jsRes.arrayBuffer();
     }
+
+    // Phase 10C: valid local .wasm -> 200 application/wasm; invalid header -> 415; >25MB -> 413
+    assert.ok(csp.includes("'wasm-unsafe-eval'") && !csp.includes("'unsafe-eval'"));
+    assert.ok(expectedWorkerCsp.includes("'wasm-unsafe-eval'") && !expectedWorkerCsp.includes("'unsafe-eval'"));
+
+    const validWasmRes = await evaluateAssetProtocolRequest(
+      { method: "GET", url: `${expectedOrigin}/assets/valid.wasm`, initiatorOrigin: expectedOrigin },
+      sessionId,
+      stageDir,
+      "/index.html"
+    );
+    assert.equal(validWasmRes.status, 200);
+    assert.equal(validWasmRes.headers.get("Content-Type"), "application/wasm");
+    assert.equal(validWasmRes.headers.get("Cache-Control"), "no-store");
+    await validWasmRes.arrayBuffer();
+
+    const badWasmRes = await evaluateAssetProtocolRequest(
+      { method: "GET", url: `${expectedOrigin}/assets/bad-hdr.wasm`, initiatorOrigin: expectedOrigin },
+      sessionId,
+      stageDir,
+      "/index.html"
+    );
+    assert.equal(badWasmRes.status, 415);
+
+    const bigWasmRes = await evaluateAssetProtocolRequest(
+      { method: "GET", url: `${expectedOrigin}/assets/oversize.wasm`, initiatorOrigin: expectedOrigin },
+      sessionId,
+      stageDir,
+      "/index.html"
+    );
+    assert.equal(bigWasmRes.status, 413);
 
     // Disallowed extension -> 415 Unsupported Media Type
     const badMimeRes = await evaluateAssetProtocolRequest(
@@ -406,12 +446,15 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
     assert.equal(PREVIEW_WEBRTC_IP_HANDLING_POLICY, "disable_non_proxied_udp");
   });
 
-  it("enforces Phase 10B worker-src 'self' in EXPORT_RUNTIME_CSP_META, worker script HTTP CSP, lockdown shim, and strips conflicting author CSP tags", () => {
+  it("enforces Phase 10B/10C CSP directives, 'wasm-unsafe-eval' without 'unsafe-eval', lockdown shim, and strips author CSP tags", () => {
     assert.ok(EXPORT_RUNTIME_CSP_META.includes("worker-src 'self'"));
+    assert.ok(EXPORT_RUNTIME_CSP_META.includes("'wasm-unsafe-eval'"));
+    assert.equal(EXPORT_RUNTIME_CSP_META.includes("'unsafe-eval'"), false);
     assert.equal(EXPORT_RUNTIME_CSP_META.match(/worker-src/g)?.length, 1);
     assert.ok(EXPORT_WORKER_SCRIPT_HTTP_CSP.includes("worker-src 'none'"));
     assert.ok(EXPORT_WORKER_SCRIPT_HTTP_CSP.includes("connect-src 'self'"));
-    assert.ok(EXPORT_WORKER_SCRIPT_HTTP_CSP.includes("script-src 'self'"));
+    assert.ok(EXPORT_WORKER_SCRIPT_HTTP_CSP.includes("script-src 'self' 'wasm-unsafe-eval'"));
+    assert.equal(EXPORT_WORKER_SCRIPT_HTTP_CSP.includes("'unsafe-eval'"), false);
 
     assert.equal(
       evaluateNetworkRequestPolicy(`${expectedOrigin}/assets/local-worker.js`, "worker", sessionId, "/index.html").allow,
@@ -431,6 +474,7 @@ describe("mf-asset:// Protocol & Network Security Policy", () => {
     assert.ok(hardened.includes(EXPORT_RUNTIME_CSP_META));
     assert.ok(hardened.includes(WORKER_LOCKDOWN_SCRIPT_TAG));
     assert.ok(!hardened.includes("worker-src *"));
-    assert.ok(!hardened.includes("unsafe-eval"));
+    assert.ok(hardened.includes("'wasm-unsafe-eval'"));
+    assert.ok(!hardened.includes("'unsafe-eval'"));
   });
 });

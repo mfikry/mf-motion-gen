@@ -11,6 +11,10 @@ import type {
 } from "../../shared/dependencyContracts.js";
 import type { PreflightFinding } from "../../shared/renderContracts.js";
 import {
+  isValidWasmHeaderBytes,
+  MAX_WASM_FILE_BYTES,
+} from "../../shared/workerSecurityContracts.js";
+import {
   cleanRefPath,
   EXTERNAL_URL_RE,
   FONT_EXT_RE,
@@ -21,6 +25,7 @@ import {
 
 const EXACT_SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const WASM_PATH_RE = /\.wasm(?:[?#].*)?$/i;
+const BLOB_OR_DATA_WASM_RE = /^(?:data:application\/wasm\b|(?:blob|data):.*\.wasm(?:[?#].*)?$)/i;
 
 export interface ParsedCdnPackageRef {
   packageName: string;
@@ -390,6 +395,13 @@ function getStaticStringFromAstNode(node: acorn.AnyNode | null | undefined): str
   if (node.type === "TemplateLiteral" && node.expressions.length === 0 && node.quasis.length === 1) {
     return node.quasis[0]?.value.cooked ?? node.quasis[0]?.value.raw ?? null;
   }
+  if (node.type === "BinaryExpression" && node.operator === "+") {
+    const left = getStaticStringFromAstNode(node.left);
+    const right = getStaticStringFromAstNode(node.right);
+    if (left !== null && right !== null) {
+      return left + right;
+    }
+  }
   return null;
 }
 
@@ -404,6 +416,33 @@ function isWorkerModuleOptionsNode(argNode: acorn.AnyNode | null | undefined): b
           ? String(prop.key.value)
           : null;
     if (keyName === "type" && getStaticStringFromAstNode(prop.value) === "module") {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isWebAssemblyMemorySharedNode(node: acorn.NewExpression): boolean {
+  if (node.callee.type !== "MemberExpression") return false;
+  const objOk = node.callee.object.type === "Identifier" && node.callee.object.name === "WebAssembly";
+  const propName =
+    !node.callee.computed && node.callee.property.type === "Identifier"
+      ? node.callee.property.name
+      : node.callee.computed
+        ? getStaticStringFromAstNode(node.callee.property)
+        : null;
+  if (!objOk || propName !== "Memory") return false;
+  const opt = node.arguments[0];
+  if (!opt || opt.type !== "ObjectExpression") return false;
+  for (const prop of opt.properties) {
+    if (prop.type !== "Property") continue;
+    const keyName =
+      !prop.computed && prop.key.type === "Identifier"
+        ? prop.key.name
+        : prop.key.type === "Literal"
+          ? String(prop.key.value)
+          : null;
+    if (keyName === "shared" && prop.value.type === "Literal" && prop.value.value === true) {
       return true;
     }
   }
@@ -500,6 +539,7 @@ export function scanCompositionDependencies(
   const localModuleDependencies = new Set<string>();
   const scannedJsRealPaths = new Set<string>();
   const emittedWorkerBlockerKeys = new Set<string>();
+  const validatedWasmResolvedPaths = new Set<string>();
 
   const importMap: ImportMapParseResult = {
     present: false,
@@ -576,7 +616,11 @@ export function scanCompositionDependencies(
       | "UNSUPPORTED_BLOB_WORKER"
       | "UNRESOLVED_DYNAMIC_WORKER"
       | "UNSAFE_ASSET_PATH"
-      | "EXTERNAL_NETWORK_DISALLOWED";
+      | "EXTERNAL_NETWORK_DISALLOWED"
+      | "WASM_SIZE_LIMIT_EXCEEDED"
+      | "INVALID_WASM_BINARY"
+      | "UNSUPPORTED_BLOB_WASM"
+      | "UNSUPPORTED_WASM_SHARED_MEMORY";
     message: string;
     reference: string;
     fileRel: string;
@@ -614,32 +658,136 @@ export function scanCompositionDependencies(
 
   const handleWasmCheck = (
     raw: string,
+    baseDir: string,
     fileRel: string,
     line: number,
     col: number,
     sourceKind: DependencySourceKind
   ): boolean => {
-    if (!WASM_PATH_RE.test(raw)) return false;
-    blockers.push({
-      code: "UNSUPPORTED_WASM_SPRINT9",
-      severity: "error",
-      message: `WebAssembly (.wasm) artifact is not permitted in Sprint 9 offline runtime: "${raw}"`,
-      reference: raw,
-    });
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    if (!WASM_PATH_RE.test(trimmed) && !BLOB_OR_DATA_WASM_RE.test(trimmed)) return false;
+
+    if (/^mf-asset:/i.test(trimmed)) {
+      return handleHardcodedMfAsset(trimmed, fileRel, line, col, sourceKind);
+    }
+
+    if (/^(?:blob:|data:)/i.test(trimmed)) {
+      pushWorkerPolicyBlocker({
+        code: "UNSUPPORTED_BLOB_WASM",
+        message: `blob:/data: WebAssembly URL at ${fileRel}:${line} is disallowed in Phase 10C (use local .wasm file): "${raw}"`,
+        reference: raw,
+        fileRel,
+        line,
+        column: col,
+        isCspHazard: true,
+      });
+      return true;
+    }
+
+    if (EXTERNAL_URL_RE.test(trimmed) || /^(?:wss?|ftp):/i.test(trimmed)) {
+      pushWorkerPolicyBlocker({
+        code: "EXTERNAL_NETWORK_DISALLOWED",
+        message: `External WebAssembly (.wasm) URL is disallowed in offline runtime: "${raw}"`,
+        reference: raw,
+        fileRel,
+        line,
+        column: col,
+        isExternal: true,
+      });
+      return true;
+    }
+
+    if (sourceKind === "worker") {
+      pushWorkerPolicyBlocker({
+        code: "UNSAFE_ASSET_PATH",
+        message: `Dedicated Worker script must target a .js or .mjs file, not .wasm: "${raw}"`,
+        reference: raw,
+        fileRel,
+        line,
+        column: col,
+      });
+      return true;
+    }
+
+    const resolved = resolveContainedLocalFile(realStageDir, baseDir, trimmed);
+    if (!resolved.ok) {
+      if (
+        !blockers.some(
+          (b) => b.code === resolved.finding.code && b.reference === resolved.finding.reference
+        )
+      ) {
+        blockers.push(resolved.finding);
+      }
+      return true;
+    }
+
+    const relPosix = path.relative(realStageDir, resolved.resolvedPath).replace(/\\/g, "/");
+    if (validatedWasmResolvedPaths.has(resolved.resolvedPath)) {
+      localFetchTargets.add(relPosix);
+      return true;
+    }
+    validatedWasmResolvedPaths.add(resolved.resolvedPath);
+
+    let statSize = 0;
+    let headerValid = false;
+    try {
+      const st = fs.statSync(resolved.resolvedPath);
+      statSize = st.size;
+      if (statSize <= MAX_WASM_FILE_BYTES) {
+        const fd = fs.openSync(resolved.resolvedPath, "r");
+        try {
+          const hdr = Buffer.alloc(8);
+          const n = fs.readSync(fd, hdr, 0, 8, 0);
+          headerValid = isValidWasmHeaderBytes(hdr.subarray(0, n));
+        } finally {
+          fs.closeSync(fd);
+        }
+      }
+    } catch {
+      headerValid = false;
+    }
+
+    if (statSize > MAX_WASM_FILE_BYTES) {
+      pushWorkerPolicyBlocker({
+        code: "WASM_SIZE_LIMIT_EXCEEDED",
+        message: `WebAssembly binary "${relPosix}" (${statSize} bytes) exceeds Phase 10C 25 MB limit (${MAX_WASM_FILE_BYTES} bytes).`,
+        reference: relPosix,
+        fileRel,
+        line,
+        column: col,
+      });
+      return true;
+    }
+
+    if (!headerValid) {
+      pushWorkerPolicyBlocker({
+        code: "INVALID_WASM_BINARY",
+        message: `WebAssembly binary "${relPosix}" failed 8-byte WASM magic/version header verification.`,
+        reference: relPosix,
+        fileRel,
+        line,
+        column: col,
+        isCspHazard: true,
+      });
+      return true;
+    }
+
+    localFetchTargets.add(relPosix);
     findings.push({
       id: nextId(),
-      classification: "external_remote_api",
+      classification: "local_fetch_asset",
       sourceKind,
       file: fileRel,
       line,
       column: col,
       rawSpecifier: raw,
-      isExternal: EXTERNAL_URL_RE.test(raw),
-      isCspHazard: true,
+      resolvedLocalRelPath: relPosix,
+      isExternal: false,
       canResolveViaCatalog: false,
       canResolveViaOnDemand: false,
       requiresUserPackage: false,
-      message: `WASM execution ("${raw}") is out of Sprint 9 scope.`,
+      message: `Verified Phase 10C local single-threaded WASM binary "${relPosix}" (${statSize} bytes).`,
     });
     return true;
   };
@@ -683,9 +831,10 @@ export function scanCompositionDependencies(
     treatLocalAsFetchTarget?: boolean;
   }): void => {
     const raw = params.raw.trim();
-    if (!raw || SKIP_SCHEME_RE.test(raw)) return;
+    if (!raw) return;
     if (handleHardcodedMfAsset(raw, params.fileRel, params.line, params.column, params.sourceKind)) return;
-    if (handleWasmCheck(raw, params.fileRel, params.line, params.column, params.sourceKind)) return;
+    if (handleWasmCheck(raw, params.baseDir, params.fileRel, params.line, params.column, params.sourceKind)) return;
+    if (SKIP_SCHEME_RE.test(raw)) return;
 
     if (EXTERNAL_URL_RE.test(raw)) {
       const isMediaOrFont =
@@ -1363,16 +1512,40 @@ export function scanCompositionDependencies(
             column: col,
             isCspHazard: true,
           });
+        } else if (propName === "SharedArrayBuffer" || propName === "Atomics") {
+          pushWorkerPolicyBlocker({
+            code: "UNSUPPORTED_WASM_SHARED_MEMORY",
+            message: `${propName} access at ${fileRel}:${line} is disallowed in Phase 10C (single-threaded WASM only).`,
+            reference: propName,
+            fileRel,
+            line,
+            column: col,
+            isCspHazard: true,
+          });
         }
       },
       Identifier(node, _state, ancestors) {
-        if (node.name !== "SharedWorker") return;
+        if (node.name !== "SharedWorker" && node.name !== "SharedArrayBuffer" && node.name !== "Atomics") {
+          return;
+        }
         const parent = ancestors[ancestors.length - 2];
         if (
           (parent?.type === "NewExpression" && parent.callee === node) ||
           (parent?.type === "MemberExpression" && !parent.computed && parent.property === node) ||
           (parent?.type === "Property" && !parent.computed && parent.key === node && !parent.shorthand)
         ) {
+          return;
+        }
+        if (node.name === "SharedArrayBuffer" || node.name === "Atomics") {
+          pushWorkerPolicyBlocker({
+            code: "UNSUPPORTED_WASM_SHARED_MEMORY",
+            message: `${node.name} reference at ${fileRel}:${absLine(node.loc?.start.line)} is disallowed in Phase 10C (single-threaded WASM only).`,
+            reference: node.name,
+            fileRel,
+            line: absLine(node.loc?.start.line),
+            column: absCol(node.loc?.start.column),
+            isCspHazard: true,
+          });
           return;
         }
         pushWorkerPolicyBlocker({
@@ -1388,6 +1561,18 @@ export function scanCompositionDependencies(
       NewExpression(node) {
         const line = absLine(node.loc?.start.line);
         const col = absCol(node.loc?.start.column);
+        if (isWebAssemblyMemorySharedNode(node)) {
+          pushWorkerPolicyBlocker({
+            code: "UNSUPPORTED_WASM_SHARED_MEMORY",
+            message: `Shared WebAssembly.Memory({ shared: true }) at ${fileRel}:${line} is disallowed in Phase 10C.`,
+            reference: "WebAssembly.Memory({ shared: true })",
+            fileRel,
+            line,
+            column: col,
+            isCspHazard: true,
+          });
+          return;
+        }
         if (node.callee.type !== "Identifier") return;
         const ctor = node.callee.name;
 
@@ -1519,7 +1704,7 @@ export function scanCompositionDependencies(
             return;
           }
 
-          if (handleWasmCheck(trimmed, fileRel, line, col, "worker")) {
+          if (handleWasmCheck(trimmed, runtimeResolveBaseDir, fileRel, line, col, "worker")) {
             return;
           }
 
@@ -1552,10 +1737,58 @@ export function scanCompositionDependencies(
           });
         }
       },
-      Literal(node) {
-        if (typeof node.value === "string" && WASM_PATH_RE.test(node.value)) {
+      Literal(node, _state, ancestors) {
+        const parent = ancestors.length >= 2 ? ancestors[ancestors.length - 2] : undefined;
+        // Skip string fragments inside `+` concatenation (handled holistically by BinaryExpression below)
+        // so dynamic URLs like `prefix + "/model.wasm"` are flagged as dynamic warnings, not UNSAFE_ASSET_PATH.
+        if (parent && parent.type === "BinaryExpression" && parent.operator === "+") {
+          return;
+        }
+        if (
+          typeof node.value === "string" &&
+          (WASM_PATH_RE.test(node.value) || BLOB_OR_DATA_WASM_RE.test(node.value))
+        ) {
           handleWasmCheck(
             node.value,
+            runtimeResolveBaseDir,
+            fileRel,
+            absLine(node.loc?.start.line),
+            absCol(node.loc?.start.column),
+            "runtime_hazard"
+          );
+        }
+      },
+      BinaryExpression(node, _state, ancestors) {
+        if (node.operator !== "+") return;
+        const parent = ancestors.length >= 2 ? ancestors[ancestors.length - 2] : undefined;
+        if (parent && parent.type === "BinaryExpression" && parent.operator === "+") {
+          return;
+        }
+        const resolved = getStaticStringFromAstNode(node);
+        if (
+          resolved !== null &&
+          (WASM_PATH_RE.test(resolved) || BLOB_OR_DATA_WASM_RE.test(resolved))
+        ) {
+          handleWasmCheck(
+            resolved,
+            runtimeResolveBaseDir,
+            fileRel,
+            absLine(node.loc?.start.line),
+            absCol(node.loc?.start.column),
+            "runtime_hazard"
+          );
+        }
+      },
+      TemplateLiteral(node) {
+        if (node.expressions.length > 0) return;
+        const resolved = getStaticStringFromAstNode(node);
+        if (
+          resolved !== null &&
+          (WASM_PATH_RE.test(resolved) || BLOB_OR_DATA_WASM_RE.test(resolved))
+        ) {
+          handleWasmCheck(
+            resolved,
+            runtimeResolveBaseDir,
             fileRel,
             absLine(node.loc?.start.line),
             absCol(node.loc?.start.column),

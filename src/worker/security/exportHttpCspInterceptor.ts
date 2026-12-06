@@ -10,6 +10,7 @@ import {
 export interface ExportHttpCspTelemetry {
   injectedScriptCspCount: number;
   injectedHtmlCspCount: number;
+  injectedWasmMimeCount: number;
 }
 
 interface ExportHttpCspContext {
@@ -25,6 +26,7 @@ const WRITE_HEAD_WRAPPED_SYMBOL = Symbol.for("mf.exportHttpCspWriteHeadWrapped")
 
 const WORKER_SCRIPT_EXTS = new Set([".js", ".mjs", ".cjs"]);
 const HTML_EXTS = new Set([".html", ".htm"]);
+const WASM_EXT = ".wasm";
 
 function isLoopbackAddress(addr: string | undefined): boolean {
   if (!addr) return false;
@@ -32,30 +34,38 @@ function isLoopbackAddress(addr: string | undefined): boolean {
 }
 
 function resolveRequestPolicyHeaders(rawUrl: string | undefined): {
-  kind: "script" | "html" | null;
+  kind: "script" | "html" | "wasm" | null;
   cspValue: string | null;
+  contentType: string | null;
 } {
   const cleanUrl = (rawUrl ?? "/").split(/[?#]/, 1)[0] || "/";
   const normalizedPath = cleanUrl === "/" ? "/index.html" : cleanUrl;
   const ext = path.posix.extname(normalizedPath).toLowerCase();
 
   if (WORKER_SCRIPT_EXTS.has(ext)) {
-    return { kind: "script", cspValue: EXPORT_WORKER_SCRIPT_HTTP_CSP };
+    return { kind: "script", cspValue: EXPORT_WORKER_SCRIPT_HTTP_CSP, contentType: null };
   }
   if (HTML_EXTS.has(ext)) {
-    return { kind: "html", cspValue: EXPORT_RUNTIME_CSP_VALUE };
+    return { kind: "html", cspValue: EXPORT_RUNTIME_CSP_VALUE, contentType: null };
   }
-  return { kind: null, cspValue: null };
+  if (ext === WASM_EXT) {
+    return { kind: "wasm", cspValue: null, contentType: "application/wasm" };
+  }
+  return { kind: null, cspValue: null, contentType: null };
 }
 
 function stripConflictingHeaderKeys(
-  headersObj: http.OutgoingHttpHeaders | http.OutgoingHttpHeader[]
+  headersObj: http.OutgoingHttpHeaders | http.OutgoingHttpHeader[],
+  overrideContentType: boolean
 ): http.OutgoingHttpHeaders | http.OutgoingHttpHeader[] {
   const blockedLower = new Set([
     "content-security-policy",
     "cache-control",
     "x-content-type-options",
   ]);
+  if (overrideContentType) {
+    blockedLower.add("content-type");
+  }
   if (Array.isArray(headersObj)) {
     const filtered: string[] = [];
     for (let i = 0; i + 1 < headersObj.length; i += 2) {
@@ -77,13 +87,15 @@ function stripConflictingHeaderKeys(
 
 function applySecurityHeadersToResponse(
   res: http.ServerResponse,
-  cspValue: string,
+  cspValue: string | null,
+  contentTypeOverride: string | null,
   argHeaders?: http.OutgoingHttpHeaders | http.OutgoingHttpHeader[]
 ): http.OutgoingHttpHeaders | http.OutgoingHttpHeader[] | undefined {
   for (const existingKey of res.getHeaderNames()) {
     const low = existingKey.toLowerCase();
     if (
-      low === "content-security-policy" ||
+      (cspValue && low === "content-security-policy") ||
+      (contentTypeOverride && low === "content-type") ||
       low === "cache-control" ||
       low === "x-content-type-options"
     ) {
@@ -92,26 +104,23 @@ function applySecurityHeadersToResponse(
   }
 
   if (!argHeaders) {
-    res.setHeader("Content-Security-Policy", cspValue);
+    if (cspValue) res.setHeader("Content-Security-Policy", cspValue);
+    if (contentTypeOverride) res.setHeader("Content-Type", contentTypeOverride);
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     return undefined;
   }
 
-  const cleaned = stripConflictingHeaderKeys(argHeaders);
+  const cleaned = stripConflictingHeaderKeys(argHeaders, Boolean(contentTypeOverride));
   if (Array.isArray(cleaned)) {
-    cleaned.push(
-      "Content-Security-Policy",
-      cspValue,
-      "Cache-Control",
-      "no-store",
-      "X-Content-Type-Options",
-      "nosniff"
-    );
+    if (cspValue) cleaned.push("Content-Security-Policy", cspValue);
+    if (contentTypeOverride) cleaned.push("Content-Type", contentTypeOverride);
+    cleaned.push("Cache-Control", "no-store", "X-Content-Type-Options", "nosniff");
     return cleaned;
   }
 
-  cleaned["Content-Security-Policy"] = cspValue;
+  if (cspValue) cleaned["Content-Security-Policy"] = cspValue;
+  if (contentTypeOverride) cleaned["Content-Type"] = contentTypeOverride;
   cleaned["Cache-Control"] = "no-store";
   cleaned["X-Content-Type-Options"] = "nosniff";
   return cleaned;
@@ -131,8 +140,9 @@ function wrapServerResponseWriteHead(
   if (!isLoopbackAddress(req.socket?.localAddress)) return;
 
   const policy = resolveRequestPolicyHeaders(req.url);
-  if (!policy.kind || !policy.cspValue) return;
+  if (!policy.kind || (!policy.cspValue && !policy.contentType)) return;
   const cspValue = policy.cspValue;
+  const contentTypeOverride = policy.contentType;
   const kind = policy.kind;
 
   const origWriteHead = res.writeHead.bind(res);
@@ -160,10 +170,11 @@ function wrapServerResponseWriteHead(
       counted = true;
       if (kind === "script") ctx.telemetry.injectedScriptCspCount += 1;
       else if (kind === "html") ctx.telemetry.injectedHtmlCspCount += 1;
+      else if (kind === "wasm") ctx.telemetry.injectedWasmMimeCount += 1;
     }
 
     if (typeof statusMessageOrHeaders === "string") {
-      const updated = applySecurityHeadersToResponse(res, cspValue, maybeHeaders);
+      const updated = applySecurityHeadersToResponse(res, cspValue, contentTypeOverride, maybeHeaders);
       return updated
         ? origWriteHead(statusCode, statusMessageOrHeaders, updated)
         : origWriteHead(statusCode, statusMessageOrHeaders);
@@ -172,6 +183,7 @@ function wrapServerResponseWriteHead(
     const updated = applySecurityHeadersToResponse(
       res,
       cspValue,
+      contentTypeOverride,
       statusMessageOrHeaders
     );
     return updated ? origWriteHead(statusCode, updated) : origWriteHead(statusCode);
@@ -248,6 +260,7 @@ export async function withExportHttpCspContext<T>(
     telemetry: {
       injectedScriptCspCount: 0,
       injectedHtmlCspCount: 0,
+      injectedWasmMimeCount: 0,
     },
   };
 

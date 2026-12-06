@@ -55,6 +55,11 @@ describe("Export HTTP CSP Interceptor (Phase 10B Opsi 1A)", () => {
     app.get("/assets/data.json", (c) =>
       c.json({ ok: true })
     );
+    app.get("/assets/motion.wasm", (c) =>
+      c.body(Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]), 200, {
+        "Content-Type": "application/octet-stream",
+      })
+    );
 
     const { result, telemetry } = await withExportHttpCspContext(async () => {
       const server = await new Promise((resolve) => {
@@ -109,6 +114,13 @@ describe("Export HTTP CSP Interceptor (Phase 10B Opsi 1A)", () => {
         assert.equal(jsonRes.headers.get("content-security-policy"), null);
         await jsonRes.json();
 
+        const wasmRes = await fetch(`${base}/assets/motion.wasm?v=1`);
+        assert.equal(wasmRes.status, 200);
+        assert.equal(wasmRes.headers.get("content-type"), "application/wasm");
+        assert.equal(wasmRes.headers.get("cache-control"), "no-store");
+        assert.equal(wasmRes.headers.get("x-content-type-options"), "nosniff");
+        await wasmRes.arrayBuffer();
+
         return "done";
       } finally {
         await closeServer(server);
@@ -118,12 +130,18 @@ describe("Export HTTP CSP Interceptor (Phase 10B Opsi 1A)", () => {
     assert.equal(result, "done");
     assert.equal(telemetry.injectedScriptCspCount, 5); // 4 GET + 1 HEAD
     assert.equal(telemetry.injectedHtmlCspCount, 2); // "/" + "/index.html"
+    assert.equal(telemetry.injectedWasmMimeCount, 1);
   });
 
   it("does NOT modify responses for HTTP servers running outside withExportHttpCspContext", async () => {
     installExportHttpCspHook();
 
-    const outsideServer = http.createServer((_req, res) => {
+    const outsideServer = http.createServer((req, res) => {
+      if ((req.url ?? "").endsWith(".wasm")) {
+        res.writeHead(200, { "Content-Type": "application/octet-stream" });
+        res.end(Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]));
+        return;
+      }
       res.writeHead(200, { "Content-Type": "application/javascript" });
       res.end("self.postMessage('outside');");
     });
@@ -136,6 +154,11 @@ describe("Export HTTP CSP Interceptor (Phase 10B Opsi 1A)", () => {
       assert.equal(res.status, 200);
       assert.equal(res.headers.get("content-security-policy"), null);
       await res.text();
+
+      const wRes = await fetch(`http://127.0.0.1:${port}/assets/outside.wasm`);
+      assert.equal(wRes.status, 200);
+      assert.equal(wRes.headers.get("content-type"), "application/octet-stream");
+      await wRes.arrayBuffer();
     } finally {
       await closeServer(outsideServer);
     }

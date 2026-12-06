@@ -908,8 +908,8 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
             // Entry lockdown shim & blob:/external blocks
             let sharedBracketBlocked = false;
             let swBracketBlocked = false;
-            try { new window["Shared" + "Worker"]("./assets/shared-worker.js"); } catch (e) { sharedBracketBlocked = e && e.name === "SecurityError"; }
-            try { await navigator["service" + "Worker"].register("./assets/sw.js"); } catch (e) { swBracketBlocked = e && e.name === "SecurityError"; }
+            try { new window[["Shared", "Worker"].join("")]("./assets/shared-worker.js"); } catch (e) { sharedBracketBlocked = e && e.name === "SecurityError"; }
+            try { await navigator[["service", "Worker"].join("")].register("./assets/sw.js"); } catch (e) { swBracketBlocked = e && e.name === "SecurityError"; }
 
             const WorkerCtor = globalThis["Wor" + "ker"];
             const blobUrl = URL.createObjectURL(new Blob([blobCanaryJs], { type: "application/javascript" }));

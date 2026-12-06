@@ -788,7 +788,11 @@ export class ProjectWorkspaceManager {
           b.code === "UNSUPPORTED_SHARED_WORKER" ||
           b.code === "UNSUPPORTED_SERVICE_WORKER" ||
           b.code === "UNSUPPORTED_BLOB_WORKER" ||
-          b.code === "UNRESOLVED_DYNAMIC_WORKER"
+          b.code === "UNRESOLVED_DYNAMIC_WORKER" ||
+          b.code === "WASM_SIZE_LIMIT_EXCEEDED" ||
+          b.code === "INVALID_WASM_BINARY" ||
+          b.code === "UNSUPPORTED_BLOB_WASM" ||
+          b.code === "UNSUPPORTED_WASM_SHARED_MEMORY"
       );
       const hasExternalDepCandidates = scanFindings.some(
         (f) =>

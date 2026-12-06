@@ -3,18 +3,37 @@
  * Phase 10B (Controlled Dedicated Local Web Worker in Preview & Export).
  */
 
+export const MAX_WASM_FILE_BYTES = 25 * 1024 * 1024; // 26,214,400 bytes
+
+/**
+ * Validates the 8-byte WebAssembly binary magic header (`\0asm` + version `1`).
+ */
+export function isValidWasmHeaderBytes(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 8 &&
+    bytes[0] === 0x00 &&
+    bytes[1] === 0x61 &&
+    bytes[2] === 0x73 &&
+    bytes[3] === 0x6d &&
+    bytes[4] === 0x01 &&
+    bytes[5] === 0x00 &&
+    bytes[6] === 0x00 &&
+    bytes[7] === 0x00
+  );
+}
+
 export const EXPORT_RUNTIME_CSP_VALUE =
-  "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none';";
+  "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none';";
 
 export const EXPORT_RUNTIME_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${EXPORT_RUNTIME_CSP_VALUE}" />`;
 
 export const EXPORT_WORKER_SCRIPT_HTTP_CSP =
-  "default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';";
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';";
 
 export function buildPreviewEntryCsp(expectedOrigin: string): string {
   return [
     "default-src 'none'",
-    `script-src 'unsafe-inline' ${expectedOrigin}`,
+    `script-src 'unsafe-inline' ${expectedOrigin} 'wasm-unsafe-eval'`,
     `style-src 'unsafe-inline' ${expectedOrigin}`,
     `img-src data: blob: ${expectedOrigin}`,
     `font-src data: ${expectedOrigin}`,
@@ -31,7 +50,7 @@ export function buildPreviewEntryCsp(expectedOrigin: string): string {
 export function buildPreviewWorkerScriptCsp(expectedOrigin: string): string {
   return [
     "default-src 'none'",
-    `script-src ${expectedOrigin}`,
+    `script-src ${expectedOrigin} 'wasm-unsafe-eval'`,
     `connect-src ${expectedOrigin}`,
     "worker-src 'none'",
     "frame-src 'none'",

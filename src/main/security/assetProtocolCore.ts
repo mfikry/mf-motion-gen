@@ -6,6 +6,8 @@ import {
   buildPreviewEntryCsp,
   buildPreviewWorkerScriptCsp,
   injectHtmlHeadPrefix,
+  isValidWasmHeaderBytes,
+  MAX_WASM_FILE_BYTES,
   WORKER_LOCKDOWN_SCRIPT_TAG,
 } from "../../shared/workerSecurityContracts.js";
 
@@ -33,6 +35,7 @@ export const PREVIEW_ASSET_MIME_MAP: Record<string, string> = {
   ".wav": "audio/wav",
   ".json": "application/json; charset=utf-8",
   ".glb": "model/gltf-binary",
+  ".wasm": "application/wasm",
 };
 
 export interface ParsedAssetUrlResult {
@@ -377,6 +380,22 @@ export async function evaluateAssetProtocolRequest(
     if (!fileStats.isFile()) {
       await fileHandle.close();
       return new Response("Access Denied: Not a Regular File", { status: 403 });
+    }
+    if (ext === ".wasm") {
+      if (fileStats.size > MAX_WASM_FILE_BYTES) {
+        await fileHandle.close();
+        return new Response("Payload Too Large: WASM artifact exceeds 25 MB Phase 10C cap", {
+          status: 413,
+        });
+      }
+      const headerBuf = Buffer.alloc(8);
+      const { bytesRead } = await fileHandle.read(headerBuf, 0, 8, 0);
+      if (!isValidWasmHeaderBytes(headerBuf.subarray(0, bytesRead))) {
+        await fileHandle.close();
+        return new Response("Unsupported Media Type: Invalid WebAssembly binary header", {
+          status: 415,
+        });
+      }
     }
   } catch (err) {
     await fileHandle.close();

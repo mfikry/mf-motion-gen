@@ -2,8 +2,8 @@
 
 > - **Status Dokumen:** Permanent Project Context, Architecture, & Role Instruction File
 > - **Project:** MF Motion Gen 2.0 (`F:\PROJECT\MF Motion Gen`)
-> - **Baseline Terakhir:** `main` @ `385e53f` (Sprint 10A `CONDITIONAL PASS`) + **Phase 10B (`Opsi 1A + Opsi 2A`)**
-> - **Terakhir Diverifikasi:** 5 Desember 2026 (pasca verifikasi lengkap Phase 10B: `104/104` unit `PASS`, `18/18` E2E `PASS`)
+> - **Baseline Terakhir:** `main` @ `363a370` (**Phase 10B `Opsi 1A + Opsi 2A`** `PASS`) + **Phase 10C (Controlled Local Single-Threaded WASM)** (*implemented & verified, awaiting PO commit authorization*)
+> - **Terakhir Diverifikasi:** 5 Desember 2026 (pasca verifikasi Phase 10C: `105/105` unit `PASS`, `localwasm` E2E `PASS`, `4/4` impacted regression E2E `PASS`)
 
 ---
 
@@ -104,7 +104,8 @@ Bukan bagian dari scope awal: built-in AI prompt-to-motion generator, koneksi la
 | **Sprint 8** | `1b80de8` | Batch HTML Import & Multi-Composition Workspace (`projectWorkspaceManager.ts`, `compositionMetadata.ts`), pengelolaan hingga 100 komposisi dalam satu project, isolasi switching preview, dan sinkronisasi status antrean per komposisi. |
 | **Sprint 9 & Stabilization** | `6044134` | Hybrid Dependency Manager offline-first (`resources/deps-catalog/`, on-demand `GLTFLoader`, cache Main SHA-256, `dependencyScanner.ts`), `BatchRenderOrchestrator` (kapasitas antrean dinamis startup `16..48` berdasarkan investigasi `docs/QUEUE_CAPACITY_INVESTIGATION.md`), custom output folder picker, 4 parity gate WebGL/Lottie/Canvas (`compositionParityVerifier.ts`), UI Indonesia konsisten (`docs/INDONESIAN_UI_GLOSSARY.md`), stabilisasi 4K viewport, large-folder exclusion (`252` discovered / `5` staged), dan perbaikan overlay dropdown (`dropdownOverlayVerification.mjs`). |
 | **Sprint 10A** | `385e53f` | Investigasi Passive Online Preview (`docs/sprint10/SPRINT10_ARCHITECTURE_INVESTIGATION.md`, `SPRINT10_PHASE10A_TECHNICAL_DESIGN.md` Round 6.4.1) -> Gate 0 PoC (`poc/sprint10-gate0/`) gagal pada `OPEN BLOCKER #1` -> PO memilih **Candidate D (Offline-first)** (`2026-12-02`) -> PoC isolasi Preview + mitigasi DNS (`M1`–`M6`) gagal untuk dynamic `dns-prefetch` -> PO memilih **Option A (Accept Residual DNS Risk)** (`2026-12-03`) -> **Worker Isolation (`worker-src 'none'`) + hapus Blackhole Proxy** (`2026-12-04`) -> `E2E-04` (`task-10092`, `10256`), 9 vektor Export (`task-10251`, `10286`), 13/13 regression E2E (`task-10323`–`10427`), & **Option B `§25 #4`**. Ditutup **`CONDITIONAL PASS`**. |
-| **Phase 10B** | Pasca-`385e53f` | PoC Dedicated Local Web Worker (`poc/sprint10b-worker-poc/`, `task-10763`) membuktikan `<meta>` CSP bocor `7` TCP hits di Export & nested `blob:` worker, sedangkan HTTP CSP header pada `.js`/`.mjs` menutup ke `0` hits -> PO mengesahkan **`Opsi 1A + Opsi 2A`** + 3 poin `§8` (`docs/sprint10/SPRINT10_PHASE10B_TECHNICAL_DESIGN.md`) -> implementasi `exportHttpCspInterceptor.ts` (zero `node_modules/` patch), `workerSecurityContracts.ts`, Preview/Export HTTP CSP + lockdown shim `SharedWorker`/`ServiceWorker`, static AST guard (`dependencyScanner.ts`), `104/104` unit tests (`task-11022`), `E2E-04` Phase 10B (`task-11115`, `SSIM >= 0.9987`, `0` sentinel hits), dan **`17/17` offline E2E regression `PASS`** (`task-11122`, `11126`, `11132`, `11133`, `11195`, `11257`). |
+| **Phase 10B** | `363a370` | PoC Dedicated Local Web Worker (`poc/sprint10b-worker-poc/`, `task-10763`) membuktikan `<meta>` CSP bocor `7` TCP hits di Export & nested `blob:` worker, sedangkan HTTP CSP header pada `.js`/`.mjs` menutup ke `0` hits -> PO mengesahkan **`Opsi 1A + Opsi 2A`** + 3 poin `§8` (`docs/sprint10/SPRINT10_PHASE10B_TECHNICAL_DESIGN.md`) -> implementasi `exportHttpCspInterceptor.ts` (zero `node_modules/` patch), `workerSecurityContracts.ts`, Preview/Export HTTP CSP + lockdown shim `SharedWorker`/`ServiceWorker`, static AST guard (`dependencyScanner.ts`), `104/104` unit tests (`task-11022`), `E2E-04` Phase 10B (`task-11115`, `SSIM >= 0.9987`, `0` sentinel hits), dan **`17/17` offline E2E regression `PASS`** (`task-11122`, `11126`, `11132`, `11133`, `11195`, `11257`). |
+| **Phase 10C** | Pasca-`363a370` | **Controlled Local Single-Threaded WASM** (`docs/sprint10/SPRINT10_PHASE10C_TECHNICAL_DESIGN.md`): mengizinkan `.wasm` lokal statis (`<= 25 MB`, validasi 8-byte `\0asm\x01\x00\x00\x00`) di Entry HTML & Dedicated Worker (`'wasm-unsafe-eval'` tanpa `'unsafe-eval'`, tanpa COOP/COEP), `application/wasm` MIME di `assetProtocolCore.ts` dan `@hono/node-server` override di `exportHttpCspInterceptor.ts` (tanpa patch `node_modules/`), preflight + auto-staging `.wasm` + blokir `blob:`/`data:`/external/`SharedArrayBuffer`/`Atomics`/`WebAssembly.Memory({ shared: true })` di `dependencyScanner.ts` + recursive `+` string folding; terverifikasi `105/105` unit (`task-11484`), `localwasm` E2E (`task-11494`, Preview vs Export SSIM `0.998675–0.998706`, `BIT_IDENTICAL`, `0` hits), serta `4/4` impacted regression (`e2e04`, `sprint2`, `sprint4`, `sprint9`). |
 
 ---
 
@@ -123,6 +124,7 @@ Jangan membuka kembali, membatalkan, atau mengubah keputusan di bawah ini tanpa 
 | 7 | **Kewajiban Blackhole Proxy Dihapus** (`2026-12-04`) | Kewajiban `session.setProxy("<-loopback>")` (warisan desain transport online) dihapus dari acceptance criteria Candidate D dan diganti acceptance criterion berbasis perilaku isolasi (`CSP` + `webRequest.onBeforeRequest` + uji loopback/LAN). Kedua mekanisme tidak boleh diklaim setara secara teknis. | **FINAL & TERVERIFIKASI** (`task-9541`: `0` hits ke `127.0.0.1`, `localhost`, `[::1]`, LAN `192.168.1.100`). |
 | 8 | **§25 #4 Option B — Behavior-Based Acceptance** (`2026-12-04`) | Blokir Online Export dinilai berdasarkan **perilaku aktual yang diterapkan & teruji**, bukan keberadaan konstanta literal `ONLINE_EXPORT_DEFERRED_TO_10D` atau parameter `{ context: "export" }` di `src/`. `ONLINE_EXPORT_DEFERRED_TO_10D` adalah roadmap/status marker Phase 10D; `IT-06` tetap `NOT RUN`/`NOT APPLICABLE` & tidak memblokir `§25 #4`; `benchmark4KStatus: SKIPPED_BY_DEFAULT` dipisahkan sebagai evaluasi performa opsional; **tidak ada kode baru**. | **TERVERIFIKASI SELESAI DI REPO & DOKUMENTASI.** Tercatat di `SPRINT10_PHASE10A_TECHNICAL_DESIGN.md` & `SPRINT10A_CANDIDATE_D_FINAL_GATE_ASSESSMENT.md`. |
 | 9 | **Phase 10B — `Opsi 1A + Opsi 2A` + `§8` Trade-Offs** (`2026-12-05`) | Membuka **Dedicated Local File Worker** (`new Worker("./...")` classic `.js` & module `.mjs`) dengan kontrak: **1)** HTTP `Content-Security-Policy` wajib (`worker-src 'none'`, `connect-src`, `script-src`) pada `.js`/`.mjs`/`.cjs` di Preview & Export tanpa menyentuh `node_modules/`; **2)** Inline `<head>` lockdown shim menutup `SharedWorker` & `ServiceWorker`; **3)** Ekstensi worker di Preflight & Preview dibatasi `.js`/`.mjs` saja; **4)** Kontrak `E2E-04` diperbarui ke Phase 10B (dokumen 10A tetap historis). `.wasm` tetap di **Phase 10C**. | **FINAL, TERIMPLEMENTASI, & VERIFIED `PASS`** (`104/104` unit, `E2E-04` Phase 10B `PASS`, `17/17` regression `PASS`). Acuan: [SPRINT10_PHASE10B_TECHNICAL_DESIGN.md](docs/sprint10/SPRINT10_PHASE10B_TECHNICAL_DESIGN.md). |
+| 10 | **Phase 10C — Controlled Local Single-Threaded `.wasm`** (`2026-12-05`) | Membuka `.wasm` lokal statis (`<= 25 MB`, 8-byte `\0asm\x01\x00\x00\x00`) di halaman & Dedicated Worker memakai `'wasm-unsafe-eval'` (tanpa `'unsafe-eval'`, tanpa COOP/COEP), `application/wasm` MIME di Preview & Export (tanpa patch `node_modules/`), blokir keras `blob:`/`data:`/external `.wasm` + `SharedArrayBuffer`/`Atomics`/`WebAssembly.Memory({ shared: true })`, serta mempertahankan blokir `.wasm` di `.tgz` TAR (`S9-20`). | **FINAL, TERIMPLEMENTASI, & VERIFIED `PASS`** (`105/105` unit, `localwasm` E2E `PASS`, `4/4` impacted regression `PASS`). Acuan: [SPRINT10_PHASE10C_TECHNICAL_DESIGN.md](docs/sprint10/SPRINT10_PHASE10C_TECHNICAL_DESIGN.md). |
 
 ---
 
@@ -148,19 +150,20 @@ Aturan keras saat membaca evidence: **jangan pernah mencampur status `PASS`, `CO
 
 ---
 
-## F. CURRENT PROJECT STATUS (SNAPSHOT 5 DESEMBER 2026 — PASCA PHASE 10B)
+## F. CURRENT PROJECT STATUS (SNAPSHOT 5 DESEMBER 2026 — PASCA PHASE 10C)
 
 ### 1. Ringkasan Gate & Status Aktual
 
 - **Sprint 10A (Candidate D Baseline):** `385e53f` (**`CONDITIONAL PASS`** — `§25` blocker mandatory `PASS`; redirect chain `ISO-RED-01..03` = `INCONCLUSIVE`; transport online & Online Export tetap `DEFERRED / BLOCKED` ke Phase 10D).
-- **Phase 10B (Controlled Dedicated Local Web Worker, `Opsi 1A + Opsi 2A`):** **Terimplementasi & Terverifikasi `PASS`** (`npm run typecheck` & `build` `PASS`, `104/104` unit tests `PASS` pada `16` suites, `E2E-04` Phase 10B `PASS` dengan `0` TCP/HTTP/WS sentinel hits dan Preview vs Export SSIM `>= 0.9987`, serta **`17/17` offline E2E regression Sprint 1–9 `PASS`** pada host bersih).
+- **Phase 10B (Controlled Dedicated Local Web Worker, `Opsi 1A + Opsi 2A`):** `363a370` (**Terimplementasi & Terverifikasi `PASS`** — `104/104` unit `PASS`, `E2E-04` Phase 10B `PASS`, `17/17` regression `PASS`).
+- **Phase 10C (Controlled Local Single-Threaded WASM):** **Terimplementasi & Terverifikasi `PASS`** (`npm run typecheck` & `build` `PASS`, `105/105` unit tests `PASS`, `localwasm` E2E `PASS` dengan Preview vs Export SSIM `0.998675–0.998706`, repeat `BIT_IDENTICAL`, `0` sentinel hits, serta **`4/4` impacted E2E regression `PASS`**: `e2e04`, `sprint2`, `sprint4`, `sprint9`; siap di-commit setelah otorisasi PO).
 - **`benchmark4KStatus` (`sprint6d`):** Tetap **`SKIPPED_BY_DEFAULT`** (hanya berjalan jika `MF_RUN_4K_BENCHMARK=1`).
 
 ### 2. Remaining Open Tracks & Minor Limitations
 
 1. **Teknis / Pengujian Terbuka:**
-   - **Phase 10C:** Controlled Local `.wasm` Preflight + Runtime CSP/Parity (`UNSUPPORTED_WASM_SPRINT9` masih memblokir `.wasm`).
    - **Phase 10D:** Passive Online Preview & Online Export (termasuk `EgressPolicyEngine`, `PinnedDnsResolver`, `HTTPS Gateway`, `Consent Ledger`, `.mfproj` v2, & `26` Online Transport tests).
+   - **WASM Threads (`SharedArrayBuffer` / COOP+COEP) & `.tgz` `.wasm`:** Tetap **Non-Goal / Diblokir** di Phase 10C.
    - **Redirect Chain (`ISO-RED-01`..`03`):** Tetap `INCONCLUSIVE` di Preview offline.
    - **4K30/4K60 Benchmark (`sprint6d`):** `SKIPPED_BY_DEFAULT` (fungsional 4K render teruji di `stabilization`, benchmark throughput 4K belum dijalankan).
    - **Phase 6 Release Blockers:** Review legal/bundling FFmpeg komersial, clean Windows machine testing & installer, cakupan resmi Canvas `renderFrame` & WebM/VP9 alpha, audio passthrough/sync.
@@ -169,8 +172,9 @@ Aturan keras saat membaca evidence: **jangan pernah mencampur status `PASS`, `CO
 
 ### 3. Next Decisions for Product Owner
 
-1. **Prioritas Track Berikutnya:** lanjut ke **Phase 10C (Local `.wasm`)**, **Phase 10D (Online Preview/Export)**, **Manual UAT**, atau **Phase 6 Release Readiness**.
-2. **Opsional Benchmark 4K:** apakah perlu eksekusi `MF_RUN_4K_BENCHMARK=1` pada sprint berikutnya.
+1. **Otorisasi Commit Phase 10C:** persetujuan `git commit` perubahan Phase 10C ke `main`.
+2. **Prioritas Track Berikutnya:** lanjut ke **Phase 10D (Online Preview/Export)**, **Manual UAT**, atau **Phase 6 Release Readiness**.
+3. **Opsional Benchmark 4K:** apakah perlu eksekusi `MF_RUN_4K_BENCHMARK=1` pada sprint berikutnya.
 
 ---
 

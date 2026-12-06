@@ -242,14 +242,16 @@ describe("Sprint 9 Phase 9A — AST Dependency Scanner & Local Fetch Security", 
     assert.equal(servedHtmlBody.includes("https://evil.example"), false, "Conflicting author CSP meta must be stripped in Preview");
     assert.equal(servedHtmlBody.includes("Content-Security-Policy"), false);
 
-    // Remote fetch, WebSocket, wasm, and hardcoded mf-asset:// must be blocked in preflight
+    // Remote fetch, WebSocket, corrupt/blob wasm, and hardcoded mf-asset:// must be blocked in preflight
     const badStage = makeComp("bad-remote-wasm", {
+      "corrupt.wasm": "NOT_WASM",
       "index.html": `<!doctype html><html><body>
         <script>
           window.__timelines = { main: {} };
           fetch("https://api.example.com/live.json");
           new WebSocket("wss://stream.example.com");
-          fetch("./engine.wasm");
+          fetch("./corrupt.wasm");
+          fetch("blob:https://example.com/engine.wasm");
           fetch("mf-asset://abc/data.json");
         </script>
       </body></html>`,
@@ -258,7 +260,8 @@ describe("Sprint 9 Phase 9A — AST Dependency Scanner & Local Fetch Security", 
     assert.equal(badPreflight.ok, false);
     assert.ok((badPreflight.dependencyScan?.remoteApiCount ?? 0) >= 2);
     assert.ok(badPreflight.blockers.some((b) => b.code === "EXTERNAL_NETWORK_DISALLOWED"));
-    assert.ok(badPreflight.blockers.some((b) => b.code === "UNSUPPORTED_WASM_SPRINT9"));
+    assert.ok(badPreflight.blockers.some((b) => b.code === "INVALID_WASM_BINARY"));
+    assert.ok(badPreflight.blockers.some((b) => b.code === "UNSUPPORTED_BLOB_WASM"));
     assert.ok(badPreflight.blockers.some((b) => b.code === "HARDCODED_MF_ASSET_DISALLOWED"));
     assert.ok(buildPreviewEntryCsp(origin).includes(`connect-src ${origin}`));
   });

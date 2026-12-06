@@ -26,7 +26,9 @@
     "test:e2e:batch23": "node scripts/run-electron-e2e.mjs batch23",
     "test:e2e:batch100": "node scripts/run-electron-e2e.mjs batch100",
     "test:e2e:dyncap": "node scripts/run-electron-e2e.mjs dyncap",
-    "test:e2e:dropdown": "node scripts/run-electron-e2e.mjs dropdown"
+    "test:e2e:dropdown": "node scripts/run-electron-e2e.mjs dropdown",
+    "test:e2e:e2e04": "node scripts/run-electron-e2e.mjs e2e04",
+    "test:e2e:localwasm": "node scripts/run-electron-e2e.mjs localwasm"
   },
   "dependencies": {
     "@hyperframes/engine": "0.9.93",
