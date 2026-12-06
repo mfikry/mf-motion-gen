@@ -1,0 +1,43 @@
+appId: com.mfmotiongen.studio
+productName: MF Motion Gen
+copyright: Copyright © 2026 MF Motion Gen Contributors
+directories:
+  output: release
+asar: true
+asarUnpack:
+  - dist/worker/**
+  - node_modules/@hyperframes/**
+files:
+  - dist/**/*
+  - src/renderer/index.html
+  - package.json
+  - "!**/*.ts"
+  - "!tests/**"
+  - "!poc/**"
+  - "!spikes/**"
+  - "!tmp/**"
+  - "!renders/**"
+  - "!docs/**"
+  - "!scripts/**"
+extraResources:
+  - from: resources/deps-catalog
+    to: deps-catalog
+  - from: build-resources/win-x64/bin
+    to: bin
+  - from: THIRD_PARTY_LICENSES.txt
+    to: THIRD_PARTY_LICENSES.txt
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: MF-Motion-Gen-Setup-${version}-${arch}.${ext}
+portable:
+  artifactName: MF-Motion-Gen-Portable-${version}-${arch}.${ext}

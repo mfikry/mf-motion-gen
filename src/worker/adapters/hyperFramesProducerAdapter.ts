@@ -35,6 +35,11 @@ import {
   installExportHttpCspHook,
   withExportHttpCspContext,
 } from "../security/exportHttpCspInterceptor.js";
+import {
+  resolveFfmpegBinaryPath,
+  resolveFfprobeBinaryPath,
+  resolvePinnedChromeCandidates,
+} from "../../shared/runtimePaths.js";
 import { purgeSessionDirectorySync } from "../../main/import/sessionFsUtils.js";
 import {
   collectReferencedRelativePaths,
@@ -64,21 +69,7 @@ export interface IMotionProducerAdapter {
  * and finally @hyperframes/engine's own discovery helper.
  */
 export function resolvePinnedChromePath(overridePath?: string): string {
-  const candidates: string[] = [];
-  if (overridePath) candidates.push(overridePath);
-  if (process.env.MF_CHROME_PATH) candidates.push(process.env.MF_CHROME_PATH);
-
-  const pinnedCachePath = path.join(
-    os.homedir(),
-    ".cache",
-    "hyperframes",
-    "chrome",
-    "chrome-headless-shell",
-    `win64-${PINNED_RUNTIME.chromeHeadlessShellVersion}`,
-    "chrome-headless-shell-win64",
-    "chrome-headless-shell.exe"
-  );
-  candidates.push(pinnedCachePath);
+  const candidates = resolvePinnedChromeCandidates(overridePath);
 
   const engineDetected = resolveHeadlessShellPath();
   if (engineDetected) candidates.push(engineDetected);
@@ -374,6 +365,15 @@ export class HyperFramesProducerAdapter implements IMotionProducerAdapter {
     callbacks.assertWorkerJobActive(request.jobId);
     emitStageProgress("producer_init", "Producer Initializing", 0.01);
     await yieldEventLoop();
+
+    const resolvedFfmpeg = resolveFfmpegBinaryPath();
+    if (path.isAbsolute(resolvedFfmpeg) && fs.existsSync(resolvedFfmpeg) && !process.env.HYPERFRAMES_FFMPEG_PATH) {
+      process.env.HYPERFRAMES_FFMPEG_PATH = resolvedFfmpeg;
+    }
+    const resolvedFfprobe = resolveFfprobeBinaryPath();
+    if (path.isAbsolute(resolvedFfprobe) && fs.existsSync(resolvedFfprobe) && !process.env.HYPERFRAMES_FFPROBE_PATH) {
+      process.env.HYPERFRAMES_FFPROBE_PATH = resolvedFfprobe;
+    }
 
     const chromePath = resolvePinnedChromePath(request.chromePath);
     const stagedExport = await prepareExportIsolatedStage(request.stageDir, entryFile, request.jobId, {

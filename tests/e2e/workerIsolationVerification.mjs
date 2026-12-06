@@ -446,13 +446,20 @@ function writeParityWorkerComposition(stageDir, channelName) {
           return { cr, mr };
         };
 
+        let lastSeekPromise = Promise.resolve();
+        const invokePaint = (tSec) => {
+          const p = paintAt(tSec);
+          lastSeekPromise = p.then(() => undefined, () => undefined);
+          return p;
+        };
         window.__hf = window.__hf || {};
-        window.__hf.seek = (tSec) => paintAt(tSec);
-        window.renderFrame = (tSec) => paintAt(tSec);
+        window.__hf.seek = (tSec) => invokePaint(tSec);
+        window.__hfWaitForSeekCompletion = () => lastSeekPromise;
+        window.renderFrame = (tSec) => invokePaint(tSec);
         window.__timelines = {
           main: {
             duration: () => 0.5,
-            seek: (tSec) => paintAt(tSec),
+            seek: (tSec) => invokePaint(tSec),
           }
         };
       </script>

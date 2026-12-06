@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { resolveFfmpegBinaryPath, resolveFfprobeBinaryPath } from "../../shared/runtimePaths.js";
 import { frameToTimeSec } from "../../shared/frameMath.js";
 import type { FpsFraction } from "../../shared/renderContracts.js";
 
@@ -274,7 +275,7 @@ export function probeVideoDetailed(filePath: string): VideoStreamMetadata {
     throw new Error(`Video output file not found for ffprobe: "${filePath}"`);
   }
   const res = spawnSync(
-    "ffprobe",
+    resolveFfprobeBinaryPath(),
     [
       "-v",
       "error",
@@ -347,7 +348,7 @@ export function decodeVideoFrameToPng(
   }
   fs.mkdirSync(path.dirname(outPngPath), { recursive: true });
   const res = spawnSync(
-    "ffmpeg",
+    resolveFfmpegBinaryPath(),
     [
       "-y",
       "-v",
@@ -401,7 +402,7 @@ export function normalizePngToResolution(
     : "format=rgb24";
 
   const res = spawnSync(
-    "ffmpeg",
+    resolveFfmpegBinaryPath(),
     ["-y", "-v", "error", "-i", inPngPath, "-vf", vf, "-frames:v", "1", "-pix_fmt", "rgb24", outPngPath],
     { encoding: "utf8" }
   );
@@ -428,7 +429,7 @@ export function extractRawRgbBuffer(pngPath: string): {
 } {
   const header = resolvePngHeader(fs.readFileSync(pngPath));
   const res = spawnSync(
-    "ffmpeg",
+    resolveFfmpegBinaryPath(),
     ["-v", "error", "-i", pngPath, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
     { maxBuffer: 64 * 1024 * 1024 }
   );
@@ -502,7 +503,7 @@ export function computeFfmpegSsimAndPsnr(
 ): FfmpegVisualMetrics {
   const filterGraph = "[0:v]format=rgb24[ref];[1:v]format=rgb24[tst]";
   const ssimRes = spawnSync(
-    "ffmpeg",
+    resolveFfmpegBinaryPath(),
     ["-i", testPngPath, "-i", refPngPath, "-filter_complex", `${filterGraph};[ref][tst]ssim`, "-f", "null", "-"],
     { encoding: "utf8" }
   );
@@ -516,7 +517,7 @@ export function computeFfmpegSsimAndPsnr(
   }
 
   const psnrRes = spawnSync(
-    "ffmpeg",
+    resolveFfmpegBinaryPath(),
     ["-i", testPngPath, "-i", refPngPath, "-filter_complex", `${filterGraph};[ref][tst]psnr`, "-f", "null", "-"],
     { encoding: "utf8" }
   );
@@ -547,7 +548,7 @@ export function computeVideoFrameHashes(videoPath: string): FrameHashEntry[] {
     throw new Error(`Video not found for frame hashing: "${videoPath}"`);
   }
   const res = spawnSync(
-    "ffmpeg",
+    resolveFfmpegBinaryPath(),
     ["-v", "error", "-i", videoPath, "-f", "framehash", "-hash", "sha256", "-"],
     { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }
   );
@@ -731,7 +732,7 @@ export function extractPngAlphaPlane(rgbaPngPath: string): {
     );
   }
   const res = spawnSync(
-    "ffmpeg",
+    resolveFfmpegBinaryPath(),
     ["-v", "error", "-i", rgbaPngPath, "-vf", "alphaextract", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
     { maxBuffer: 64 * 1024 * 1024 }
   );

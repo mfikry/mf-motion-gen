@@ -17,6 +17,7 @@ import {
   type RenderLogEntry,
   type RenderProgressEvent,
   type RenderQueueItemSnapshot,
+  type RenderQueueItemStatus,
   type RenderQueueSnapshot,
   type RuntimeTelemetrySnapshot,
 } from "../shared/renderContracts.js";
@@ -4200,6 +4201,28 @@ function bindStudioListeners(): void {
       if (state.isDisposed || !res) return;
       delete state.activeProgressByJobId[res.jobId];
       state.renderStartedAtMs = null;
+      const terminalStatus: RenderQueueItemStatus =
+        res.status === "complete" ? "complete" : res.status === "cancelled" ? "cancelled" : "failed";
+      if (state.queueSnapshot) {
+        const idx = state.queueSnapshot.items.findIndex((i) => i.jobId === res.jobId);
+        if (idx !== -1 && state.queueSnapshot.items[idx].status === "rendering") {
+          const items = [...state.queueSnapshot.items];
+          items[idx] = { ...items[idx], status: terminalStatus, finishedAtMs: Date.now(), result: res };
+          state.queueSnapshot = {
+            ...state.queueSnapshot,
+            activeCount: items.filter((i) => i.status === "rendering").length,
+            queuedCount: items.filter((i) => i.status === "queued").length,
+            counts: {
+              queued: items.filter((i) => i.status === "queued").length,
+              rendering: items.filter((i) => i.status === "rendering").length,
+              complete: items.filter((i) => i.status === "complete").length,
+              cancelled: items.filter((i) => i.status === "cancelled").length,
+              failed: items.filter((i) => i.status === "failed").length,
+            },
+            items,
+          };
+        }
+      }
       const hasRemainingQueue = Boolean(
         state.queueSnapshot &&
           state.queueSnapshot.items.some(

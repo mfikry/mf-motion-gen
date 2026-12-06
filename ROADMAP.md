@@ -1,6 +1,6 @@
 # MF Motion Gen 2.0 — Roadmap
 
-**Status:** Phase 3 closed (Accepted); Phase 4 Application Foundation in progress. Progress is gated by evidence, not calendar dates.
+**Status:** Phase 6 — Release Readiness in progress (Sprints 1–10D implemented & verified; PO release scope locked V2.0 to MP4 H.264 + MOV ProRes 4444). Progress is gated by evidence, not calendar dates.
 
 ## Phase 0 — Project foundation
 - [x] Create clean V2 repository and local folder.
@@ -35,28 +35,27 @@
 - **Exit:** visual, parity, determinism, safety, export, and performance gates pass (documented in `poc/hyperframes-spike/POC_FINAL_REVIEW.md` and `poc/hyperframes-spike/reports/POC_ROUND2_REPORT.md`; Phase 3 officially closed and accepted by Product Owner).
 
 ## Phase 4 — Application foundation
-**Current stage:** In preparation / transitioning from Phase 3.
-- [ ] Build Electron + React + TypeScript shell.
-- [ ] Build paste/import/batch-import UX.
-- [ ] Implement source validator and asset packaging.
-- [ ] Integrate isolated preview runtime.
-- [ ] Implement timeline controls and project persistence.
-- **Exit:** end-to-end preview works on benchmark compositions.
+- [x] Build Electron + Vanilla TypeScript DOM Studio shell (`src/renderer/`).
+- [x] Build paste/import/batch-import UX (HTML, Folder, ZIP, up to 100 compositions).
+- [x] Implement source validator, AST scanner, offline dependency catalog, and Phase 10D passive snapshot materializer.
+- [x] Integrate isolated `mf-asset://` `WebContentsView` preview runtime + dedicated local Web Worker + local single-threaded `.wasm`.
+- [x] Implement timeline controls and `.mfproj` v2 project persistence.
+- **Exit:** end-to-end preview & isolation verified across unit + E2E suites.
 
 ## Phase 5 — Render/export workflow
-- [ ] Integrate isolated render worker.
-- [ ] Implement render queue, progress, cancellation, and logs.
-- [ ] Implement MP4 and alpha MOV export.
-- [ ] Validate WebM alpha if still in scope.
-- [ ] Add regression benchmark suite and performance controls.
+- [x] Integrate isolated `utilityProcess` render worker (`RenderCoordinator`, `RenderWorkerHost`, process-tree cleanup).
+- [x] Implement adaptive FIFO render queue, batch orchestrator, telemetry, cancellation, and sanitized logs.
+- [x] Implement MP4 (H.264) and alpha MOV (ProRes 4444 `yuva444p12le`) export + Preview/Export parity gates.
+- [ ] Deferred to V2.1+: WebM/VP9 alpha, Audio Passthrough/Sync, and standalone Canvas `renderFrame` adapter (PO decision `2026-12-06`).
+- [x] Run Phase 6 4K benchmark & full E2E regression sweep (`20/20` E2E + `sprint6d` 4K30/4K60 `COMPLETED`).
 - **Exit:** render/export parity and QA pass.
 
 ## Phase 6 — Release readiness
-- [ ] Test on clean Windows installation.
-- [ ] Audit dependencies and licenses.
-- [ ] Complete security and failure-mode tests.
-- [ ] Product owner reviews all benchmark renders.
-- [ ] Document the supported HTML contract and compatibility matrix.
+- [x] Package Windows NSIS + Portable app (`electron-builder`) and test on Clean `PATH` / isolated appdata simulation (`verify-packaged-app.mjs` `PASS`; physical clean Windows VM install + Authenticode code signing recommended before public launch).
+- [x] Audit dependencies and licenses (`THIRD_PARTY_LICENSES.txt`, FFmpeg GPLv3 CLI notice).
+- [x] Document the supported HTML contract and compatibility matrix (`docs/COMPATIBILITY_MATRIX_V2.md`).
+- [x] Complete Full E2E (`20/20`) + 4K benchmark (`sprint6d`) + clean packaged verification.
+- [ ] Product owner final release sign-off.
 - **Exit:** explicit product-owner approval.
 
 ## Working rule

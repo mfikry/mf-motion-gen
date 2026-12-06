@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MessageChannelMain, utilityProcess } from "electron";
+import { buildWorkerRuntimeEnv } from "../../shared/runtimePaths.js";
 import type {
   MainToWorkerMessage,
   RenderJobRequest,
@@ -146,8 +147,7 @@ export class RenderWorkerHost {
     this.cleanupWorkerProcessTree();
 
     const { port1, port2 } = new MessageChannelMain();
-    const cleanEnv = { ...process.env };
-    delete cleanEnv.ELECTRON_RUN_AS_NODE;
+    const cleanEnv = buildWorkerRuntimeEnv(process.env);
 
     this.intentionalTerminate = false;
     this.stderrTail = "";

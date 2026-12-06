@@ -3,6 +3,7 @@ dist/
 build/
 out/
 release/
+build-resources/
 coverage/
 .env
 .env.*

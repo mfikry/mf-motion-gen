@@ -1,14 +1,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolveBundledCatalogDir } from "../../shared/runtimePaths.js";
 import type {
   CatalogArtifactFileSpec,
   CatalogManifest,
   CatalogPackageEntry,
 } from "../../shared/dependencyContracts.js";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const ALLOWLISTED_ON_DEMAND_CDN_HOSTS = new Set<string>([
   "cdn.jsdelivr.net",
@@ -33,16 +31,7 @@ export interface CuratedAllowlistedArtifact {
 }
 
 export function resolveDefaultCatalogDir(): string {
-  const candidates = [
-    path.resolve(process.cwd(), "resources", "deps-catalog"),
-    path.resolve(__dirname, "..", "..", "..", "resources", "deps-catalog"),
-  ];
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, "catalog-manifest.json"))) {
-      return dir;
-    }
-  }
-  return candidates[0];
+  return resolveBundledCatalogDir();
 }
 
 export class CatalogService {

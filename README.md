@@ -1,18 +1,18 @@
 # MF Motion Gen 2.0
 
-**Status:** Phase 4 — Application Architecture & Foundation (Phase 3 Technology Validation complete & accepted)<br>
+**Status:** Phase 6 — Release Readiness in progress (Sprints 1–10D implemented & verified on `main` @ `c09fe7c`)<br>
 **Target:** Windows desktop<br>
-**Product direction:** Import HTML motion projects → preview/seek → render → export.
+**Product direction:** Import HTML motion projects (offline assets or approved passive HTTPS snapshots) → isolated preview/seek → deterministic render → MP4 / ProRes MOV export.
 
-MF Motion Gen is intended to make high-quality motion graphics from HTML-based projects authored externally (initially Gemini AI Studio). It is not initially a built-in text-to-motion generator or a full visual motion-design editor.
+MF Motion Gen is a deterministic HTML motion-graphics import, preview, parity verification, and video export studio (initially targeting compositions authored in Gemini AI Studio). It is not a built-in AI prompt-to-motion generator or keyframe editor.
 
-## Current architecture recommendation (POC-validated baseline)
+## Implemented Architecture (V2.0)
 
-- Desktop shell: Electron
-- UI: React + TypeScript
-- HTML-to-video engine candidate: HyperFrames (`@hyperframes/core`, `@hyperframes/engine`, `@hyperframes/producer`) — accepted candidate for implementation
-- Animation timeline: GSAP paused timelines / seek-by-frame contract
-- Encoding: FFmpeg through the rendering pipeline
+- Desktop shell: Electron `45.4.1` (Node `24.22.3` runtime, `>= 22.0.0` dev host)
+- Studio UI: Vanilla TypeScript DOM + HTML/CSS (`src/renderer/`, Natural Indonesian UI)
+- HTML-to-video engine: `@hyperframes/engine@0.9.93` + `@hyperframes/producer@0.9.93` + `chrome-headless-shell@158.0.8127.36`
+- Deterministic animation contract: `window.__timelines` (GSAP paused timelines) / `window.__hf` (`docs/COMPATIBILITY_MATRIX_V2.md`)
+- Encoding & parity probing: Bundled FFmpeg / FFprobe CLI subprocesses (`MP4 H.264` & `MOV ProRes 4444`)
 
 Phase 3 technical proof-of-concept (HyperFrames spike Round 1 and Round 2) has successfully completed and been accepted by the Product Owner. Final application architecture, IPC design, and production security isolation will be determined through formal ADRs in Phase 4.
 

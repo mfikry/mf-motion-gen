@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { dialog } from "electron";
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function runElectronVerification({
+  app,
+  BrowserWindow,
+  RenderCoordinator,
+  PreviewContainerManager,
+  registerStudioIpcHandlers,
+  PINNED_RUNTIME,
+}) {
+  assert.equal(app.isPackaged, true, "Packaged clean-machine verification must run from packaged app.asar");
+
+  const resourcesPath = process.resourcesPath;
+  assert.ok(resourcesPath && fs.existsSync(resourcesPath), `resourcesPath must exist: ${resourcesPath}`);
+
+  // 1. Verify bundled resources & legal notices exist inside resourcesPath
+  const requiredResourceFiles = [
+    path.join(resourcesPath, "THIRD_PARTY_LICENSES.txt"),
+    path.join(resourcesPath, "deps-catalog", "catalog-manifest.json"),
+    path.join(resourcesPath, "bin", "ffmpeg", "ffmpeg.exe"),
+    path.join(resourcesPath, "bin", "ffmpeg", "ffprobe.exe"),
+    path.join(resourcesPath, "bin", "ffmpeg", "LICENSE"),
+    path.join(
+      resourcesPath,
+      "bin",
+      "chrome-headless-shell",
+      `win64-${PINNED_RUNTIME.chromeHeadlessShellVersion}`,
+      "chrome-headless-shell-win64",
+      "chrome-headless-shell.exe"
+    ),
+  ];
+  for (const f of requiredResourceFiles) {
+    assert.ok(fs.existsSync(f), `Missing bundled release resource: ${f}`);
+  }
+
+  // Verify dev/test folders were NOT packed into app.asar
+  const appPath = app.getAppPath();
+  assert.equal(fs.existsSync(path.join(appPath, "poc")), false, "poc/ must be excluded from app.asar");
+  assert.equal(fs.existsSync(path.join(appPath, "tests")), false, "tests/ must be excluded from app.asar");
+
+  const workRoot = path.join(process.env.MF_PACKAGED_WORK_ROOT || app.getPath("temp"), "clean-verify-run");
+  fs.rmSync(workRoot, { recursive: true, force: true });
+  fs.mkdirSync(workRoot, { recursive: true });
+
+  // Confirm clean PATH has no chocolatey/ffmpeg and no pre-set override env vars
+  assert.equal(
+    (process.env.PATH || "").toLowerCase().includes("chocolatey"),
+    false,
+    "Clean-machine test PATH must exclude chocolatey/system FFmpeg"
+  );
+  assert.equal(process.env.HYPERFRAMES_FFMPEG_PATH, undefined, "Parent env must not pre-set HYPERFRAMES_FFMPEG_PATH");
+  assert.equal(process.env.HYPERFRAMES_FFPROBE_PATH, undefined, "Parent env must not pre-set HYPERFRAMES_FFPROBE_PATH");
+  assert.equal(process.env.MF_CHROME_PATH, undefined, "Parent env must not pre-set MF_CHROME_PATH");
+
+  const studioHtmlPath = path.join(appPath, "src", "renderer", "index.html");
+  const studioOrigin = pathToFileURL(studioHtmlPath).href;
+  const preloadPath = path.join(appPath, "dist", "preload", "studioPreload.cjs");
+  assert.ok(fs.existsSync(studioHtmlPath), `Missing studioHtmlPath in bundle: ${studioHtmlPath}`);
+  assert.ok(fs.existsSync(preloadPath), `Missing preloadPath in bundle: ${preloadPath}`);
+
+  const consoleErrors = [];
+  const securityViolations = [];
+  const studioWindow = new BrowserWindow({
+    width: 1360,
+    height: 860,
+    useContentSize: true,
+    show: false,
+    paintWhenInitiallyHidden: true,
+    backgroundColor: "#0b0f19",
+    webPreferences: {
+      preload: preloadPath,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  studioWindow.webContents.on("console-message", (d) => {
+    if (d && d.level >= 3) {
+      consoleErrors.push(d.message);
+      console.error("[STUDIO CONSOLE ERROR]", d.message);
+    }
+  });
+
+  const previewManager = new PreviewContainerManager((ev) => securityViolations.push(ev));
+  previewManager.attachHostWindow(studioWindow);
+  const coordinator = new RenderCoordinator();
+  const depCacheDir = path.join(workRoot, "deps-cache");
+  registerStudioIpcHandlers(studioWindow, studioOrigin, previewManager, coordinator, {
+    dependencyCacheDir: depCacheDir,
+  });
+
+  await studioWindow.loadFile(studioHtmlPath);
+  await sleep(250);
+
+  // 2. Paste HTML using bundled catalog dependency (animejs@3.2.2 CDN ref -> Resolve Offline)
+  //    + window.__timelines.main / window.__hf so deterministic timeline & Export Parity run cleanly
+  const pastedHtml = `<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; animation: none !important; transition: none !important; }
+    html, body, #root { width: 640px; height: 360px; overflow: hidden; background: #09111f; }
+    #box { position: absolute; left: 40px; top: 120px; width: 120px; height: 120px; background: #38bdf8; border-radius: 12px; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js"></script>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="0.5" data-width="640" data-height="360" data-fps="30">
+    <div id="box"></div>
+  </div>
+  <script>
+    const el = document.getElementById("box");
+    const anim = anime({ targets: el, translateX: 400, duration: 500, easing: "linear", autoplay: false });
+    const seekTo = (tSec) => {
+      anim.seek(Math.max(0, Math.min(500, Number(tSec || 0) * 1000)));
+    };
+    window.__hf = { duration: 0.5, seek: seekTo };
+    window.__timelines = { main: { duration: () => 0.5, seek: seekTo } };
+  </script>
+</body>
+</html>`;
+
+  await studioWindow.webContents.executeJavaScript(`
+    document.getElementById("btnTogglePaste").click();
+    document.getElementById("txtPasteHtml").value = ${JSON.stringify(pastedHtml)};
+    document.getElementById("btnLoadPaste").click();
+  `);
+
+  // Wait until dependencies status lists animejs@3.2.2
+  let depStatus = null;
+  for (let i = 0; i < 40; i++) {
+    await sleep(150);
+    depStatus = await studioWindow.webContents.executeJavaScript(`window.__mfWorkbenchUi.getState().dependencyStatus`);
+    if (depStatus && depStatus.candidateActions && depStatus.candidateActions.length > 0) break;
+  }
+  assert.ok(depStatus && depStatus.candidateActions.length > 0, "Bundled catalog animejs action must be detected in packaged app");
+
+  const compId = depStatus.compositionId;
+  const findingId = depStatus.candidateActions[0].findingId;
+  const resolvePreview = await studioWindow.webContents.executeJavaScript(
+    `window.mfStudio.previewDependencyResolution(${JSON.stringify(compId)}, ${JSON.stringify(findingId)}, false)`
+  );
+  assert.equal(resolvePreview.ok, true, `Bundled catalog resolve preview failed: ${JSON.stringify(resolvePreview)}`);
+  const applyResolve = await studioWindow.webContents.executeJavaScript(
+    `window.mfStudio.applyDependencyResolution(${JSON.stringify(resolvePreview.preview.proposalId)})`
+  );
+  assert.equal(applyResolve.ok, true, `Bundled catalog apply failed: ${JSON.stringify(applyResolve)}`);
+
+  const sessionId = applyResolve.session?.sessionId ?? previewManager.getActiveSession()?.sessionId;
+  assert.ok(sessionId, "SessionId must exist after bundled catalog promotion");
+
+  const evalInRenderer = async (label, expr) => {
+    console.log(`[CLEAN-VERIFY] step: ${label}`);
+    const wrapped = await studioWindow.webContents.executeJavaScript(`(async () => {
+      try {
+        const val = await (${expr});
+        return { __evalOk: true, value: val };
+      } catch (e) {
+        return { __evalOk: false, message: String(e && e.stack ? e.stack : e) };
+      }
+    })()`);
+    if (!wrapped.__evalOk) {
+      throw new Error(`Renderer step "${label}" threw: ${wrapped.message}`);
+    }
+    return wrapped.value;
+  };
+
+  // 3. Run real Verify Export Parity (exercises bundled ffmpeg.exe + ffprobe.exe + chrome-headless-shell.exe inside utilityProcess!)
+  const parityRes = await evalInRenderer(
+    "runWebGlParityVerification",
+    `window.mfStudio.runWebGlParityVerification(${JSON.stringify(compId)})`
+  );
+  assert.equal(parityRes.ok, true, `Packaged clean-machine parity verification failed: ${JSON.stringify(parityRes)}`);
+  assert.equal(parityRes.parityEvidence?.gateStatus, "PASS", `Parity gate must PASS cleanly: ${JSON.stringify(parityRes)}`);
+
+  // 4. Export real MP4 + Save & Reopen .mfproj
+  const outMfproj = path.join(workRoot, "clean-packaged.mfproj");
+  const origShowSave = dialog.showSaveDialog;
+  const origShowOpen = dialog.showOpenDialog;
+  let exportedMp4Path = null;
+  try {
+    const renderRes = await evalInRenderer(
+      "startSessionRender",
+      `window.mfStudio.startSessionRender({
+        sessionId: ${JSON.stringify(sessionId)},
+        format: "mp4",
+        quality: "standard",
+        fps: { num: 30, den: 1 }
+      })`
+    );
+    assert.equal(renderRes.status, "complete", `Packaged MP4 export failed: ${JSON.stringify(renderRes)}`);
+    exportedMp4Path = renderRes.outputPath;
+    assert.ok(
+      exportedMp4Path && fs.existsSync(exportedMp4Path) && fs.statSync(exportedMp4Path).size > 1000,
+      `Exported MP4 must be non-empty: ${exportedMp4Path}`
+    );
+
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: outMfproj });
+    const saveRes = await evalInRenderer(
+      "saveProject",
+      `window.mfStudio.saveProject({
+        sessionId: ${JSON.stringify(sessionId)},
+        saveAs: false,
+        exportSettings: {
+          format: "mp4",
+          quality: "standard",
+          fpsMode: "source",
+          fps: { num: 30, den: 1 },
+          crf: null
+        }
+      })`
+    );
+    assert.equal(saveRes.ok, true, `Save .mfproj failed: ${JSON.stringify(saveRes)}`);
+    assert.ok(fs.existsSync(outMfproj), ".mfproj archive must be written");
+
+    await evalInRenderer("closeSession", `window.mfStudio.closeSession(${JSON.stringify(sessionId)})`);
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [outMfproj] });
+    const openRes = await evalInRenderer("openProjectDialog", `window.mfStudio.openProjectDialog()`);
+    assert.equal(openRes.ok, true, `Reopen .mfproj failed: ${JSON.stringify(openRes)}`);
+  } finally {
+    dialog.showSaveDialog = origShowSave;
+    dialog.showOpenDialog = origShowOpen;
+  }
+
+  console.log("=== PACKAGED CLEAN-MACHINE VERIFICATION PASSED ===");
+  console.log(
+    JSON.stringify(
+      {
+        isPackaged: app.isPackaged,
+        appPath,
+        resourcesPath,
+        depCatalogResolved: true,
+        parityGateStatus: parityRes.parityEvidence?.gateStatus,
+        exportedMp4Bytes: fs.statSync(exportedMp4Path).size,
+        mfprojBytes: fs.statSync(outMfproj).size,
+        securityViolationCount: securityViolations.length,
+        consoleErrorCount: consoleErrors.length,
+      },
+      null,
+      2
+    )
+  );
+
+  assert.equal(securityViolations.length, 0, `Unexpected security violations: ${JSON.stringify(securityViolations)}`);
+  assert.equal(consoleErrors.length, 0, `Unexpected studio console errors: ${JSON.stringify(consoleErrors)}`);
+
+  await previewManager.disposeActiveSession();
+  await coordinator.shutdown();
+  studioWindow.destroy();
+  return 0;
+}

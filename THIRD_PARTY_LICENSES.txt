@@ -1,0 +1,49 @@
+MF MOTION GEN 2.0 — THIRD-PARTY SOFTWARE & LICENSES NOTICE
+================================================================
+
+This software bundles or invokes the following third-party open-source
+components and runtime tools.
+
+1. Electron (45.4.1)
+   - License: MIT
+   - Upstream: https://www.electronjs.org/
+
+2. HyperFrames (@hyperframes/engine 0.9.93, @hyperframes/producer 0.9.93,
+   @hyperframes/core, @hyperframes/lint, @hyperframes/parsers, @hyperframes/studio-server)
+   - License: Apache License, Version 2.0 (see bundled LICENSE files in node_modules/@hyperframes/*)
+   - Upstream: https://www.npmjs.com/package/@hyperframes/engine
+
+3. Acorn (acorn 8.19.0, acorn-walk 8.3.5)
+   - License: MIT
+
+4. Bundled Offline Composition Dependencies Catalog (resources/deps-catalog/)
+   - animejs@3.2.2, animejs@4.5.0: MIT (LICENSE.md bundled per package)
+   - three@0.187.0: MIT (LICENSE bundled per package)
+   - lottie-web@5.13.0: MIT (LICENSE.md bundled per package)
+   - pixi.js@8.23.0: MIT (LICENSE bundled per package)
+     Transitive notices declared for pixi.js@8.23.0:
+       @xmldom/xmldom@0.8.15 (MIT), colord@2.11.0 (MIT), earcut@3.0.2 (ISC),
+       eventemitter3@5.0.1 (MIT), gifuct-js@2.1.2 (MIT), ismobilejs@1.1.1 (MIT),
+       parse-svg-path@0.2.0 (MIT), tiny-lru@11.4.7 (BSD-3-Clause)
+
+5. Sharp Image Helpers (@img/sharp-win32-x64@0.35.5, @img/sharp-wasm32@0.35.5)
+   - License: Apache-2.0 AND LGPL-3.0-or-later
+
+6. Chrome Headless Shell (158.0.8127.36 — win64)
+   - Bundled in: resources/bin/chrome-headless-shell/
+   - License: BSD-style Chromium license & third-party notices
+   - See bundled `LICENSE.headless_shell` and `ABOUT` inside resources/bin/chrome-headless-shell/
+
+7. FFmpeg & FFprobe External CLI Binaries (7.0.2-essentials_build-www.gyan.dev)
+   - Bundled as standalone external CLI executables in: resources/bin/ffmpeg/
+   - License: GNU General Public License v3.0 or later (GPLv3) due to
+     `--enable-gpl --enable-version3 --enable-libx264 --enable-libx265`.
+   - Full license text & build readme are bundled next to the binaries at:
+     resources/bin/ffmpeg/LICENSE
+     resources/bin/ffmpeg/README.txt
+   - Source code / upstream build provenance:
+     https://www.gyan.dev/ffmpeg/builds/
+     https://git.ffmpeg.org/ffmpeg.git
+   - MF Motion Gen executes `ffmpeg.exe` and `ffprobe.exe` strictly as separate
+     subprocesses over CLI / pipes without static or dynamic library linking into
+     the Electron application binary.
