@@ -6,10 +6,12 @@ import { UI_STRINGS } from "../../shared/uiStrings.js";
 import type {
   ApplyDiagnosticFixResult,
   ApplyDependencyResolveResult,
+  ApproveAndSnapshotExternalResult,
   AssetTreeNode,
   CompositionAnalysisReport,
   CompositionSourceMode,
   DiagnosticCodeDiffPreview,
+  ExternalSnapshotTestOverrideOpts,
   PreviewDependencyResolveResult,
   PreviewSessionInfo,
 } from "../../shared/previewContracts.js";
@@ -18,6 +20,22 @@ import type {
   DependencyConsentRequest,
   WebGlParityEvidenceRecord,
 } from "../../shared/dependencyContracts.js";
+import {
+  normalizeAllowlistHostname,
+  type ExternalConsentState,
+  type ExternalSnapshotResourceType,
+  type ProjectExternalAllowlistEntry,
+} from "../../shared/egressContracts.js";
+import { ConsentLedgerService } from "../security/consentLedgerService.js";
+import {
+  computeAllowlistDigestSha256,
+  EgressPolicyError,
+} from "../security/egressPolicyEngine.js";
+import {
+  discoverExternalPassiveRefs,
+  materializeExternalSnapshots,
+  readCompositionSnapshotsLock,
+} from "../snapshots/snapshotMaterializer.js";
 import type { RenderCoordinator } from "../render/renderCoordinator.js";
 import {
   computeCompositionParityBinding,
@@ -46,6 +64,7 @@ import {
 import { scanCompositionDependencies } from "../validation/dependencyScanner.js";
 import {
   MAX_COMPOSITIONS_PER_PROJECT,
+  MFPROJ_SCHEMA_VERSION,
   type BatchImportItemResult,
   type CompositionRenderStatus,
   type CompositionWorkspaceSummary,
@@ -172,6 +191,68 @@ interface WorkspaceState {
   activeCompositionId: string | null;
   compositions: Map<string, WorkspaceCompositionRecord>;
   nextCompSeq: number;
+  externalAllowlist: ProjectExternalAllowlistEntry[];
+  externalConsentGranted: boolean;
+}
+
+function makeTreeWritableSync(rootDir: string): void {
+  if (!fs.existsSync(rootDir)) return;
+  const walk = (dir: string): void => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.isSymbolicLink()) continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        try {
+          fs.chmodSync(full, 0o755);
+        } catch {
+          // Best-effort
+        }
+        walk(full);
+      } else if (ent.isFile()) {
+        try {
+          fs.chmodSync(full, 0o666);
+        } catch {
+          // Best-effort
+        }
+      }
+    }
+  };
+  walk(rootDir);
+}
+
+function hasHardSafetyBlocker(preflight: PreflightResult): boolean {
+  return preflight.blockers.some(
+    (b) =>
+      b.code === "STAGE_DIR_INVALID" ||
+      b.code === "ENTRY_FILE_MISSING" ||
+      b.code === "ENTRY_FILE_UNSAFE" ||
+      b.code === "UNSAFE_ASSET_PATH" ||
+      b.code === "WINDOWS_ADS_REJECTED" ||
+      b.code === "ASSET_SYMLINK_ESCAPE" ||
+      b.code === "UNSUPPORTED_WASM_SPRINT9" ||
+      b.code === "HARDCODED_MF_ASSET_DISALLOWED" ||
+      b.code === "UNSUPPORTED_SHARED_WORKER" ||
+      b.code === "UNSUPPORTED_SERVICE_WORKER" ||
+      b.code === "UNSUPPORTED_BLOB_WORKER" ||
+      b.code === "UNRESOLVED_DYNAMIC_WORKER" ||
+      b.code === "WASM_SIZE_LIMIT_EXCEEDED" ||
+      b.code === "INVALID_WASM_BINARY" ||
+      b.code === "UNSUPPORTED_BLOB_WASM" ||
+      b.code === "UNSUPPORTED_WASM_SHARED_MEMORY"
+  );
+}
+
+function hasResolvableExternalFindings(preflight: PreflightResult): boolean {
+  const scanFindings = preflight.dependencyScan?.findings ?? [];
+  return scanFindings.some(
+    (f) =>
+      f.isExternal &&
+      (f.classification === "resolvable_bundled" ||
+        f.classification === "resolvable_on_demand" ||
+        f.classification === "deferred_gsap" ||
+        f.classification === "unlisted_cdn" ||
+        f.classification === "external_media_or_font")
+  );
 }
 
 function defaultExportSettingsForFps(fps: FpsFraction | null): ProjectExportSettings {
@@ -283,18 +364,20 @@ export class ProjectWorkspaceManager {
   readonly catalogService: CatalogService;
   readonly dependencyCache: MainDependencyCache;
   readonly onDemandResolver: OnDemandDependencyResolver;
+  readonly consentLedger: ConsentLedgerService;
   private workspace: WorkspaceState | null = null;
   private readonly pendingDependencyOps = new Map<string, PendingDependencyResolutionOp>();
 
   constructor(
     projectsBaseDir: string,
-    options: { catalogDir?: string; dependencyCacheDir?: string } = {}
+    options: { catalogDir?: string; dependencyCacheDir?: string; consentLedgerDir?: string } = {}
   ) {
     this.projectsBaseDir = projectsBaseDir;
     fs.mkdirSync(this.projectsBaseDir, { recursive: true });
     this.catalogService = new CatalogService(options.catalogDir);
     this.dependencyCache = new MainDependencyCache(options.dependencyCacheDir);
     this.onDemandResolver = new OnDemandDependencyResolver(this.catalogService, this.dependencyCache);
+    this.consentLedger = new ConsentLedgerService({ ledgerDir: options.consentLedgerDir });
   }
 
   getActiveWorkspace(): WorkspaceState | null {
@@ -536,6 +619,11 @@ export class ProjectWorkspaceManager {
   private computeCompositionBindingForRecord(
     comp: WorkspaceCompositionRecord
   ): CompositionParityBinding {
+    const ws = this.workspace;
+    const allowDigest =
+      ws && ws.projectId === comp.projectId && ws.externalAllowlist.length > 0
+        ? computeAllowlistDigestSha256(ws.externalAllowlist)
+        : null;
     return computeCompositionParityBinding({
       projectId: comp.projectId,
       compositionId: comp.compositionId,
@@ -546,6 +634,7 @@ export class ProjectWorkspaceManager {
       width: comp.width,
       height: comp.height,
       exportSettings: comp.exportSettings,
+      allowlistDigestSha256: allowDigest,
     });
   }
 
@@ -774,35 +863,11 @@ export class ProjectWorkspaceManager {
       sourceDigestSha256: null,
     });
     if (!built.ok) {
-      const scanFindings = built.preflight.dependencyScan?.findings ?? [];
-      const hasHardSafetyError = built.preflight.blockers.some(
-        (b) =>
-          b.code === "STAGE_DIR_INVALID" ||
-          b.code === "ENTRY_FILE_MISSING" ||
-          b.code === "ENTRY_FILE_UNSAFE" ||
-          b.code === "UNSAFE_ASSET_PATH" ||
-          b.code === "WINDOWS_ADS_REJECTED" ||
-          b.code === "ASSET_SYMLINK_ESCAPE" ||
-          b.code === "UNSUPPORTED_WASM_SPRINT9" ||
-          b.code === "HARDCODED_MF_ASSET_DISALLOWED" ||
-          b.code === "UNSUPPORTED_SHARED_WORKER" ||
-          b.code === "UNSUPPORTED_SERVICE_WORKER" ||
-          b.code === "UNSUPPORTED_BLOB_WORKER" ||
-          b.code === "UNRESOLVED_DYNAMIC_WORKER" ||
-          b.code === "WASM_SIZE_LIMIT_EXCEEDED" ||
-          b.code === "INVALID_WASM_BINARY" ||
-          b.code === "UNSUPPORTED_BLOB_WASM" ||
-          b.code === "UNSUPPORTED_WASM_SHARED_MEMORY"
-      );
-      const hasExternalDepCandidates = scanFindings.some(
-        (f) =>
-          f.isExternal &&
-          (f.classification === "resolvable_bundled" ||
-            f.classification === "resolvable_on_demand" ||
-            f.classification === "deferred_gsap" ||
-            f.classification === "unlisted_cdn")
-      );
-      if (built.preflight.entryPath && !hasHardSafetyError && hasExternalDepCandidates) {
+      if (
+        built.preflight.entryPath &&
+        !hasHardSafetyBlocker(built.preflight) &&
+        hasResolvableExternalFindings(built.preflight)
+      ) {
         const blockedBuilt = this.buildCompositionRecord({
           ws: tempWs,
           compositionId: "comp-1",
@@ -870,6 +935,8 @@ export class ProjectWorkspaceManager {
       activeCompositionId: null,
       compositions: new Map<string, WorkspaceCompositionRecord>(),
       nextCompSeq: 0,
+      externalAllowlist: [],
+      externalConsentGranted: false,
     };
   }
 
@@ -880,7 +947,15 @@ export class ProjectWorkspaceManager {
     invalidateProjectFn: (projectId: string) => Promise<void>
   ): Promise<
     | { ok: true; session: PreviewSessionInfo; workspace: ProjectWorkspaceSnapshot }
-    | { ok: false; preflight: PreflightResult; assetTree?: AssetTreeNode[]; analysis?: CompositionAnalysisReport }
+    | {
+        ok: false;
+        needsDependencyResolution?: boolean;
+        preflight: PreflightResult;
+        assetTree?: AssetTreeNode[];
+        analysis?: CompositionAnalysisReport;
+        workspace?: ProjectWorkspaceSnapshot;
+        dependencyStatus?: CompositionDependencyStatus;
+      }
   > {
     const tempWs = this.createEphemeralWorkspaceHolder(title ?? "Pasted Composition");
     const compId = "comp-1";
@@ -903,6 +978,43 @@ export class ProjectWorkspaceManager {
       hashesByRelPath: hashes,
     });
     if (!built.ok) {
+      if (
+        built.preflight.entryPath &&
+        !hasHardSafetyBlocker(built.preflight) &&
+        hasResolvableExternalFindings(built.preflight)
+      ) {
+        const blockedBuilt = this.buildCompositionRecord({
+          ws: tempWs,
+          compositionId: compId,
+          title: title ?? "Pasted Composition",
+          sourceHint: "pasted/index.html",
+          stageDir: compDir,
+          ownedWorkingDir: compDir,
+          entryFile: "index.html",
+          importKind: "paste",
+          sourceMode: "working_copy",
+          sourceDigestSha256: computeManifestDigestSha256(Object.entries(hashes)),
+          hashesByRelPath: hashes,
+          allowBlockedExternalDependencyRecord: true,
+        });
+        if (blockedBuilt.ok) {
+          await this.closeWorkspace(invalidateProjectFn, previewManager);
+          this.workspace = tempWs;
+          tempWs.nextCompSeq = 1;
+          tempWs.compositions.set(compId, blockedBuilt.record);
+          tempWs.activeCompositionId = compId;
+          const dependencyStatus = this.getCompositionDependencyStatus(compId, false) ?? undefined;
+          return {
+            ok: false,
+            needsDependencyResolution: true,
+            preflight: built.preflight,
+            assetTree: built.assetTree,
+            analysis: built.analysis,
+            workspace: this.getSnapshot()!,
+            dependencyStatus,
+          };
+        }
+      }
       purgeSessionDirectorySync(tempWs.projectTempRoot);
       return built;
     }
@@ -1687,6 +1799,7 @@ export class ProjectWorkspaceManager {
       return;
     }
     this.workspace = null;
+    this.consentLedger.revokeInMemoryConsentsForKey(current.projectId);
     await invalidateProjectFn(current.projectId);
     await previewManager.disposeActiveSession({ preserveWorkingCopy: true });
     await purgeSessionDirectoryAsync(current.projectTempRoot).catch(() => {});
@@ -1740,6 +1853,7 @@ export class ProjectWorkspaceManager {
       createdAtIso: ws.createdAtIso,
       activeCompositionId: ws.activeCompositionId ?? items[0].compositionId,
       compositions: items,
+      externalAllowlist: ws.externalAllowlist,
       atomicHooks: params.atomicHooks,
     });
 
@@ -1778,6 +1892,11 @@ export class ProjectWorkspaceManager {
     const newProjectRoot = path.join(this.projectsBaseDir, newProjectId);
 
     const bundle = await openProjectArchive(params.mfprojPath, newProjectRoot);
+    const openedAllowlist = bundle.manifest.externalAllowlist ?? [];
+    const consentGrantedOnOpen =
+      openedAllowlist.length === 0
+        ? false
+        : this.consentLedger.hasValidConsent(`mfproj:${bundle.archiveSha256}`, openedAllowlist);
     const nextWs: WorkspaceState = {
       projectId: newProjectId,
       projectTempRoot: bundle.extractedRootDir,
@@ -1790,6 +1909,8 @@ export class ProjectWorkspaceManager {
       activeCompositionId: null,
       compositions: new Map<string, WorkspaceCompositionRecord>(),
       nextCompSeq: 0,
+      externalAllowlist: openedAllowlist,
+      externalConsentGranted: consentGrantedOnOpen,
     };
 
     try {
@@ -2678,13 +2799,303 @@ export class ProjectWorkspaceManager {
       hasSavedTarget: Boolean(ws.targetMfprojPath),
       projectFileName: ws.targetMfprojPath ? path.basename(ws.targetMfprojPath) : null,
       projectTitle: ws.projectTitle,
-      schemaVersion: 1,
+      schemaVersion: MFPROJ_SCHEMA_VERSION,
       activeCompositionId: ws.activeCompositionId,
       isDirty: ws.isDirty,
       lastSavedAtIso: ws.updatedAtIso,
       saveWarnings: [...ws.saveWarnings],
       compositions,
+      externalAllowlist: [...ws.externalAllowlist],
+      allowlistDigestSha256:
+        ws.externalAllowlist.length > 0 ? computeAllowlistDigestSha256(ws.externalAllowlist) : null,
+      externalConsentGranted: ws.externalConsentGranted,
     };
+  }
+
+  getExternalConsentState(compositionId?: string): ExternalConsentState | null {
+    const ws = this.workspace;
+    if (!ws) return null;
+    const comp = compositionId
+      ? ws.compositions.get(compositionId) ?? null
+      : this.getActiveComposition();
+    const discovered = comp
+      ? discoverExternalPassiveRefs(comp.stageDir, comp.entryFile, ws.externalAllowlist)
+      : { refs: [], candidates: [] };
+    const snapLock = comp ? readCompositionSnapshotsLock(comp.stageDir) : null;
+    const missingAcaoWithCanvasCount =
+      comp &&
+      snapLock &&
+      (comp.preflight.dependencyScan?.usesWebGlOrCanvasEngine ||
+        comp.preflight.warnings.some((w) => w.code === "EXTERNAL_CORS_TAINT_WARNING"))
+        ? snapLock.records.filter((r) => r.corsStatus === "missing_acao").length
+        : 0;
+
+    return {
+      hasExternalAllowlist: ws.externalAllowlist.length > 0,
+      consentGranted: ws.externalConsentGranted,
+      allowlistDigestSha256:
+        ws.externalAllowlist.length > 0 ? computeAllowlistDigestSha256(ws.externalAllowlist) : null,
+      allowlist: [...ws.externalAllowlist],
+      pendingCandidates: discovered.candidates,
+      hasSnapshotLock: Boolean(snapLock),
+      snapshotCount: snapLock?.records.length ?? 0,
+      missingAcaoWithCanvasCount,
+    };
+  }
+
+  revokeExternalAllowlist(): { ok: true; workspace: ProjectWorkspaceSnapshot | null } {
+    const ws = this.workspace;
+    if (!ws) {
+      return { ok: true, workspace: null };
+    }
+    ws.externalAllowlist = [];
+    ws.externalConsentGranted = false;
+    this.consentLedger.revokeInMemoryConsentsForKey(ws.projectId);
+    ws.isDirty = true;
+    for (const c of ws.compositions.values()) {
+      c.parityEvidence = null;
+    }
+    return { ok: true, workspace: this.getSnapshot() };
+  }
+
+  async approveAndSnapshotExternalAssets(params: {
+    compositionId: string;
+    approvedHosts: ProjectExternalAllowlistEntry[];
+    strictCors?: boolean;
+    persistConsent?: boolean;
+    previewManager: PreviewContainerManager;
+    hasPendingOrActiveRender: (projectId: string, compositionId: string) => boolean;
+    testFetcherOverrides?: ExternalSnapshotTestOverrideOpts;
+  }): Promise<ApproveAndSnapshotExternalResult> {
+    const ws = this.workspace;
+    if (!ws) {
+      return { ok: false, error: "No active workspace" };
+    }
+    const comp = ws.compositions.get(params.compositionId);
+    if (!comp) {
+      return { ok: false, error: `Composition "${params.compositionId}" not found` };
+    }
+    if (params.hasPendingOrActiveRender(ws.projectId, comp.compositionId)) {
+      return {
+        ok: false,
+        error:
+          "RENDER_QUEUE_LOCKED: Cancel or finish active/queued render jobs before modifying external asset snapshots.",
+      };
+    }
+
+    const mergedMap = new Map<string, Set<ExternalSnapshotResourceType>>();
+    for (const existing of ws.externalAllowlist) {
+      mergedMap.set(normalizeAllowlistHostname(existing.hostname), new Set(existing.allowedResourceTypes));
+    }
+    const nowIso = new Date().toISOString();
+    for (const entry of params.approvedHosts) {
+      const host = normalizeAllowlistHostname(entry.hostname);
+      let bucket = mergedMap.get(host);
+      if (!bucket) {
+        bucket = new Set<ExternalSnapshotResourceType>();
+        mergedMap.set(host, bucket);
+      }
+      for (const rt of entry.allowedResourceTypes) {
+        bucket.add(rt);
+      }
+    }
+    const nextAllowlist: ProjectExternalAllowlistEntry[] = [...mergedMap.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([hostname, types]) => ({
+        hostname,
+        scheme: "https:",
+        port: 443,
+        allowedResourceTypes: [...types].sort(),
+        userApprovedAtIso: nowIso,
+      }));
+
+    if (nextAllowlist.length === 0) {
+      return { ok: false, error: "At least one approved host is required to snapshot external assets." };
+    }
+
+    const wasOriginal = comp.sourceMode === "original_file";
+    const prevCompRecord = comp;
+    const prevWsDirty = ws.isDirty;
+    const prevAllowlist = ws.externalAllowlist;
+    const prevConsentGranted = ws.externalConsentGranted;
+    const prevMountedCompId = params.previewManager.getActiveSession()?.compositionId ?? null;
+
+    const stagingDir = path.join(
+      ws.projectTempRoot,
+      "comps",
+      `.snap-${comp.compositionId}-${crypto.randomUUID().slice(0, 8)}`
+    );
+    const targetCompDir = path.join(ws.projectTempRoot, "comps", comp.compositionId);
+    const prevBackupDir = path.join(
+      ws.projectTempRoot,
+      "comps",
+      `.snapbak-${comp.compositionId}-${crypto.randomUUID().slice(0, 8)}`
+    );
+    let movedBackup = false;
+    let swappedTarget = false;
+
+    try {
+      if (wasOriginal) {
+        const collected = collectCompositionContentForSave({
+          sourceMode: "original_file",
+          stageDir: comp.stageDir,
+          entryFile: comp.entryFile,
+          contentRoot: `content/${comp.compositionId}`,
+          preflight: comp.preflight,
+        });
+        fs.mkdirSync(stagingDir, { recursive: true });
+        for (const f of collected.files) {
+          const dst = path.join(stagingDir, ...f.relInComp.split("/"));
+          fs.mkdirSync(path.dirname(dst), { recursive: true });
+          fs.copyFileSync(f.sourcePath, dst);
+        }
+      } else {
+        fs.cpSync(comp.stageDir, stagingDir, { recursive: true, dereference: false });
+      }
+
+      const realStaging = fs.realpathSync(stagingDir);
+      makeTreeWritableSync(realStaging);
+
+      const snapshotOutcome = await materializeExternalSnapshots({
+        stageDir: realStaging,
+        entryFile: comp.entryFile,
+        allowlist: nextAllowlist,
+        strictCors: params.strictCors,
+        allowLocalHttpForTest: params.testFetcherOverrides?.allowLocalHttpForTest,
+        dnsLookupAll: params.testFetcherOverrides?.dnsLookupAll,
+        caForTest: params.testFetcherOverrides?.caForTest,
+      });
+
+      applyReadOnlyAttributeSync(realStaging);
+
+      const postPreflight = validateCompositionPreflight(realStaging, { entryFile: comp.entryFile });
+      const dirStats = computeDirStats(realStaging);
+
+      const otherUsage = this.getUsageExcludingComposition(comp.compositionId);
+      if (otherUsage.fileCount + dirStats.fileCount > MAX_PROJECT_FILES - 1) {
+        throw new Error(`Cumulative archive file limit (${MAX_PROJECT_FILES - 1}) exceeded after snapshot.`);
+      }
+      if (otherUsage.totalBytes + dirStats.totalBytes > MAX_PROJECT_BYTES) {
+        throw new Error(`Cumulative project size limit (${MAX_PROJECT_BYTES} bytes) exceeded after snapshot.`);
+      }
+
+      if (!wasOriginal && fs.existsSync(targetCompDir)) {
+        fs.renameSync(targetCompDir, prevBackupDir);
+        movedBackup = true;
+      }
+      fs.renameSync(realStaging, targetCompDir);
+      swappedTarget = true;
+      const finalRealDir = fs.realpathSync(targetCompDir);
+
+      ws.externalAllowlist = nextAllowlist;
+      ws.externalConsentGranted = true;
+      this.consentLedger.grantSessionOnlyConsent(ws.projectId, nextAllowlist);
+      if (params.persistConsent && ws.targetMfprojPath) {
+        this.consentLedger.recordPersistedConsent({
+          archiveKey: ws.targetMfprojPath,
+          allowlist: nextAllowlist,
+        });
+      }
+
+      const built = this.buildCompositionRecord({
+        ws,
+        compositionId: comp.compositionId,
+        title: comp.title,
+        sourceHint: comp.sourceHint,
+        stageDir: finalRealDir,
+        ownedWorkingDir: finalRealDir,
+        entryFile: comp.entryFile,
+        importKind: comp.importKind,
+        sourceMode: "working_copy",
+        sourceDigestSha256: computeManifestDigestSha256(Object.entries(dirStats.hashesByRelPath)),
+        hashesByRelPath: dirStats.hashesByRelPath,
+        workingCopyModified: true,
+        exportSettings: comp.exportSettings,
+        allowBlockedExternalDependencyRecord: !postPreflight.ok,
+      });
+      if (!built.ok) {
+        throw new Error("Failed to rebuild composition record after snapshot materialization");
+      }
+
+      built.record.isDirty = true;
+      built.record.parityEvidence = null;
+      ws.compositions.set(comp.compositionId, built.record);
+      ws.isDirty = true;
+
+      let mountedSession: PreviewSessionInfo | undefined;
+      if (built.record.preflight.ok) {
+        mountedSession = await this.mountCompositionInPreview(comp.compositionId, params.previewManager);
+      } else {
+        await params.previewManager.disposeActiveSession({ preserveWorkingCopy: true });
+      }
+
+      if (movedBackup && fs.existsSync(prevBackupDir)) {
+        purgeSessionDirectorySync(prevBackupDir);
+      }
+
+      return {
+        ok: true,
+        promotedToWorkingCopy: wasOriginal,
+        preflightOk: built.record.preflight.ok,
+        session: mountedSession,
+        preflight: built.record.preflight,
+        workspace: this.getSnapshot() ?? undefined,
+        dependencyStatus: this.getCompositionDependencyStatus(comp.compositionId, false) ?? undefined,
+        externalConsentState: this.getExternalConsentState(comp.compositionId) ?? undefined,
+        rewrittenFiles: snapshotOutcome.rewrittenFiles,
+        missingAcaoUrls: snapshotOutcome.missingAcaoUrls,
+        snapshotCount: snapshotOutcome.lockFile.records.length,
+      };
+    } catch (err: unknown) {
+      ws.compositions.set(prevCompRecord.compositionId, prevCompRecord);
+      ws.isDirty = prevWsDirty;
+      ws.externalAllowlist = prevAllowlist;
+      ws.externalConsentGranted = prevConsentGranted;
+
+      if (swappedTarget && fs.existsSync(targetCompDir)) {
+        purgeSessionDirectorySync(targetCompDir);
+      }
+      if (movedBackup && fs.existsSync(prevBackupDir)) {
+        try {
+          fs.renameSync(prevBackupDir, targetCompDir);
+        } catch {
+          // Best-effort restore
+        }
+      }
+      purgeSessionDirectorySync(stagingDir);
+
+      if (
+        !wasOriginal &&
+        prevMountedCompId === prevCompRecord.compositionId &&
+        prevCompRecord.preflight.ok &&
+        params.previewManager.getActiveSession()?.compositionId !== prevCompRecord.compositionId
+      ) {
+        await this.mountCompositionInPreview(prevCompRecord.compositionId, params.previewManager).catch(() => {});
+      }
+
+      const blockedCand = err instanceof EgressPolicyError ? err.blockedCandidate : undefined;
+      return {
+        ok: false,
+        errorCode: err instanceof EgressPolicyError ? err.code : undefined,
+        error: err instanceof Error ? err.message : String(err),
+        ...(blockedCand
+          ? {
+              requiredCandidate: {
+                hostname: blockedCand.hostname,
+                resourceTypes: [blockedCand.resourceType],
+                url: blockedCand.url,
+              },
+            }
+          : {}),
+        workspace: this.getSnapshot() ?? undefined,
+        dependencyStatus:
+          this.getCompositionDependencyStatus(
+            prevCompRecord.compositionId,
+            params.hasPendingOrActiveRender(ws.projectId, prevCompRecord.compositionId)
+          ) ?? undefined,
+        externalConsentState: this.getExternalConsentState(prevCompRecord.compositionId) ?? undefined,
+      };
+    }
   }
 
   getProjectSummary(dirtyOverride?: boolean): ProjectSessionSummary | null {
@@ -2695,7 +3106,7 @@ export class ProjectWorkspaceManager {
       hasSavedTarget: true,
       projectFileName: path.basename(ws.targetMfprojPath),
       projectTitle: ws.projectTitle,
-      schemaVersion: 1,
+      schemaVersion: MFPROJ_SCHEMA_VERSION,
       compositionId: ws.activeCompositionId ?? "comp_1",
       isDirty,
       lastSavedAtIso: ws.updatedAtIso,

@@ -615,6 +615,15 @@
             <button id="btnConfirmDepConsent" class="primary" style="padding:2px 8px;font-size:10px;">Approve &amp; Download</button>
           </div>
         </div>
+        <div id="extSnapshotConsentBox" class="hidden" style="border:1px solid var(--accent);background:rgba(56,189,248,0.08);border-radius:5px;padding:7px;margin-bottom:6px;font-size:11px;">
+          <div style="font-weight:700;color:var(--accent);margin-bottom:4px;">Aset Eksternal &amp; Snapshot Offline</div>
+          <div id="lblExtSnapshotSummary" style="margin-bottom:4px;line-height:1.4;"></div>
+          <div id="lblExtSnapshotTaintWarn" class="hidden text-warn" style="margin-bottom:5px;font-size:10px;line-height:1.35;"></div>
+          <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;">
+            <button id="btnRevokeExternalAllowlist" class="hidden" style="padding:2px 8px;font-size:10px;">Cabut Allowlist</button>
+            <button id="btnApproveExternalSnapshots" class="hidden primary" style="padding:2px 8px;font-size:10px;">Approve &amp; Snapshot Offline</button>
+          </div>
+        </div>
         <div id="listDependencies" class="list-box mono" style="max-height:170px;margin-bottom:6px;">No Dependencies Detected</div>
         <div id="listDepLockFiles" class="list-box mono" style="max-height:90px;font-size:10px;">Belum ada dependency offline terkunci (.mf-deps)</div>
       </section>

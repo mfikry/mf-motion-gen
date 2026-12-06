@@ -3,6 +3,10 @@ import type {
   DependencyConsentRequest,
 } from "./dependencyContracts.js";
 import type {
+  ExternalConsentState,
+  ProjectExternalAllowlistEntry,
+} from "./egressContracts.js";
+import type {
   BatchImportItemResult,
   HtmlCandidateEntry,
   ProjectExportSettings,
@@ -77,6 +81,9 @@ export const IPC_CHANNELS = {
   runParityVerification: "studio:deps:runParityVerification",
   markParityVerified: "studio:deps:markParityVerified",
   cancelDependencyDiff: "studio:deps:cancelDiff",
+  getExternalConsentState: "studio:external:getState",
+  approveAndSnapshotExternalAssets: "studio:external:approveAndSnapshot",
+  revokeExternalAllowlist: "studio:external:revokeAllowlist",
   eventPreviewStatus: "studio:eventPreviewStatus",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
@@ -297,6 +304,7 @@ export interface ImportProjectPromptResult {
   batchReport?: BatchImportItemResult[];
   restoredExportSettings?: ProjectExportSettings;
   dependencyStatus?: CompositionDependencyStatus;
+  needsDependencyResolution?: boolean;
   error?: string;
 }
 
@@ -492,3 +500,32 @@ export interface AttachUserPackagePromptResult {
   dependencyStatus?: CompositionDependencyStatus;
   error?: string;
 }
+
+export interface ApproveAndSnapshotExternalResult {
+  ok: boolean;
+  errorCode?: string;
+  error?: string;
+  promotedToWorkingCopy?: boolean;
+  preflightOk?: boolean;
+  session?: PreviewSessionInfo;
+  preflight?: PreflightResult;
+  workspace?: ProjectWorkspaceSnapshot;
+  dependencyStatus?: CompositionDependencyStatus;
+  externalConsentState?: ExternalConsentState;
+  requiredCandidate?: {
+    hostname: string;
+    resourceTypes: Array<"stylesheet" | "font" | "image" | "media">;
+    url: string;
+  };
+  rewrittenFiles?: string[];
+  missingAcaoUrls?: string[];
+  snapshotCount?: number;
+}
+
+export interface ExternalSnapshotTestOverrideOpts {
+  allowLocalHttpForTest?: boolean;
+  dnsLookupAll?: (hostname: string) => Promise<Array<{ address: string; family: number }>>;
+  caForTest?: string | Buffer | Array<string | Buffer>;
+}
+
+export type { ExternalConsentState, ProjectExternalAllowlistEntry };

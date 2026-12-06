@@ -46,7 +46,9 @@ export type PreflightCode =
   | "WASM_SIZE_LIMIT_EXCEEDED"
   | "INVALID_WASM_BINARY"
   | "UNSUPPORTED_BLOB_WASM"
-  | "UNSUPPORTED_WASM_SHARED_MEMORY";
+  | "UNSUPPORTED_WASM_SHARED_MEMORY"
+  | "EXTERNAL_SVG_DISALLOWED"
+  | "EXTERNAL_CORS_TAINT_WARNING";
 
 export interface PreflightFinding {
   code: PreflightCode;

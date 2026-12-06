@@ -497,7 +497,7 @@ test("ProjectWorkspaceManager enforces 100-comp quota, Add-to-Project limit, 100
     mgr.syncQueueSnapshot({ version: 6, maxCapacity: 16, activeCount: 0, queuedCount: 0, counts: { queued: 0, rendering: 0, complete: 2, cancelled: 0, failed: 0 }, items: [] });
     assert.equal(mgr.getSnapshot().compositions[1].renderStatus, "rendered");
 
-    // 4. Save and Reopen 100-composition .mfproj (schemaVersion stays 1, session status resets to "ready")
+    // 4. Save and Reopen 100-composition .mfproj (schemaVersion upgrades cleanly to 2, session status resets to "ready")
     const proj100Path = path.join(dir, "project_100.mfproj");
     const saved100 = await mgr.saveWorkspaceToPath({
       targetMfprojPath: proj100Path,
@@ -514,7 +514,7 @@ test("ProjectWorkspaceManager enforces 100-comp quota, Add-to-Project limit, 100
       invalidateProjectFn: async () => {},
     });
     assert.equal(reopened100.ok, true);
-    assert.equal(reopened100.workspace.schemaVersion, 1);
+    assert.equal(reopened100.workspace.schemaVersion, 2);
     assert.equal(reopened100.workspace.compositions.length, 100);
     assert.ok(reopened100.workspace.compositions.every((c) => c.renderStatus === "ready"));
 

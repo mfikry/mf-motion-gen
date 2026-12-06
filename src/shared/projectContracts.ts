@@ -1,9 +1,10 @@
 import type { DependencyUxState, RenderReadinessStatus } from "./dependencyContracts.js";
+import type { ProjectExternalAllowlistEntry } from "./egressContracts.js";
 import type { FpsFraction, RenderFormat, RenderQuality } from "./renderContracts.js";
 
 export const MFPROJ_EXTENSION = ".mfproj" as const;
 export const MFPROJ_MANIFEST_FILENAME = "mfproj.manifest.json" as const;
-export const MFPROJ_SCHEMA_VERSION = 1 as const;
+export const MFPROJ_SCHEMA_VERSION = 2 as const;
 export const MAX_COMPOSITIONS_PER_PROJECT = 100 as const;
 
 export type CompositionRenderStatus =
@@ -63,15 +64,19 @@ export interface ProjectCompositionRecord {
   exportSettings: ProjectExportSettings;
 }
 
-export interface MfProjManifestV1 {
-  schemaVersion: 1;
+export interface MfProjManifestV2 {
+  schemaVersion: 1 | 2;
   appVersion: string;
   createdAtIso: string;
   updatedAtIso: string;
   projectTitle: string;
   activeCompositionId: string;
   compositions: ProjectCompositionRecord[];
+  externalAllowlist?: ProjectExternalAllowlistEntry[];
+  allowlistDigestSha256?: string | null;
 }
+
+export type MfProjManifestV1 = MfProjManifestV2;
 
 export interface ProjectSessionSummary {
   hasSavedTarget: boolean;
@@ -165,4 +170,7 @@ export interface ProjectWorkspaceSnapshot {
   lastSavedAtIso: string | null;
   saveWarnings: string[];
   compositions: CompositionWorkspaceSummary[];
+  externalAllowlist?: ProjectExternalAllowlistEntry[];
+  allowlistDigestSha256?: string | null;
+  externalConsentGranted?: boolean;
 }

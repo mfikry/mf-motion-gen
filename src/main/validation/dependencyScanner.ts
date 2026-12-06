@@ -495,7 +495,7 @@ function extractCssBlockUrls(cssText: string): Array<{ raw: string; isFontContex
     fontFaceRanges.some((r) => idx >= r.start && idx <= r.end);
 
   const importRe = /@import\s+(?:url\(\s*["']?([^"')]+)["']?\s*\)|["']([^"']+)["'])\s*[^;]*;/gi;
-  const cssWithoutImports = stripped.replace(importRe, (_full, u1, u2) => {
+  const cssWithoutImports = stripped.replace(importRe, (full, u1, u2) => {
     const val = String(u1 || u2 || "").trim();
     if (val) {
       refs.push({
@@ -504,7 +504,7 @@ function extractCssBlockUrls(cssText: string): Array<{ raw: string; isFontContex
         isStylesheet: true,
       });
     }
-    return "";
+    return " ".repeat(full.length);
   });
 
   const urlRe = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]+))\s*\)/gi;
@@ -608,6 +608,11 @@ export function scanCompositionDependencies(
     isModule: boolean;
     isWorkerContext: boolean;
   }> = [];
+  const pendingCssQueue: Array<{
+    absPath: string;
+    relPosix: string;
+  }> = [];
+  const scannedCssRealPaths = new Set<string>();
 
   const pushWorkerPolicyBlocker = (params: {
     code:
@@ -996,6 +1001,10 @@ export function scanCompositionDependencies(
     }
 
     const relPosix = path.relative(realStageDir, resolved.resolvedPath).replace(/\\/g, "/");
+    if (params.sourceKind === "stylesheet" && !scannedCssRealPaths.has(resolved.resolvedPath)) {
+      scannedCssRealPaths.add(resolved.resolvedPath);
+      pendingCssQueue.push({ absPath: resolved.resolvedPath, relPosix });
+    }
     if (params.treatLocalAsFetchTarget) {
       localFetchTargets.add(relPosix);
       findings.push({
@@ -1967,19 +1976,36 @@ export function scanCompositionDependencies(
     ) {
       const attrRe = /\b(src|poster|data)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
       let am: RegExpExecArray | null;
-      while ((am = attrRe.exec(attrs)) !== null) {
-        const val = (am[2] ?? am[3] ?? am[4] ?? "").trim();
-        if (val) {
-          classifyAndRecordUrlRef({
-            raw: val,
-            baseDir: entryDir,
-            fileRel: entryFile,
-            line: pos.line,
-            column: pos.column,
-            sourceKind: "html_media",
-          });
+        while ((am = attrRe.exec(attrs)) !== null) {
+          const val = (am[2] ?? am[3] ?? am[4] ?? "").trim();
+          if (val) {
+            classifyAndRecordUrlRef({
+              raw: val,
+              baseDir: entryDir,
+              fileRel: entryFile,
+              line: pos.line,
+              column: pos.column,
+              sourceKind: "html_media",
+            });
+          }
         }
-      }
+        const srcsetMatch = /\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+        const srcsetRaw = (srcsetMatch?.[1] ?? srcsetMatch?.[2] ?? "").trim();
+        if (srcsetRaw) {
+          for (const candidate of srcsetRaw.split(",")) {
+            const urlPart = candidate.trim().split(/\s+/)[0]?.trim() ?? "";
+            if (urlPart) {
+              classifyAndRecordUrlRef({
+                raw: urlPart,
+                baseDir: entryDir,
+                fileRel: entryFile,
+                line: pos.line,
+                column: pos.column,
+                sourceKind: "html_media",
+              });
+            }
+          }
+        }
     }
   }
 
@@ -2040,6 +2066,25 @@ export function scanCompositionDependencies(
       nextFile.isModule,
       nextFile.isWorkerContext
     );
+  }
+
+  // Pass 6: Recursively scan linked local .css files for nested @import / url() external assets
+  while (pendingCssQueue.length > 0) {
+    const nextCss = pendingCssQueue.shift()!;
+    scannedFiles.add(nextCss.relPosix);
+    const cssText = fs.readFileSync(nextCss.absPath, "utf8");
+    const cssDir = path.dirname(nextCss.absPath);
+    for (const ref of extractCssBlockUrls(cssText)) {
+      classifyAndRecordUrlRef({
+        raw: ref.raw,
+        baseDir: cssDir,
+        fileRel: nextCss.relPosix,
+        line: 1,
+        column: 1,
+        sourceKind: ref.isStylesheet ? "stylesheet" : "css_url",
+        isFontContext: ref.isFontContext,
+      });
+    }
   }
 
   let gsapDeferredCount = 0;

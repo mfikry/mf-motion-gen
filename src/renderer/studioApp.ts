@@ -28,6 +28,7 @@ import { UI_STRINGS } from "../shared/uiStrings.js";
 import type {
   ApplyDependencyResolveResult,
   ApplyDiagnosticFixResult,
+  ApproveAndSnapshotExternalResult,
   AssetTreeNode,
   AttachUserPackagePromptResult,
   BatchQueueEnqueueResult,
@@ -37,12 +38,14 @@ import type {
   ConfirmReplaceSessionResult,
   DiagnosticCategory,
   DiagnosticCodeDiffPreview,
+  ExternalConsentState,
   ImportProjectPromptResult,
   InspectElementResult,
   OpenProjectPromptResult,
   ParityVerificationProgressEvent,
   PreviewBounds,
   PreviewDependencyResolveResult,
+  ProjectExternalAllowlistEntry,
   PreviewOverlayVisibilityResult,
   PreviewSessionInfo,
   PreviewViewportState,
@@ -93,6 +96,14 @@ interface StudioBridge {
   runWebGlParityVerification(compositionId: string): Promise<{ ok: boolean; dependencyStatus: CompositionDependencyStatus | null; error?: string }>;
   markParityVerified(compositionId: string, verified?: boolean): Promise<{ ok: boolean; dependencyStatus: CompositionDependencyStatus | null }>;
   cancelDependencyDiff(proposalId?: string): Promise<{ ok: boolean }>;
+  getExternalConsentState(compositionId?: string): Promise<ExternalConsentState | null>;
+  approveAndSnapshotExternalAssets(payload: {
+    compositionId: string;
+    approvedHosts: ProjectExternalAllowlistEntry[];
+    strictCors?: boolean;
+    persistConsent?: boolean;
+  }): Promise<ApproveAndSnapshotExternalResult>;
+  revokeExternalAllowlist(): Promise<{ ok: boolean; workspace: ProjectWorkspaceSnapshot | null }>;
   refreshAssetTree(sessionId: string): Promise<{ preflight: any; assetTree: AssetTreeNode[]; localAssets: string[]; analysis: CompositionAnalysisReport }>;
   runStaticAnalysis(sessionId: string): Promise<CompositionAnalysisReport>;
   inspectDiagnosticElement(sessionId: string, selector: string): Promise<InspectElementResult>;
@@ -100,7 +111,15 @@ interface StudioBridge {
   previewDiagnosticDiff(sessionId: string, diagnosticId: string): Promise<DiagnosticCodeDiffPreview>;
   confirmApplyDiagnosticFix(sessionId: string, proposalId: string): Promise<ApplyDiagnosticFixResult>;
   cancelDiagnosticDiff(sessionId: string): Promise<{ ok: boolean }>;
-  loadPastedHtml(html: string, title?: string): Promise<{ ok: boolean; session?: PreviewSessionInfo; preflight?: any; analysis?: CompositionAnalysisReport }>;
+  loadPastedHtml(html: string, title?: string): Promise<{
+    ok: boolean;
+    session?: PreviewSessionInfo;
+    preflight?: any;
+    analysis?: CompositionAnalysisReport;
+    workspace?: ProjectWorkspaceSnapshot;
+    dependencyStatus?: CompositionDependencyStatus;
+    needsDependencyResolution?: boolean;
+  }>;
   closeSession(sessionId: string): Promise<{ ok: boolean }>;
   setPreviewViewport(payload: {
     sessionId: string | null;
@@ -253,6 +272,11 @@ const depConsentBox = el("depConsentBox");
 const lblDepConsentText = el("lblDepConsentText");
 const btnCancelDepConsent = el<HTMLButtonElement>("btnCancelDepConsent");
 const btnConfirmDepConsent = el<HTMLButtonElement>("btnConfirmDepConsent");
+const extSnapshotConsentBox = el("extSnapshotConsentBox");
+const lblExtSnapshotSummary = el("lblExtSnapshotSummary");
+const lblExtSnapshotTaintWarn = el("lblExtSnapshotTaintWarn");
+const btnRevokeExternalAllowlist = el<HTMLButtonElement>("btnRevokeExternalAllowlist");
+const btnApproveExternalSnapshots = el<HTMLButtonElement>("btnApproveExternalSnapshots");
 const listDependencies = el("listDependencies");
 const listDepLockFiles = el("listDepLockFiles");
 const inspDiagTotal = el("inspDiagTotal");
@@ -376,6 +400,8 @@ interface WorkbenchState {
   pendingDiff: DiagnosticCodeDiffPreview | null;
   pendingDependencyDiff: { mode: "resolve" | "user_package"; proposalId: string; compositionId: string } | null;
   dependencyStatus: CompositionDependencyStatus | null;
+  externalConsentState: ExternalConsentState | null;
+  pendingExternalExtraHosts: ProjectExternalAllowlistEntry[];
   pendingConsent: { compositionId: string; consent: DependencyConsentRequest } | null;
   depResolveBusyLabel: string | null;
   depAppliedFeedback: { compositionId: string; message: string; nextStep: string } | null;
@@ -447,6 +473,8 @@ const state: WorkbenchState = {
   pendingDiff: null,
   pendingDependencyDiff: null,
   dependencyStatus: null,
+  externalConsentState: null,
+  pendingExternalExtraHosts: [],
   pendingConsent: null,
   depResolveBusyLabel: null,
   depAppliedFeedback: null,
@@ -1483,16 +1511,73 @@ async function refreshActiveDependencyStatus(): Promise<void> {
   if (state.isDisposed) return;
   const compId = state.workspace?.activeCompositionId ?? state.session?.compositionId;
   if (!compId) {
+    state.externalConsentState = null;
+    renderExternalSnapshotBox(null);
     renderDependencyStatus(null);
     return;
   }
   try {
-    const status = await window.mfStudio.getDependencyStatus(compId);
+    const [status, extState] = await Promise.all([
+      window.mfStudio.getDependencyStatus(compId),
+      window.mfStudio.getExternalConsentState(compId).catch(() => null),
+    ]);
     if (!state.isDisposed) {
+      state.externalConsentState = extState;
+      renderExternalSnapshotBox(extState);
       renderDependencyStatus(status);
     }
   } catch {
     // Ignore benign IPC teardown errors when window/controllers are disposing
+  }
+}
+
+function renderExternalSnapshotBox(extState: ExternalConsentState | null): void {
+  if (
+    !extState ||
+    (extState.pendingCandidates.length === 0 &&
+      extState.allowlist.length === 0 &&
+      !extState.hasSnapshotLock)
+  ) {
+    extSnapshotConsentBox.classList.add("hidden");
+    return;
+  }
+
+  extSnapshotConsentBox.classList.remove("hidden");
+  const pending = extState.pendingCandidates;
+  if (pending.length > 0) {
+    const hostLabels = pending
+      .map((c) => `${c.hostname} [${c.resourceTypes.join(", ")}]`)
+      .join(", ");
+    lblExtSnapshotSummary.textContent = UI_STRINGS.deps.externalSnapshot.pendingLine(
+      pending.length,
+      hostLabels
+    );
+    btnApproveExternalSnapshots.classList.remove("hidden");
+    btnApproveExternalSnapshots.disabled = Boolean(state.depResolveBusyLabel) || state.parityRunInFlight;
+  } else {
+    const allowHosts = extState.allowlist
+      .map((a) => `${a.hostname} [${a.allowedResourceTypes.join(", ")}]`)
+      .join(", ");
+    lblExtSnapshotSummary.textContent = UI_STRINGS.deps.externalSnapshot.activeLine(
+      extState.snapshotCount,
+      allowHosts
+    );
+    btnApproveExternalSnapshots.classList.add("hidden");
+  }
+
+  if (extState.missingAcaoWithCanvasCount > 0) {
+    lblExtSnapshotTaintWarn.textContent = UI_STRINGS.deps.externalSnapshot.taintWarnLine(
+      extState.missingAcaoWithCanvasCount
+    );
+    lblExtSnapshotTaintWarn.classList.remove("hidden");
+  } else {
+    lblExtSnapshotTaintWarn.classList.add("hidden");
+  }
+
+  if (extState.allowlist.length > 0) {
+    btnRevokeExternalAllowlist.classList.remove("hidden");
+  } else {
+    btnRevokeExternalAllowlist.classList.add("hidden");
   }
 }
 
@@ -2595,6 +2680,118 @@ btnConfirmDepConsent.addEventListener("click", () => {
   void triggerPreviewDependencyResolve(compositionId, consent.findingId, true);
 });
 
+btnApproveExternalSnapshots.addEventListener("click", async () => {
+  const compId = state.dependencyStatus?.compositionId ?? state.workspace?.activeCompositionId;
+  const extState = state.externalConsentState;
+  if (!compId || !extState) return;
+  if (extState.pendingCandidates.length === 0 && state.pendingExternalExtraHosts.length === 0) return;
+
+  const hostMap = new Map<string, Set<"stylesheet" | "font" | "image" | "media">>();
+  const addEntry = (hostname: string, types: Array<"stylesheet" | "font" | "image" | "media">) => {
+    const key = hostname.trim().toLowerCase();
+    let set = hostMap.get(key);
+    if (!set) {
+      set = new Set();
+      hostMap.set(key, set);
+    }
+    for (const t of types) set.add(t);
+  };
+  for (const existing of state.pendingExternalExtraHosts) {
+    addEntry(existing.hostname, existing.allowedResourceTypes);
+  }
+  for (const cand of extState.pendingCandidates) {
+    addEntry(cand.hostname, cand.resourceTypes);
+  }
+  const nowIso = new Date().toISOString();
+  const approvedHosts: ProjectExternalAllowlistEntry[] = Array.from(hostMap.entries()).map(
+    ([hostname, set]) => ({
+      hostname,
+      scheme: "https:",
+      port: 443,
+      allowedResourceTypes: Array.from(set),
+      userApprovedAtIso: nowIso,
+    })
+  );
+
+  btnApproveExternalSnapshots.disabled = true;
+  lblExtSnapshotSummary.textContent = UI_STRINGS.deps.externalSnapshot.busyLine;
+  try {
+    const res = await window.mfStudio.approveAndSnapshotExternalAssets({
+      compositionId: compId,
+      approvedHosts,
+      persistConsent: true,
+    });
+    if (res.externalConsentState) {
+      state.externalConsentState = res.externalConsentState;
+    }
+    if (res.ok) {
+      state.pendingExternalExtraHosts = [];
+      if (res.externalConsentState) renderExternalSnapshotBox(res.externalConsentState);
+      state.depActionError = null;
+      const activeCompExport = res.workspace?.compositions.find(
+        (c) => c.compositionId === (res.workspace?.activeCompositionId ?? compId)
+      )?.exportSettings;
+      applySessionToUi(
+        res.session ?? null,
+        res.preflightOk ? null : res.preflight,
+        undefined,
+        undefined,
+        {
+          project: state.project ? { ...state.project, isDirty: true } : null,
+          workspace: res.workspace ?? state.workspace,
+          isDirty: true,
+          restoredExportSettings: state.session ? collectCurrentExportSettings() : activeCompExport,
+          dependencyStatus: res.dependencyStatus ?? null,
+        }
+      );
+      await refreshActiveDependencyStatus();
+    } else if (res.requiredCandidate) {
+      state.pendingExternalExtraHosts = approvedHosts;
+      const reqCand = res.requiredCandidate;
+      const mergedCands = [...(state.externalConsentState?.pendingCandidates ?? [])];
+      const match = mergedCands.find((c) => c.hostname === reqCand.hostname);
+      if (match) {
+        for (const rt of reqCand.resourceTypes) {
+          if (!match.resourceTypes.includes(rt)) match.resourceTypes.push(rt);
+        }
+        if (!match.urls.includes(reqCand.url)) match.urls.push(reqCand.url);
+      } else {
+        mergedCands.push({
+          hostname: reqCand.hostname,
+          resourceTypes: [...reqCand.resourceTypes],
+          urls: [reqCand.url],
+          sourceKinds: ["css_url"],
+          alreadyAllowlisted: false,
+        });
+      }
+      if (state.externalConsentState) {
+        state.externalConsentState = {
+          ...state.externalConsentState,
+          pendingCandidates: mergedCands,
+        };
+        renderExternalSnapshotBox(state.externalConsentState);
+      }
+    } else {
+      state.pendingExternalExtraHosts = [];
+      if (res.externalConsentState) renderExternalSnapshotBox(res.externalConsentState);
+      state.depActionError = {
+        compositionId: compId,
+        message: res.error ?? "Snapshot failed",
+        pkgLabel: "External Snapshot",
+      };
+      renderDependencyStatus(res.dependencyStatus ?? state.dependencyStatus);
+    }
+  } finally {
+    btnApproveExternalSnapshots.disabled = false;
+  }
+});
+
+btnRevokeExternalAllowlist.addEventListener("click", async () => {
+  state.pendingExternalExtraHosts = [];
+  await window.mfStudio.revokeExternalAllowlist();
+  await refreshActiveDependencyStatus();
+});
+
 btnConfirmApplyDiff.addEventListener("click", async () => {
   if (state.pendingDependencyDiff) {
     const depDiff = state.pendingDependencyDiff;
@@ -2689,7 +2886,13 @@ btnLoadPaste.addEventListener("click", async () => {
     res.ok ? res.session ?? null : null,
     res.ok ? null : res.preflight,
     undefined,
-    res.ok ? undefined : res.analysis
+    res.ok ? undefined : res.analysis,
+    res.workspace || res.dependencyStatus
+      ? {
+          workspace: res.workspace ?? null,
+          dependencyStatus: res.dependencyStatus ?? null,
+        }
+      : undefined
   );
 });
 

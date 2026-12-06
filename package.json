@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node scripts/start-electron.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:unit": "node --test tests/unit/preflightValidator.test.mjs tests/unit/securityProtocol.test.mjs tests/unit/exportHttpCspInterceptor.test.mjs tests/unit/frameMath.test.mjs tests/unit/archiveAndImport.test.mjs tests/unit/staticAnalyzerAndDiff.test.mjs tests/unit/renderQueueManager.test.mjs tests/unit/renderLoggingAndTelemetry.test.mjs tests/unit/visualParityAndBenchmark.test.mjs tests/unit/projectPersistence.test.mjs tests/unit/multiCompositionWorkspace.test.mjs tests/unit/phase9DependencyScannerAndFetch.test.mjs tests/unit/phase9CatalogCacheTarAndLock.test.mjs tests/unit/phase9PromotionResolverAndUserPkg.test.mjs tests/unit/renderOutputDestination.test.mjs tests/unit/uiLocalizationAudit.test.mjs tests/unit/previewScalingAndLogLifecycle.test.mjs tests/unit/largeFolderAssetBoundary.test.mjs tests/unit/queueCapacityPolicy.test.mjs tests/unit/batchRenderOrchestrator.test.mjs",
+    "test:unit": "node --test tests/unit/preflightValidator.test.mjs tests/unit/securityProtocol.test.mjs tests/unit/exportHttpCspInterceptor.test.mjs tests/unit/pinnedDnsResolver.test.mjs tests/unit/egressAndSnapshot.test.mjs tests/unit/frameMath.test.mjs tests/unit/archiveAndImport.test.mjs tests/unit/staticAnalyzerAndDiff.test.mjs tests/unit/renderQueueManager.test.mjs tests/unit/renderLoggingAndTelemetry.test.mjs tests/unit/visualParityAndBenchmark.test.mjs tests/unit/projectPersistence.test.mjs tests/unit/multiCompositionWorkspace.test.mjs tests/unit/phase9DependencyScannerAndFetch.test.mjs tests/unit/phase9CatalogCacheTarAndLock.test.mjs tests/unit/phase9PromotionResolverAndUserPkg.test.mjs tests/unit/renderOutputDestination.test.mjs tests/unit/uiLocalizationAudit.test.mjs tests/unit/previewScalingAndLogLifecycle.test.mjs tests/unit/largeFolderAssetBoundary.test.mjs tests/unit/queueCapacityPolicy.test.mjs tests/unit/batchRenderOrchestrator.test.mjs",
     "test:e2e": "node scripts/run-electron-e2e.mjs sprint1",
     "test:e2e:sprint2": "node scripts/run-electron-e2e.mjs sprint2",
     "test:e2e:sprint3": "node scripts/run-electron-e2e.mjs sprint3",
@@ -28,7 +28,8 @@
     "test:e2e:dyncap": "node scripts/run-electron-e2e.mjs dyncap",
     "test:e2e:dropdown": "node scripts/run-electron-e2e.mjs dropdown",
     "test:e2e:e2e04": "node scripts/run-electron-e2e.mjs e2e04",
-    "test:e2e:localwasm": "node scripts/run-electron-e2e.mjs localwasm"
+    "test:e2e:localwasm": "node scripts/run-electron-e2e.mjs localwasm",
+    "test:e2e:phase10d": "node scripts/run-electron-e2e.mjs phase10d"
   },
   "dependencies": {
     "@hyperframes/engine": "0.9.93",

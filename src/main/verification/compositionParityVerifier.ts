@@ -113,6 +113,7 @@ export function computeExportRuntimeProfileFingerprint(params: {
   width: number | null;
   height: number | null;
   exportSettings: ProjectExportSettings;
+  allowlistDigestSha256?: string | null;
 }): string {
   const payload = {
     runtime: PINNED_RUNTIME,
@@ -125,6 +126,7 @@ export function computeExportRuntimeProfileFingerprint(params: {
       ? { num: params.exportSettings.fps.num, den: params.exportSettings.fps.den }
       : null,
     crf: params.exportSettings.crf ?? null,
+    allowlistDigestSha256: params.allowlistDigestSha256 ?? null,
   };
   return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
@@ -139,6 +141,7 @@ export function computeCompositionParityBinding(params: {
   width: number | null;
   height: number | null;
   exportSettings: ProjectExportSettings;
+  allowlistDigestSha256?: string | null;
 }): CompositionParityBinding {
   return {
     projectId: params.projectId,
@@ -153,6 +156,7 @@ export function computeCompositionParityBinding(params: {
       width: params.width,
       height: params.height,
       exportSettings: params.exportSettings,
+      allowlistDigestSha256: params.allowlistDigestSha256,
     }),
   };
 }

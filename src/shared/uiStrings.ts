@@ -272,6 +272,18 @@ export const UI_STRINGS = {
         "Engine WebGL Three.js/PixiJS terdeteksi: Preview aktif, namun Export membutuhkan lolos Parity Check melalui tombol Verify Export Parity.",
       parityFailedPrefix: (err: string) => `Parity Check gagal: ${err}`,
     },
+    externalSnapshot: {
+      title: "Aset Eksternal & Snapshot Offline",
+      approveBtn: "Approve & Snapshot Offline",
+      revokeBtn: "Cabut Allowlist",
+      pendingLine: (hostCount: number, hosts: string) =>
+        `${hostCount} domain eksternal pasif terdeteksi (${hosts}). Setujui allowlist exact host untuk snapshot lokal deterministik (HTTPS-only, zero remote JS/SVG).`,
+      activeLine: (snapCount: number, hosts: string) =>
+        `Snapshot offline aktif: ${snapCount} file tersimpan di Working Copy (.mf-snapshots). Allowlist: ${hosts || "-"}.`,
+      taintWarnLine: (count: number) =>
+        `Peringatan CORS: ${count} aset snapshot tidak memiliki header ACAO (missing_acao) saat Canvas/WebGL terdeteksi.`,
+      busyLine: "Mengunduh & memverifikasi snapshot aset eksternal secara aman...",
+    },
   },
 
   // 4. Code Analyzer & Code Diff Inspector

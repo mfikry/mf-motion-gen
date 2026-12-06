@@ -3,6 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import type {
+  ExternalSnapshotResourceType,
+  ProjectExternalAllowlistEntry,
+} from "../../shared/egressContracts.js";
 import {
   IPC_CHANNELS,
   type ApplyDiagnosticFixResult,
@@ -12,6 +16,7 @@ import {
   type CompositionAnalysisReport,
   type ConfirmReplaceSessionResult,
   type DiagnosticCodeDiffPreview,
+  type ExternalSnapshotTestOverrideOpts,
   type ImportProjectPromptResult,
   type InspectElementResult,
   type LoadPastedHtmlPayload,
@@ -341,6 +346,7 @@ export interface StudioIpcController {
     overrideSourceUrlsForTest?: Record<string, string[]>;
     allowLocalHttpForTest?: boolean;
   } | null): void;
+  setExternalSnapshotTestOverride(opts: ExternalSnapshotTestOverrideOpts | null): void;
   setOutputDirFsProbeOverrideForTest(ops: OutputDirectoryFsProbeOps | null): void;
   dispose(): Promise<void>;
 }
@@ -376,6 +382,7 @@ export function registerStudioIpcHandlers(
     overrideSourceUrlsForTest?: Record<string, string[]>;
     allowLocalHttpForTest?: boolean;
   } | null = null;
+  let testExternalSnapshotOverride: ExternalSnapshotTestOverrideOpts | null = null;
   let testOutputDirProbeOverride: OutputDirectoryFsProbeOps | null = null;
   const exportTickets = new Map<string, ExportTicket>();
   let customRenderOutputDir: string | null = null;
@@ -668,12 +675,17 @@ export function registerStudioIpcHandlers(
       emitWorkspaceUpdated();
       return { ok: true, session: res.session };
     }
+    if (res.workspace) {
+      projectDirty = false;
+      emitWorkspaceUpdated();
+    }
     return {
       ok: false,
       preflight: res.preflight,
       assetTree: res.assetTree,
       analysis: res.analysis,
-    };
+      ...(res.workspace ? { workspace: res.workspace, dependencyStatus: res.dependencyStatus, needsDependencyResolution: res.needsDependencyResolution } : {}),
+    } as Awaited<ReturnType<PreviewContainerManager["openVerifiedDirectory"]>>;
   }
 
   async function switchActiveComposition(compositionId: string): Promise<SwitchCompositionResult> {
@@ -861,6 +873,7 @@ export function registerStudioIpcHandlers(
       return {
         canceled: false,
         ok: false,
+        needsDependencyResolution: single.needsDependencyResolution,
         preflight: single.preflight,
         assetTree: single.assetTree,
         analysis: single.analysis,
@@ -1921,6 +1934,75 @@ export function registerStudioIpcHandlers(
     return { ok: true };
   });
 
+  ipcMain.handle(IPC_CHANNELS.getExternalConsentState, async (event, payload?: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const p = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+    const compId =
+      typeof p.compositionId === "string" && p.compositionId.trim() ? p.compositionId.trim() : undefined;
+    return workspaceManager.getExternalConsentState(compId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.approveAndSnapshotExternalAssets, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid approveAndSnapshotExternalAssets payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const compositionId = assertNonEmptyString(p.compositionId, "compositionId");
+    if (!Array.isArray(p.approvedHosts)) {
+      throw new Error("approvedHosts must be an array");
+    }
+    const allowedSet = new Set<ExternalSnapshotResourceType>(["stylesheet", "font", "image", "media"]);
+    const approvedHosts: ProjectExternalAllowlistEntry[] = p.approvedHosts.map((raw) => {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new Error("Invalid approvedHost entry");
+      }
+      const h = raw as Record<string, unknown>;
+      const hostname = assertNonEmptyString(h.hostname, "hostname");
+      if (!Array.isArray(h.allowedResourceTypes) || h.allowedResourceTypes.length === 0) {
+        throw new Error("allowedResourceTypes must be a non-empty array");
+      }
+      const types: ExternalSnapshotResourceType[] = h.allowedResourceTypes.map((t) => {
+        if (typeof t !== "string" || !allowedSet.has(t as ExternalSnapshotResourceType)) {
+          throw new Error(`Invalid resource type "${String(t)}"`);
+        }
+        return t as ExternalSnapshotResourceType;
+      });
+      return {
+        hostname,
+        scheme: "https:",
+        port: 443,
+        allowedResourceTypes: types,
+        userApprovedAtIso: new Date().toISOString(),
+      };
+    });
+
+    const res = await workspaceManager.approveAndSnapshotExternalAssets({
+      compositionId,
+      approvedHosts,
+      strictCors: p.strictCors === true,
+      persistConsent: p.persistConsent === true,
+      previewManager,
+      hasPendingOrActiveRender: (projectId, compId) =>
+        renderQueue.hasPendingOrActiveForScope(projectId, compId),
+      testFetcherOverrides: testExternalSnapshotOverride ?? undefined,
+    });
+    if (res.ok) {
+      projectDirty = true;
+      latestUiExportSettings = workspaceManager.getActiveComposition()?.exportSettings ?? null;
+      emitWorkspaceUpdated();
+    }
+    return res;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.revokeExternalAllowlist, async (event) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const res = workspaceManager.revokeExternalAllowlist();
+    projectDirty = true;
+    emitWorkspaceUpdated();
+    return res;
+  });
+
   ipcMain.handle(IPC_CHANNELS.runParityVerification, async (event, payload: unknown) => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
     if (!payload || typeof payload !== "object") {
@@ -2018,6 +2100,9 @@ export function registerStudioIpcHandlers(
     },
     setOnDemandResolverTestOverride(opts) {
       testOnDemandOverride = opts;
+    },
+    setExternalSnapshotTestOverride(opts) {
+      testExternalSnapshotOverride = opts;
     },
     setOutputDirFsProbeOverrideForTest(ops) {
       testOutputDirProbeOverride = ops;

@@ -108,6 +108,21 @@ function extractHtmlRefs(htmlText: string): { refs: ExtractedRef[]; styleBlocks:
         isStylesheet,
       });
     }
+
+    const srcsetMatch = /\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+    const srcsetRaw = (srcsetMatch?.[1] ?? srcsetMatch?.[2] ?? "").trim();
+    if (srcsetRaw) {
+      for (const candidate of srcsetRaw.split(",")) {
+        const urlPart = candidate.trim().split(/\s+/)[0]?.trim() ?? "";
+        if (urlPart) {
+          refs.push({
+            raw: urlPart,
+            isFontContext: false,
+            isStylesheet: false,
+          });
+        }
+      }
+    }
   }
 
   const styleRe = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
@@ -316,6 +331,29 @@ export function validateCompositionPreflight(
     }
   }
 
+  // Phase 10D: warn transparently if materialized offline snapshots lacked upstream ACAO headers and composition uses Canvas/WebGL
+  const snapshotsLockPath = path.join(realStageDir, ".mf-snapshots", "snapshots.lock.json");
+  if (fs.existsSync(snapshotsLockPath)) {
+    try {
+      const lockRaw = JSON.parse(fs.readFileSync(snapshotsLockPath, "utf8")) as {
+        records?: Array<{ sourceUrl?: string; corsStatus?: string }>;
+      };
+      const missingAcaoRecords = (lockRaw?.records ?? []).filter((r) => r.corsStatus === "missing_acao");
+      const usesCanvasOrWebGl =
+        dependencyScan.usesWebGlOrCanvasEngine || /<canvas\b|getContext\s*\(|texImage2D/i.test(entryHtml);
+      if (missingAcaoRecords.length > 0 && usesCanvasOrWebGl) {
+        warnings.push({
+          code: "EXTERNAL_CORS_TAINT_WARNING",
+          severity: "warning",
+          message: `${missingAcaoRecords.length} snapshot aset eksternal tidak menyertakan header Access-Control-Allow-Origin (missing_acao) sementara komposisi menggunakan Canvas/WebGL.`,
+          reference: missingAcaoRecords[0]?.sourceUrl,
+        });
+      }
+    } catch {
+      // Ignore malformed optional snapshot lock warning check
+    }
+  }
+
   const hasSeekContractHint =
     /window\.__timelines|window\.__hf|window\.timeline|renderFrame\s*\(/.test(entryHtml);
   if (!hasSeekContractHint) {
@@ -427,23 +465,24 @@ export function collectReferencedRelativePaths(
     }
   }
 
-  // Always include materialized `.mf-deps/` catalog/cache assets and lockfile if present
-  const mfDepsRoot = path.join(realRoot, ".mf-deps");
-  if (fs.existsSync(mfDepsRoot)) {
+  // Always include materialized `.mf-deps/` and `.mf-snapshots/` directories if present
+  for (const folderName of [".mf-deps", ".mf-snapshots"]) {
+    const specialRoot = path.join(realRoot, folderName);
+    if (!fs.existsSync(specialRoot)) continue;
     try {
-      if (!fs.lstatSync(mfDepsRoot).isSymbolicLink() && fs.statSync(mfDepsRoot).isDirectory()) {
-        const walkDeps = (dir: string): void => {
+      if (!fs.lstatSync(specialRoot).isSymbolicLink() && fs.statSync(specialRoot).isDirectory()) {
+        const walkSpecial = (dir: string): void => {
           for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
             if (ent.isSymbolicLink()) continue;
             const full = path.join(dir, ent.name);
-            if (ent.isDirectory()) walkDeps(full);
+            if (ent.isDirectory()) walkSpecial(full);
             else if (ent.isFile()) addAbsIfContained(full);
           }
         };
-        walkDeps(mfDepsRoot);
+        walkSpecial(specialRoot);
       }
     } catch {
-      // Ignore invalid .mf-deps
+      // Ignore invalid metadata directories
     }
   }
 

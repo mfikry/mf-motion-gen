@@ -2,6 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CompositionSourceMode } from "../../shared/previewContracts.js";
 import {
+  normalizeAllowlistHostname,
+  type ExternalSnapshotResourceType,
+  type ProjectExternalAllowlistEntry,
+} from "../../shared/egressContracts.js";
+import {
   MAX_COMPOSITIONS_PER_PROJECT,
   MFPROJ_MANIFEST_FILENAME,
   MFPROJ_SCHEMA_VERSION,
@@ -19,6 +24,7 @@ import {
   purgeSessionDirectorySync,
 } from "../import/sessionFsUtils.js";
 import { verifyCompositionDepsIntegrity } from "../dependencies/mainDependencyCache.js";
+import { computeAllowlistDigestSha256 } from "../security/egressPolicyEngine.js";
 import { atomicWriteZipArchive, type AtomicWriteHooks, type ZipWriterSourceEntry } from "./projectZipWriter.js";
 
 const RESERVED_WIN_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
@@ -64,6 +70,7 @@ export interface SaveProjectInput {
   sourceDigestSha256: string | null;
   preflight: PreflightResult;
   exportSettings: ProjectExportSettings;
+  externalAllowlist?: ProjectExternalAllowlistEntry[];
   atomicHooks?: AtomicWriteHooks;
 }
 
@@ -74,6 +81,7 @@ export interface SaveMultiProjectInput {
   createdAtIso?: string;
   activeCompositionId: string;
   compositions: SaveCompositionInputItem[];
+  externalAllowlist?: ProjectExternalAllowlistEntry[];
   atomicHooks?: AtomicWriteHooks;
 }
 
@@ -181,10 +189,88 @@ function assertNormalizedExportSettings(raw: unknown): ProjectExportSettings {
   };
 }
 
+const ALLOWED_EXTERNAL_RESOURCE_TYPES = new Set<ExternalSnapshotResourceType>([
+  "stylesheet",
+  "font",
+  "image",
+  "media",
+]);
+
+function normalizeManifestAllowlist(rawList: unknown): ProjectExternalAllowlistEntry[] {
+  if (rawList === undefined || rawList === null) return [];
+  if (!Array.isArray(rawList)) {
+    throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", "externalAllowlist must be an array");
+  }
+  const out: ProjectExternalAllowlistEntry[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", "Invalid entry in externalAllowlist");
+    }
+    const obj = item as Record<string, unknown>;
+    if (typeof obj.hostname !== "string") {
+      throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", "externalAllowlist entry missing hostname");
+    }
+    let normalizedHost: string;
+    try {
+      normalizedHost = normalizeAllowlistHostname(obj.hostname);
+    } catch (err: unknown) {
+      throw new ProjectArchiveError(
+        "PROJECT_INVALID_MANIFEST",
+        err instanceof Error ? err.message : "Invalid allowlist hostname"
+      );
+    }
+    if (obj.scheme !== undefined && obj.scheme !== "https:") {
+      throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", `Disallowed allowlist scheme: ${String(obj.scheme)}`);
+    }
+    if (obj.port !== undefined && obj.port !== 443) {
+      throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", `Disallowed allowlist port: ${String(obj.port)}`);
+    }
+    if (!Array.isArray(obj.allowedResourceTypes) || obj.allowedResourceTypes.length === 0) {
+      throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", "externalAllowlist entry missing allowedResourceTypes");
+    }
+    const types: ExternalSnapshotResourceType[] = [];
+    for (const rt of obj.allowedResourceTypes) {
+      if (typeof rt !== "string" || !ALLOWED_EXTERNAL_RESOURCE_TYPES.has(rt as ExternalSnapshotResourceType)) {
+        throw new ProjectArchiveError(
+          "PROJECT_INVALID_MANIFEST",
+          `Disallowed externalAllowlist resourceType "${String(rt)}"`
+        );
+      }
+      if (!types.includes(rt as ExternalSnapshotResourceType)) {
+        types.push(rt as ExternalSnapshotResourceType);
+      }
+    }
+    let pathPrefixes: string[] | undefined;
+    if (obj.pathPrefixes !== undefined) {
+      if (!Array.isArray(obj.pathPrefixes)) {
+        throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", "externalAllowlist pathPrefixes must be an array");
+      }
+      pathPrefixes = obj.pathPrefixes.map((p) => {
+        if (typeof p !== "string" || !p.startsWith("/")) {
+          throw new ProjectArchiveError("PROJECT_INVALID_MANIFEST", `Invalid pathPrefix "${String(p)}"`);
+        }
+        return p;
+      });
+    }
+    out.push({
+      hostname: normalizedHost,
+      scheme: "https:",
+      port: 443,
+      allowedResourceTypes: types,
+      ...(pathPrefixes ? { pathPrefixes } : {}),
+      userApprovedAtIso:
+        typeof obj.userApprovedAtIso === "string" && obj.userApprovedAtIso.trim()
+          ? obj.userApprovedAtIso
+          : new Date().toISOString(),
+    });
+  }
+  return out;
+}
+
 /**
- * Validates and migrates raw parsed `mfproj.manifest.json` payloads to schemaVersion 1.
- * Rejects unknown future versions with `PROJECT_UNSUPPORTED_VERSION` and rejects unsafe paths
- * or malformed schemas before opening extracted content.
+ * Validates and migrates raw parsed `mfproj.manifest.json` payloads from schemaVersion 1 or 2
+ * to schemaVersion 2. Rejects unknown future versions (`> 2`) with `PROJECT_UNSUPPORTED_VERSION`
+ * and rejects unsafe paths, invalid allowlists, or tampered allowlist digests.
  */
 export function migrateProjectManifest(raw: unknown): MfProjManifestV1 {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -335,15 +421,35 @@ export function migrateProjectManifest(raw: unknown): MfProjManifestV1 {
     );
   }
 
+  const externalAllowlist = normalizeManifestAllowlist(obj.externalAllowlist);
+  const computedAllowDigest =
+    externalAllowlist.length > 0 ? computeAllowlistDigestSha256(externalAllowlist) : null;
+  if (
+    typeof obj.allowlistDigestSha256 === "string" &&
+    obj.allowlistDigestSha256.trim().length > 0 &&
+    computedAllowDigest !== obj.allowlistDigestSha256.trim().toLowerCase()
+  ) {
+    throw new ProjectArchiveError(
+      "PROJECT_INVALID_MANIFEST",
+      "allowlistDigestSha256 mismatch in manifest"
+    );
+  }
+
   return {
-    schemaVersion: 1,
+    schemaVersion: MFPROJ_SCHEMA_VERSION,
     appVersion: obj.appVersion.trim(),
     createdAtIso: obj.createdAtIso,
-    updatedAtIso: obj.updatedAtIso,
+    updatedAtIso: nowOrString(obj.updatedAtIso),
     projectTitle: obj.projectTitle.trim(),
     activeCompositionId: obj.activeCompositionId,
     compositions: parsedComps,
+    externalAllowlist,
+    allowlistDigestSha256: computedAllowDigest,
   };
+}
+
+function nowOrString(raw: string): string {
+  return raw;
 }
 
 function detectPotentialDynamicAssetHints(entryPath: string): string[] {
@@ -599,15 +705,21 @@ export async function saveProjectArchive(
     ? desiredActiveId
     : compositionRecords[0].compositionId;
 
+  const externalAllowlist = normalizeManifestAllowlist(rawInput.externalAllowlist ?? []);
+  const allowlistDigestSha256 =
+    externalAllowlist.length > 0 ? computeAllowlistDigestSha256(externalAllowlist) : null;
+
   const nowIso = new Date().toISOString();
   const manifest: MfProjManifestV1 = {
-    schemaVersion: 1,
+    schemaVersion: MFPROJ_SCHEMA_VERSION,
     appVersion: rawInput.appVersion,
     createdAtIso: rawInput.createdAtIso ?? nowIso,
     updatedAtIso: nowIso,
     projectTitle: rawInput.projectTitle.trim() || "MF Motion Project",
     activeCompositionId: activeId,
     compositions: compositionRecords,
+    externalAllowlist,
+    allowlistDigestSha256,
   };
 
   const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2), "utf8");

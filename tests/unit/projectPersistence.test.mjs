@@ -71,14 +71,15 @@ test("migrateProjectManifest supports 1..100 schema v1 compositions (incl. <=50 
       },
     ],
   });
-  assert.equal(valid.schemaVersion, 1);
+  assert.equal(valid.schemaVersion, 2);
+  assert.deepEqual(valid.externalAllowlist, []);
   assert.equal(valid.compositions[0].exportSettings.fpsMode, "unset");
   assert.match(MFPROJ_SHA256_INTEGRITY_NOTE, /NOT cryptographic signatures/i);
 
   assert.throws(
     () =>
       migrateProjectManifest({
-        schemaVersion: 2,
+        schemaVersion: 3,
         appVersion: "2.1.0",
         createdAtIso: "2026-11-26T10:00:00.000Z",
         updatedAtIso: "2026-11-26T10:00:00.000Z",
@@ -145,7 +146,7 @@ test("migrateProjectManifest supports 1..100 schema v1 compositions (incl. <=50 
     compositions: hundredExact,
   });
   assert.equal(migrated100.compositions.length, 100);
-  assert.equal(migrated100.schemaVersion, 1);
+  assert.equal(migrated100.schemaVersion, 2);
 
   // >100 compositions must fail with PROJECT_TOO_MANY_COMPOSITIONS
   const oneHundredOne = Array.from({ length: 101 }, (_, idx) => ({
@@ -161,6 +162,40 @@ test("migrateProjectManifest supports 1..100 schema v1 compositions (incl. <=50 
         compositions: oneHundredOne,
       }),
     (err) => err instanceof ProjectArchiveError && err.code === "PROJECT_TOO_MANY_COMPOSITIONS"
+  );
+
+  // Phase 10D schemaVersion 2: externalAllowlist validation & tampered digest rejection
+  const withAllowlist = migrateProjectManifest({
+    ...multi,
+    schemaVersion: 2,
+    externalAllowlist: [
+      {
+        hostname: "fonts.googleapis.com",
+        scheme: "https:",
+        port: 443,
+        allowedResourceTypes: ["stylesheet"],
+        userApprovedAtIso: "2026-12-06T00:00:00.000Z",
+      },
+    ],
+  });
+  assert.equal(withAllowlist.externalAllowlist?.length, 1);
+  assert.ok(withAllowlist.allowlistDigestSha256);
+
+  assert.throws(
+    () =>
+      migrateProjectManifest({
+        ...withAllowlist,
+        externalAllowlist: [{ ...withAllowlist.externalAllowlist[0], hostname: "*.evil.com" }],
+      }),
+    (err) => err instanceof ProjectArchiveError && err.code === "PROJECT_INVALID_MANIFEST"
+  );
+  assert.throws(
+    () =>
+      migrateProjectManifest({
+        ...withAllowlist,
+        allowlistDigestSha256: "f".repeat(64),
+      }),
+    (err) => err instanceof ProjectArchiveError && err.code === "PROJECT_INVALID_MANIFEST"
   );
 
   assert.throws(

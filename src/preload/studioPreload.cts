@@ -55,6 +55,9 @@ const CHANNELS = {
   runParityVerification: "studio:deps:runParityVerification",
   markParityVerified: "studio:deps:markParityVerified",
   cancelDependencyDiff: "studio:deps:cancelDiff",
+  getExternalConsentState: "studio:external:getState",
+  approveAndSnapshotExternalAssets: "studio:external:approveAndSnapshot",
+  revokeExternalAllowlist: "studio:external:revokeAllowlist",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
   eventRenderComplete: "studio:eventRenderComplete",
@@ -222,6 +225,23 @@ contextBridge.exposeInMainWorld("mfStudio", {
     ipcRenderer.invoke(CHANNELS.markParityVerified, { compositionId, verified }),
   cancelDependencyDiff: (proposalId?: string) =>
     ipcRenderer.invoke(CHANNELS.cancelDependencyDiff, { proposalId }),
+  getExternalConsentState: (compositionId?: string) =>
+    ipcRenderer.invoke(CHANNELS.getExternalConsentState, { compositionId }),
+  approveAndSnapshotExternalAssets: (payload: {
+    compositionId: string;
+    approvedHosts: Array<{
+      hostname: string;
+      scheme: "https:";
+      port: 443;
+      allowedResourceTypes: Array<"stylesheet" | "font" | "image" | "media">;
+      pathPrefixes?: string[];
+      userApprovedAtIso: string;
+    }>;
+    strictCors?: boolean;
+    persistConsent?: boolean;
+  }) => ipcRenderer.invoke(CHANNELS.approveAndSnapshotExternalAssets, payload),
+  revokeExternalAllowlist: () =>
+    ipcRenderer.invoke(CHANNELS.revokeExternalAllowlist),
   onWorkspaceUpdated: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventWorkspaceUpdated, cb),
   onBatchImportProgress: (cb: (ev: unknown) => void) =>

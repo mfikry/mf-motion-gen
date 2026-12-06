@@ -222,7 +222,7 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
     assert.equal(statusInfo.pills.length, 100);
     assert.ok(statusInfo.pills.every((p) => p === "Siap"), "All 100 fresh compositions must start with 'Siap'");
 
-    // 4. Save & Reopen 100-composition .mfproj (schemaVersion stays 1)
+    // 4. Save & Reopen 100-composition .mfproj (schemaVersion 2, active composition preserved)
     const saved100Path = path.join(workDir, "project_100_e2e.mfproj");
     const firstExportSettings = import101.workspace.compositions[0].exportSettings;
     const savedRes = await controller.saveProjectToPath(
@@ -235,7 +235,7 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
 
     const reopenedRes = await controller.openProjectFromPath(saved100Path);
     assert.equal(reopenedRes.ok, true);
-    assert.equal(reopenedRes.workspace.schemaVersion, 1);
+    assert.equal(reopenedRes.workspace.schemaVersion, 2);
     assert.equal(reopenedRes.workspace.compositions.length, 100);
     assert.ok(reopenedRes.workspace.compositions.every((c) => c.renderStatus === "ready"));
     await sleep(200);

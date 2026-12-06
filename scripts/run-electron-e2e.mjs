@@ -25,6 +25,7 @@ const targetMap = {
   dropdown: "dropdownOverlayVerification.mjs",
   e2e04: "workerIsolationVerification.mjs",
   localwasm: "localWasmVerification.mjs",
+  phase10d: "phase10dSnapshotVerification.mjs",
 };
 const target = targetMap[process.argv[2]] || "sprint1Verification.mjs";
 const electronExe = path.join(repoRoot, "node_modules", "electron", "dist", "electron.exe");
