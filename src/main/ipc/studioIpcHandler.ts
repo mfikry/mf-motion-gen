@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from "electron";
+import { AI_STUDIO_COMPATIBILITY_PROMPT_V2 } from "../../shared/aiStudioPrompt.js";
 import type {
   ExternalSnapshotResourceType,
   ProjectExternalAllowlistEntry,
@@ -585,16 +586,26 @@ export function registerStudioIpcHandlers(
       };
     }
 
+    if (res.workspace) {
+      const ws = workspaceManager.getActiveWorkspace();
+      const activeComp = workspaceManager.getActiveComposition();
+      projectDirty = pending.isAddToProject ? Boolean(ws?.isDirty) : false;
+      latestUiExportSettings = activeComp?.exportSettings ?? null;
+    }
     emitWorkspaceUpdated();
     return {
       canceled: false,
       ok: false,
       isAddToProject: pending.isAddToProject,
+      needsDependencyResolution: res.needsDependencyResolution,
+      session: res.session ?? undefined,
       preflight: res.preflight,
       assetTree: res.assetTree,
       analysis: res.analysis,
       workspace: res.workspace ?? undefined,
+      dependencyStatus: res.dependencyStatus,
       batchReport: res.batchReport,
+      restoredExportSettings: res.workspace ? latestUiExportSettings ?? undefined : undefined,
       error: res.error,
     };
   }
@@ -648,13 +659,26 @@ export function registerStudioIpcHandlers(
       };
     }
 
+    if (res.workspace) {
+      const ws = workspaceManager.getActiveWorkspace();
+      const activeComp = workspaceManager.getActiveComposition();
+      projectDirty = isAddToProject ? Boolean(ws?.isDirty) : false;
+      latestUiExportSettings = activeComp?.exportSettings ?? null;
+    }
     emitWorkspaceUpdated();
     return {
       canceled: false,
       ok: false,
       isAddToProject,
+      needsDependencyResolution: res.needsDependencyResolution,
+      session: res.session ?? undefined,
+      preflight: res.preflight,
+      assetTree: res.assetTree,
+      analysis: res.analysis,
       workspace: res.workspace ?? undefined,
+      dependencyStatus: res.dependencyStatus,
       batchReport: res.batchReport,
+      restoredExportSettings: res.workspace ? latestUiExportSettings ?? undefined : undefined,
       error: res.error,
     };
   }
@@ -690,15 +714,19 @@ export function registerStudioIpcHandlers(
 
   async function switchActiveComposition(compositionId: string): Promise<SwitchCompositionResult> {
     try {
-      const session = await workspaceManager.mountCompositionInPreview(compositionId, previewManager);
+      const switched = await workspaceManager.switchActiveComposition(compositionId, previewManager);
       const comp = workspaceManager.getComposition(compositionId);
-      latestUiExportSettings = comp?.exportSettings ?? null;
+      latestUiExportSettings = switched.restoredExportSettings ?? comp?.exportSettings ?? null;
       emitWorkspaceUpdated();
       return {
         ok: true,
-        session,
+        session: switched.session,
+        preflight: switched.preflight,
+        assetTree: switched.assetTree,
+        analysis: switched.analysis,
+        dependencyStatus: switched.dependencyStatus,
         workspace: workspaceManager.getSnapshot() ?? undefined,
-        restoredExportSettings: comp?.exportSettings,
+        restoredExportSettings: latestUiExportSettings ?? undefined,
       };
     } catch (err: unknown) {
       return {
@@ -722,6 +750,10 @@ export function registerStudioIpcHandlers(
       return {
         ok: true,
         session: res.nextActiveSession !== undefined ? res.nextActiveSession : previewManager.getActiveSessionInfo(),
+        preflight: res.preflight,
+        assetTree: res.assetTree,
+        analysis: res.analysis,
+        dependencyStatus: res.dependencyStatus,
         workspace: res.workspace ?? undefined,
         restoredExportSettings: activeComp?.exportSettings,
       };
@@ -1942,18 +1974,12 @@ export function registerStudioIpcHandlers(
     return workspaceManager.getExternalConsentState(compId);
   });
 
-  ipcMain.handle(IPC_CHANNELS.approveAndSnapshotExternalAssets, async (event, payload: unknown) => {
-    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
-    if (!payload || typeof payload !== "object") {
-      throw new Error("Invalid approveAndSnapshotExternalAssets payload");
-    }
-    const p = payload as Record<string, unknown>;
-    const compositionId = assertNonEmptyString(p.compositionId, "compositionId");
-    if (!Array.isArray(p.approvedHosts)) {
+  function parseApprovedSnapshotHostsPayload(rawList: unknown): ProjectExternalAllowlistEntry[] {
+    if (!Array.isArray(rawList)) {
       throw new Error("approvedHosts must be an array");
     }
     const allowedSet = new Set<ExternalSnapshotResourceType>(["stylesheet", "font", "image", "media"]);
-    const approvedHosts: ProjectExternalAllowlistEntry[] = p.approvedHosts.map((raw) => {
+    return rawList.map((raw) => {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
         throw new Error("Invalid approvedHost entry");
       }
@@ -1976,6 +2002,16 @@ export function registerStudioIpcHandlers(
         userApprovedAtIso: new Date().toISOString(),
       };
     });
+  }
+
+  ipcMain.handle(IPC_CHANNELS.approveAndSnapshotExternalAssets, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid approveAndSnapshotExternalAssets payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const compositionId = assertNonEmptyString(p.compositionId, "compositionId");
+    const approvedHosts = parseApprovedSnapshotHostsPayload(p.approvedHosts);
 
     const res = await workspaceManager.approveAndSnapshotExternalAssets({
       compositionId,
@@ -1988,6 +2024,36 @@ export function registerStudioIpcHandlers(
       testFetcherOverrides: testExternalSnapshotOverride ?? undefined,
     });
     if (res.ok) {
+      projectDirty = true;
+      latestUiExportSettings = workspaceManager.getActiveComposition()?.exportSettings ?? null;
+      emitWorkspaceUpdated();
+    }
+    return res;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.approveAndSnapshotAllExternalAssets, async (event, payload: unknown) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid approveAndSnapshotAllExternalAssets payload");
+    }
+    const p = payload as Record<string, unknown>;
+    const approvedHosts = parseApprovedSnapshotHostsPayload(p.approvedHosts);
+
+    const res = await workspaceManager.approveAndSnapshotAllExternalAssets({
+      approvedHosts,
+      strictCors: p.strictCors === true,
+      persistConsent: p.persistConsent === true,
+      previewManager,
+      hasPendingOrActiveRender: (projectId, compId) =>
+        renderQueue.hasPendingOrActiveForScope(projectId, compId),
+      onProgress: (ev) => {
+        if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
+          studioContents.send(IPC_CHANNELS.eventExternalSnapshotBatchProgress, ev);
+        }
+      },
+      testFetcherOverrides: testExternalSnapshotOverride ?? undefined,
+    });
+    if (res.succeededCount > 0) {
       projectDirty = true;
       latestUiExportSettings = workspaceManager.getActiveComposition()?.exportSettings ?? null;
       emitWorkspaceUpdated();
@@ -2069,6 +2135,12 @@ export function registerStudioIpcHandlers(
       return { action };
     }
   );
+
+  ipcMain.handle(IPC_CHANNELS.copyAiStudioPrompt, async (event) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    clipboard.writeText(AI_STUDIO_COMPATIBILITY_PROMPT_V2);
+    return { ok: true, charCount: AI_STUDIO_COMPATIBILITY_PROMPT_V2.length };
+  });
 
   return {
     createPastedHtmlSession,

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { AI_STUDIO_COMPATIBILITY_PROMPT_V2 } from "../../dist/shared/aiStudioPrompt.js";
 import { UI_STRINGS } from "../../dist/shared/uiStrings.js";
 
 const REPO_ROOT = process.cwd();
@@ -198,4 +199,22 @@ test("Renderer & Main handlers keep internal machine error codes intact and cent
   assert.ok(
     uiStringsTs.includes("MANUAL_PARITY_OVERRIDE_FORBIDDEN") || ipcTs.includes("MANUAL_PARITY_OVERRIDE_FORBIDDEN")
   );
+});
+
+test("Copy Prompt AI Studio UI button and V2 doc match exact no-audio prompt contract", () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, "src", "renderer", "index.html"), "utf8");
+  const promptDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "GEMINI_AI_STUDIO_PROMPT_V2.md"), "utf8");
+
+  assert.equal(UI_STRINGS.topBar.copyPromptBtn, "Copy Prompt AI Studio");
+  assert.ok(html.includes('id="btnCopyPrompt"'), "index.html must include #btnCopyPrompt toolbar button");
+  assert.ok(html.includes("Copy Prompt AI Studio"), "index.html must render Copy Prompt AI Studio label");
+
+  assert.ok(
+    promptDoc.includes(AI_STUDIO_COMPATIBILITY_PROMPT_V2),
+    "docs/GEMINI_AI_STUDIO_PROMPT_V2.md must match AI_STUDIO_COMPATIBILITY_PROMPT_V2 verbatim"
+  );
+  assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /NO AUDIO/i);
+  assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /data-fps="60"/);
+  assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /window\.__hf/);
+  assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /window\.__timelines/);
 });

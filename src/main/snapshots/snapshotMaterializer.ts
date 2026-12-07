@@ -15,12 +15,16 @@ import { computeBufferSha256 } from "../import/sessionFsUtils.js";
 import {
   computeAllowlistDigestSha256,
   EgressPolicyError,
+  evaluateUrlAgainstAllowlist,
   SessionQuotaLedger,
 } from "../security/egressPolicyEngine.js";
 import type { DnsLookupAllFn } from "../security/pinnedDnsResolver.js";
 import { cleanRefPath } from "../validation/localPathContainment.js";
 import { scanCompositionDependencies } from "../validation/dependencyScanner.js";
-import { fetchExternalSnapshotAsset } from "./snapshotFetcher.js";
+import {
+  fetchExternalSnapshotAsset,
+  type FetchExternalSnapshotOutcome,
+} from "./snapshotFetcher.js";
 
 const FONT_EXT_RE = /\.(?:woff2?|ttf|otf)(?:[?#].*)?$/i;
 const FONT_HOST_RE = /(?:fonts\.googleapis\.com|fonts\.gstatic\.com|use\.typekit\.net|fonts\.bunny\.net)/i;
@@ -136,6 +140,7 @@ export function discoverExternalPassiveRefs(
 
   for (const f of scan.findings) {
     if (f.classification !== "external_media_or_font" || !f.isExternal) continue;
+    if (f.sourceKind === "resource_hint") continue;
     let parsed: URL;
     try {
       parsed = new URL(f.rawSpecifier);
@@ -180,6 +185,24 @@ export function discoverExternalPassiveRefs(
     bucket.sourceKinds.add(r.sourceKind);
   }
 
+  // Opsi B UX: Google Fonts stylesheets (`fonts.googleapis.com`) always serve binary font files
+  // from `fonts.gstatic.com`. Surfacing the known companion host explicitly lets the user
+  // approve both hosts in 1 click without hidden egress bypass.
+  const googleFontsBucket = byHost.get("fonts.googleapis.com");
+  if (googleFontsBucket?.resourceTypes.has("stylesheet")) {
+    let gstaticBucket = byHost.get("fonts.gstatic.com");
+    if (!gstaticBucket) {
+      gstaticBucket = {
+        resourceTypes: new Set(),
+        urls: new Set(),
+        sourceKinds: new Set(),
+      };
+      byHost.set("fonts.gstatic.com", gstaticBucket);
+    }
+    gstaticBucket.resourceTypes.add("font");
+    gstaticBucket.sourceKinds.add("css_font_companion");
+  }
+
   const candidates: ExternalDomainCandidateSummary[] = [...byHost.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([hostname, bucket]) => {
@@ -219,6 +242,31 @@ function sanitizeSnapshotFilename(urlStr: string, sha256: string, ext: string): 
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function stripExternalResourceHintLinks(htmlText: string): string {
+  return htmlText.replace(/<link\b([^>]*)>\s*/gi, (full, attrs: string) => {
+    const relMatch = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
+    const relTokens = (relMatch?.[1] ?? relMatch?.[2] ?? relMatch?.[3] ?? "")
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    const isHintOnly =
+      !relTokens.includes("stylesheet") &&
+      !relTokens.includes("icon") &&
+      !relTokens.includes("preload") &&
+      !relTokens.includes("prefetch") &&
+      !relTokens.includes("modulepreload") &&
+      (relTokens.includes("preconnect") || relTokens.includes("dns-prefetch"));
+    if (!isHintOnly) return full;
+
+    const hrefMatch = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
+    const hrefVal = (hrefMatch?.[1] ?? hrefMatch?.[2] ?? hrefMatch?.[3] ?? "").trim();
+    if (/^(?:https?:)?\/\//i.test(hrefVal)) {
+      return "";
+    }
+    return full;
+  });
 }
 
 function writeFileAtomicSync(targetPath: string, data: Buffer | string): void {
@@ -269,6 +317,8 @@ export interface MaterializeExternalSnapshotsParams {
   allowLocalHttpForTest?: boolean;
   dnsLookupAll?: DnsLookupAllFn;
   caForTest?: string | Buffer | Array<string | Buffer>;
+  sharedAssetCache?: Map<string, FetchExternalSnapshotOutcome>;
+  sharedQuotaLedger?: SessionQuotaLedger;
 }
 
 export interface MaterializeExternalSnapshotsOutcome {
@@ -295,7 +345,8 @@ export async function materializeExternalSnapshots(
   const snapshotDirAbs = path.join(realRoot, SNAPSHOT_DIR_NAME);
 
   const { refs } = discoverExternalPassiveRefs(realRoot, entryFilePosix, params.allowlist);
-  const quotaLedger = new SessionQuotaLedger(params.maxSessionBytes ?? MAX_EGRESS_SESSION_BYTES);
+  const quotaLedger =
+    params.sharedQuotaLedger ?? new SessionQuotaLedger(params.maxSessionBytes ?? MAX_EGRESS_SESSION_BYTES);
   const maxCssDepth = params.maxCssDepth ?? 4;
 
   const existingTotals = computeDirectoryTotals(realRoot);
@@ -331,16 +382,46 @@ export async function materializeExternalSnapshots(
       return existing.fileName;
     }
 
-    const res = await fetchExternalSnapshotAsset({
-      rawUrl: parsedKey.href,
-      resourceType,
-      allowlist: params.allowlist,
-      quotaLedger,
-      strictCors: params.strictCors,
-      allowLocalHttpForTest: params.allowLocalHttpForTest,
-      dnsLookupAll: params.dnsLookupAll,
-      caForTest: params.caForTest,
-    });
+    let res: FetchExternalSnapshotOutcome | undefined;
+    if (params.sharedAssetCache) {
+      const cached = params.sharedAssetCache.get(key);
+      if (cached) {
+        evaluateUrlAgainstAllowlist({
+          rawUrl: parsedKey.href,
+          resourceType,
+          allowlist: params.allowlist,
+          allowLocalHttpForTest: params.allowLocalHttpForTest,
+        });
+        if (cached.finalUrl && cached.finalUrl !== parsedKey.href) {
+          evaluateUrlAgainstAllowlist({
+            rawUrl: cached.finalUrl,
+            resourceType,
+            allowlist: params.allowlist,
+            allowLocalHttpForTest: params.allowLocalHttpForTest,
+          });
+        }
+        if (params.strictCors && cached.corsStatus !== "acao_allowed") {
+          throw new EgressPolicyError(
+            "ERR_EGRESS_CORS_REQUIRED",
+            `External snapshot requires CORS Access-Control-Allow-Origin header at "${parsedKey.href}".`
+          );
+        }
+        res = cached;
+      }
+    }
+    if (!res) {
+      res = await fetchExternalSnapshotAsset({
+        rawUrl: parsedKey.href,
+        resourceType,
+        allowlist: params.allowlist,
+        quotaLedger,
+        strictCors: params.strictCors,
+        allowLocalHttpForTest: params.allowLocalHttpForTest,
+        dnsLookupAll: params.dnsLookupAll,
+        caForTest: params.caForTest,
+      });
+      params.sharedAssetCache?.set(key, res);
+    }
 
     const fileName = sanitizeSnapshotFilename(res.finalUrl, res.sha256, res.suggestedExt);
     const relPath = `${SNAPSHOT_DIR_NAME}/${fileName}`;
@@ -459,6 +540,9 @@ export async function materializeExternalSnapshots(
       if (!rawRef) continue;
       const localPath = `${relPrefix}/${snapFile}`.replace(/\\/g, "/");
       after = after.replace(new RegExp(escapeRegExp(rawRef), "g"), localPath);
+    }
+    if (/\.html?$/i.test(relFilePosix)) {
+      after = stripExternalResourceHintLinks(after);
     }
     if (after !== before) {
       writeFileAtomicSync(absFilePath, after);

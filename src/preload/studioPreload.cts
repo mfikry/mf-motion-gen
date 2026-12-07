@@ -57,7 +57,9 @@ const CHANNELS = {
   cancelDependencyDiff: "studio:deps:cancelDiff",
   getExternalConsentState: "studio:external:getState",
   approveAndSnapshotExternalAssets: "studio:external:approveAndSnapshot",
+  approveAndSnapshotAllExternalAssets: "studio:external:approveAndSnapshotAll",
   revokeExternalAllowlist: "studio:external:revokeAllowlist",
+  copyAiStudioPrompt: "studio:copyAiStudioPrompt",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
   eventRenderComplete: "studio:eventRenderComplete",
@@ -68,6 +70,7 @@ const CHANNELS = {
   eventBatchImportProgress: "studio:eventBatchImportProgress",
   eventBatchRenderUpdated: "studio:eventBatchRenderUpdated",
   eventParityProgress: "studio:eventParityProgress",
+  eventExternalSnapshotBatchProgress: "studio:external:batchProgress",
 };
 
 function subscribe(channel: string, listener: (payload: unknown) => void): () => void {
@@ -240,8 +243,22 @@ contextBridge.exposeInMainWorld("mfStudio", {
     strictCors?: boolean;
     persistConsent?: boolean;
   }) => ipcRenderer.invoke(CHANNELS.approveAndSnapshotExternalAssets, payload),
+  approveAndSnapshotAllExternalAssets: (payload: {
+    approvedHosts: Array<{
+      hostname: string;
+      scheme: "https:";
+      port: 443;
+      allowedResourceTypes: Array<"stylesheet" | "font" | "image" | "media">;
+      pathPrefixes?: string[];
+      userApprovedAtIso: string;
+    }>;
+    strictCors?: boolean;
+    persistConsent?: boolean;
+  }) => ipcRenderer.invoke(CHANNELS.approveAndSnapshotAllExternalAssets, payload),
   revokeExternalAllowlist: () =>
     ipcRenderer.invoke(CHANNELS.revokeExternalAllowlist),
+  copyAiStudioPrompt: () =>
+    ipcRenderer.invoke(CHANNELS.copyAiStudioPrompt),
   onWorkspaceUpdated: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventWorkspaceUpdated, cb),
   onBatchImportProgress: (cb: (ev: unknown) => void) =>
@@ -250,6 +267,8 @@ contextBridge.exposeInMainWorld("mfStudio", {
     subscribe(CHANNELS.eventBatchRenderUpdated, cb),
   onParityProgress: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventParityProgress, cb),
+  onExternalSnapshotBatchProgress: (cb: (ev: unknown) => void) =>
+    subscribe(CHANNELS.eventExternalSnapshotBatchProgress, cb),
   onSecurityViolation: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventSecurityViolation, cb),
   onRenderProgress: (cb: (ev: unknown) => void) =>

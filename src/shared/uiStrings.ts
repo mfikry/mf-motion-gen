@@ -54,6 +54,10 @@ export const UI_STRINGS = {
     addZipTooltip: "Tambahkan komposisi dari arsip ZIP tanpa mengganti komposisi yang sudah ada",
     pasteHtmlBtn: "Paste HTML",
     pasteHtmlTooltip: "Tempel kode HTML standalone sebagai Working Copy baru (mengganti project aktif setelah konfirmasi)",
+    copyPromptBtn: "Copy Prompt AI Studio",
+    copyPromptCopiedBtn: "✓ Prompt Tersalin",
+    copyPromptTooltip:
+      "Salin instruksi prompt Gemini AI Studio V2.0 (khusus motion visual tanpa audio) ke clipboard",
     closeSessionBtn: "Tutup Sesi",
   },
 
@@ -238,7 +242,7 @@ export const UI_STRINGS = {
       readyForReview:
         "Dependency berhasil disiapkan. Review perubahan pada Code Diff Inspector di bawah sebelum Apply Changes.",
       actionFailed: (msg: string, pkgLabel?: string) =>
-        `Gagal menyiapkan ${pkgLabel ?? "dependency"}: ${msg}. Periksa koneksi internet, validitas file, atau klik Refresh untuk mencoba lagi.`,
+        `Gagal menyiapkan ${pkgLabel ?? "dependency"}: ${msg.replace(/\.+$/, "")}. Periksa koneksi internet, validitas file, atau klik Refresh untuk mencoba lagi.`,
       parityFailed: (msg: string) =>
         `Parity Check gagal: ${msg}. Status tetap Preview Tersedia — Export Belum Diverifikasi. Sesuaikan animasi atau Export Settings lalu klik Verify Export Parity kembali.`,
       appliedSuccess: (nextStep: string) =>
@@ -275,14 +279,23 @@ export const UI_STRINGS = {
     externalSnapshot: {
       title: "Aset Eksternal & Snapshot Offline",
       approveBtn: "Approve & Snapshot Offline",
+      approveAllBtn: (count: number) => `Approve & Snapshot Semua (${count})`,
       revokeBtn: "Cabut Allowlist",
       pendingLine: (hostCount: number, hosts: string) =>
         `${hostCount} domain eksternal pasif terdeteksi (${hosts}). Setujui allowlist exact host untuk snapshot lokal deterministik (HTTPS-only, zero remote JS/SVG).`,
+      pendingProjectLine: (compCount: number, hostCount: number, hosts: string) =>
+        `${compCount} komposisi belum di-snapshot (${hostCount} domain unik: ${hosts}). Setujui allowlist exact host untuk snapshot seluruh project sekaligus (HTTPS-only, zero remote JS/SVG).`,
       activeLine: (snapCount: number, hosts: string) =>
         `Snapshot offline aktif: ${snapCount} file tersimpan di Working Copy (.mf-snapshots). Allowlist: ${hosts || "-"}.`,
       taintWarnLine: (count: number) =>
         `Peringatan CORS: ${count} aset snapshot tidak memiliki header ACAO (missing_acao) saat Canvas/WebGL terdeteksi.`,
       busyLine: "Mengunduh & memverifikasi snapshot aset eksternal secara aman...",
+      batchBusyLine: (done: number, total: number, title: string) =>
+        `Menyiapkan snapshot offline (${done}/${total}): ${title}...`,
+      batchCompletedLine: (okCount: number, totalCount: number) =>
+        `Snapshot offline selesai untuk seluruh ${okCount}/${totalCount} komposisi.`,
+      batchPartialLine: (okCount: number, totalCount: number, failCount: number) =>
+        `Snapshot selesai sebagian: ${okCount}/${totalCount} berhasil, ${failCount} masih butuh perhatian.`,
     },
   },
 

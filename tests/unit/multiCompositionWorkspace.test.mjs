@@ -523,3 +523,124 @@ test("ProjectWorkspaceManager enforces 100-comp quota, Add-to-Project limit, 100
     fs.rmSync(pending.workingDir, { recursive: true, force: true });
   });
 });
+
+test("Folder import (1-file & multi-file) admits external Google Fonts compositions for offline snapshot resolution & composition switching", async () => {
+  await withTempDir(async (dir) => {
+    const fontsHtml = (id) => `<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="root" data-composition-id="${id}" data-start="0" data-duration="2" data-width="1280" data-height="720" data-fps="60"></div>
+  <script>window.__hf = { duration: 2, seek: () => {} }; window.__timelines = { main: { duration: () => 2, seek: () => {} } };</script>
+</body>
+</html>`;
+
+    let activeMount = null;
+    const fakePreviewManager = {
+      getActiveSession: () => activeMount,
+      async disposeActiveSession() { activeMount = null; },
+      async openVerifiedDirectory(stageDir, opts) {
+        const preflight = validateCompositionPreflight(stageDir, { entryFile: opts.entryFile });
+        if (!preflight.ok) return { ok: false, preflight };
+        activeMount = {
+          sessionId: `mock-sess-${opts.compositionId}`,
+          projectId: opts.projectId,
+          compositionId: opts.compositionId,
+          origin: "mf-asset://mock-sess",
+          entryUrl: `mf-asset://mock-sess/${opts.entryFile}`,
+          entryFile: opts.entryFile,
+          title: opts.title,
+          sourceMode: opts.sourceMode,
+          importKind: opts.importKind,
+          workingCopyModified: Boolean(opts.workingCopyModified),
+          width: 1280,
+          height: 720,
+          durationSec: 2,
+          fps: { num: 60, den: 1 },
+          totalFrames: 120,
+          localAssets: [],
+          assetTree: [],
+          markersSec: [],
+          preflight,
+        };
+        return { ok: true, session: activeMount };
+      },
+    };
+
+    const mgr = new ProjectWorkspaceManager(path.join(dir, "ws-fonts"));
+
+    // 1. Single-file folder with Google Fonts enters workspace ready for Approve & Snapshot Offline
+    const folder1 = path.join(dir, "folder-single-fonts");
+    fs.mkdirSync(folder1, { recursive: true });
+    fs.writeFileSync(path.join(folder1, "ai_studio_code.html"), fontsHtml("main"));
+    const pending1 = mgr.prepareFolderPendingImport(folder1, false);
+    assert.equal(pending1.candidates.length, 1);
+    const res1 = await mgr.commitPendingCandidates(pending1, [pending1.candidates[0]], {
+      previewManager: fakePreviewManager,
+      invalidateProjectFn: async () => {},
+    });
+    assert.equal(res1.ok, false);
+    assert.equal(res1.needsDependencyResolution, true);
+    assert.equal(res1.workspace.compositions.length, 1);
+    assert.equal(res1.workspace.activeCompositionId, "comp-1");
+    assert.equal(res1.batchReport[0].ok, true);
+    const consent1 = mgr.getExternalConsentState("comp-1");
+    assert.ok(consent1?.pendingCandidates.some((c) => c.hostname === "fonts.googleapis.com"));
+
+    // 2. Two-file folder with Google Fonts + 1 hard-blocked SharedWorker file:
+    //    both Google Fonts compositions enter workspace (2/3 imported), while SharedWorker fails preflight_blocked
+    const folder2 = path.join(dir, "folder-multi-fonts");
+    fs.mkdirSync(folder2, { recursive: true });
+    fs.writeFileSync(path.join(folder2, "ai_studio_code.html"), fontsHtml("c1"));
+    fs.writeFileSync(path.join(folder2, "ai_studio_code (2).html"), fontsHtml("c2"));
+    fs.writeFileSync(
+      path.join(folder2, "hard_blocked.html"),
+      `<!doctype html><html><body><script>new SharedWorker("./w.js");</script></body></html>`
+    );
+
+    const pending2 = mgr.prepareFolderPendingImport(folder2, false);
+    assert.equal(pending2.candidates.length, 3);
+    const candMap = new Map(pending2.candidateDetails.map((d) => [d.relPath, d]));
+    assert.equal(candMap.get("ai_studio_code.html").needsDependencyResolution, true);
+    assert.equal(candMap.get("hard_blocked.html").needsDependencyResolution, false);
+
+    const res2 = await mgr.commitPendingCandidates(
+      pending2,
+      ["ai_studio_code.html", "ai_studio_code (2).html", "hard_blocked.html"],
+      {
+        previewManager: fakePreviewManager,
+        invalidateProjectFn: async () => {},
+      }
+    );
+    assert.equal(res2.ok, false);
+    assert.equal(res2.needsDependencyResolution, true);
+    assert.equal(res2.error, undefined);
+    assert.equal(res2.workspace.compositions.length, 2);
+    assert.equal(res2.workspace.activeCompositionId, "comp-1");
+    assert.equal(res2.batchReport.filter((r) => r.ok).length, 2);
+    assert.equal(res2.batchReport[2].status, "preflight_blocked");
+
+    // 3. Switching active composition to blocked comp-2 works cleanly without throwing
+    //    AND Opsi B surfaces fonts.gstatic.com [font] companion + project-wide pending count = 2
+    const switched = await mgr.switchActiveComposition("comp-2", fakePreviewManager);
+    assert.equal(switched.session, null);
+    assert.ok(switched.preflight);
+    assert.equal(switched.dependencyStatus?.compositionId, "comp-2");
+    assert.equal(mgr.getActiveWorkspace()?.activeCompositionId, "comp-2");
+    const consent2 = mgr.getExternalConsentState("comp-2");
+    assert.ok(consent2?.pendingCandidates.some((c) => c.hostname === "fonts.googleapis.com"));
+    assert.ok(
+      consent2?.pendingCandidates.some(
+        (c) => c.hostname === "fonts.gstatic.com" && c.resourceTypes.includes("font")
+      )
+    );
+    assert.equal(consent2?.projectPendingCompositionsCount, 2);
+
+    await mgr.closeWorkspace(async () => {}, fakePreviewManager);
+  });
+});

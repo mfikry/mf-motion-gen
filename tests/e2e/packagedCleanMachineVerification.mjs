@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { dialog } from "electron";
+import { clipboard, dialog } from "electron";
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -24,6 +24,8 @@ export async function runElectronVerification({
   // 1. Verify bundled resources & legal notices exist inside resourcesPath
   const requiredResourceFiles = [
     path.join(resourcesPath, "THIRD_PARTY_LICENSES.txt"),
+    path.join(resourcesPath, "GEMINI_AI_STUDIO_PROMPT_V2.md"),
+    path.join(resourcesPath, "icon.ico"),
     path.join(resourcesPath, "deps-catalog", "catalog-manifest.json"),
     path.join(resourcesPath, "bin", "ffmpeg", "ffmpeg.exe"),
     path.join(resourcesPath, "bin", "ffmpeg", "ffprobe.exe"),
@@ -103,6 +105,32 @@ export async function runElectronVerification({
 
   await studioWindow.loadFile(studioHtmlPath);
   await sleep(250);
+
+  // 1b. Click Copy Prompt AI Studio button and verify OS clipboard + UI feedback
+  const prevClipboard = await Promise.resolve(clipboard.readText());
+  try {
+    await studioWindow.webContents.executeJavaScript(`document.getElementById("btnCopyPrompt").click()`);
+    let copiedText = "";
+    let btnLabel = "";
+    for (let i = 0; i < 20; i++) {
+      await sleep(80);
+      copiedText = String(await Promise.resolve(clipboard.readText()));
+      btnLabel = await studioWindow.webContents.executeJavaScript(
+        `document.getElementById("btnCopyPrompt").textContent`
+      );
+      if (copiedText.includes("MF Motion Gen 2.0") && btnLabel.includes("Tersalin")) break;
+    }
+    assert.match(copiedText, /Silent Visual Output Only \(NO AUDIO\)/);
+    assert.match(copiedText, /data-fps="60"/);
+    assert.match(copiedText, /window\.__hf/);
+    assert.equal(btnLabel, "✓ Prompt Tersalin");
+  } finally {
+    if (typeof prevClipboard === "string" && prevClipboard.length > 0) {
+      await Promise.resolve(clipboard.writeText(prevClipboard));
+    } else {
+      clipboard.clear();
+    }
+  }
 
   // 2. Paste HTML using bundled catalog dependency (animejs@3.2.2 CDN ref -> Resolve Offline)
   //    + window.__timelines.main / window.__hf so deterministic timeline & Export Parity run cleanly

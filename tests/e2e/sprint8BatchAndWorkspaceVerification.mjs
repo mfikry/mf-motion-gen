@@ -216,7 +216,7 @@ export async function runElectronVerification({
     fs.writeFileSync(stA, buildStandaloneGsapHtml({ durationSec: 0.9, fpsAttr: "30", boxColor: "#38bdf8" }));
     fs.writeFileSync(stB, buildStandaloneGsapHtml({ durationSec: 0.5, fpsAttr: "24", boxColor: "#ef4444", withAutoFixBug: true }));
     fs.writeFileSync(stUnknown, buildStandaloneGsapHtml({ durationSec: 0.4, omitFps: true }));
-    fs.writeFileSync(stBad, `<!doctype html><html><body><div data-composition-id="x" data-duration="1" data-width="640" data-height="360"></div><script src="https://cdn.example.com/gsap.js"></script></body></html>`);
+    fs.writeFileSync(stBad, `<!doctype html><html><body><div data-composition-id="x" data-duration="1" data-width="640" data-height="360"></div><script>new SharedWorker("./sw.js");</script></body></html>`);
 
     const batchRes = await controller.importBatchHtmlFiles([stA, stB, stUnknown, stBad], false);
     assert.equal(batchRes.ok, true);

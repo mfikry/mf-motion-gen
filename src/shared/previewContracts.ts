@@ -83,7 +83,9 @@ export const IPC_CHANNELS = {
   cancelDependencyDiff: "studio:deps:cancelDiff",
   getExternalConsentState: "studio:external:getState",
   approveAndSnapshotExternalAssets: "studio:external:approveAndSnapshot",
+  approveAndSnapshotAllExternalAssets: "studio:external:approveAndSnapshotAll",
   revokeExternalAllowlist: "studio:external:revokeAllowlist",
+  copyAiStudioPrompt: "studio:copyAiStudioPrompt",
   eventPreviewStatus: "studio:eventPreviewStatus",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
@@ -95,6 +97,7 @@ export const IPC_CHANNELS = {
   eventBatchImportProgress: "studio:eventBatchImportProgress",
   eventBatchRenderUpdated: "studio:eventBatchRenderUpdated",
   eventParityProgress: "studio:eventParityProgress",
+  eventExternalSnapshotBatchProgress: "studio:external:batchProgress",
 } as const;
 
 export type ParityVerificationStage =
@@ -448,7 +451,11 @@ export interface BatchQueueEnqueueResult {
 export interface SwitchCompositionResult {
   ok: boolean;
   error?: string;
-  session?: PreviewSessionInfo;
+  session?: PreviewSessionInfo | null;
+  preflight?: PreflightResult;
+  assetTree?: AssetTreeNode[];
+  analysis?: CompositionAnalysisReport;
+  dependencyStatus?: CompositionDependencyStatus;
   workspace?: ProjectWorkspaceSnapshot;
   restoredExportSettings?: ProjectExportSettings;
 }
@@ -458,6 +465,10 @@ export interface RemoveCompositionResult {
   canceled?: boolean;
   error?: string;
   session?: PreviewSessionInfo | null;
+  preflight?: PreflightResult;
+  assetTree?: AssetTreeNode[];
+  analysis?: CompositionAnalysisReport;
+  dependencyStatus?: CompositionDependencyStatus;
   workspace?: ProjectWorkspaceSnapshot;
   restoredExportSettings?: ProjectExportSettings;
 }
@@ -501,6 +512,14 @@ export interface AttachUserPackagePromptResult {
   error?: string;
 }
 
+export interface ExternalSnapshotBatchProgressEvent {
+  completed: number;
+  total: number;
+  currentTitle: string;
+  succeededCount: number;
+  failedCount: number;
+}
+
 export interface ApproveAndSnapshotExternalResult {
   ok: boolean;
   errorCode?: string;
@@ -520,6 +539,36 @@ export interface ApproveAndSnapshotExternalResult {
   rewrittenFiles?: string[];
   missingAcaoUrls?: string[];
   snapshotCount?: number;
+}
+
+export interface ApproveAndSnapshotAllExternalResult {
+  ok: boolean;
+  totalCount: number;
+  succeededCount: number;
+  failedCount: number;
+  errorCode?: string;
+  error?: string;
+  requiredCandidate?: {
+    hostname: string;
+    resourceTypes: Array<"stylesheet" | "font" | "image" | "media">;
+    url: string;
+  };
+  results: Array<{
+    compositionId: string;
+    title: string;
+    ok: boolean;
+    preflightOk: boolean;
+    snapshotCount?: number;
+    errorCode?: string;
+    error?: string;
+  }>;
+  session?: PreviewSessionInfo | null;
+  preflight?: PreflightResult;
+  assetTree?: AssetTreeNode[];
+  analysis?: CompositionAnalysisReport;
+  workspace?: ProjectWorkspaceSnapshot;
+  dependencyStatus?: CompositionDependencyStatus;
+  externalConsentState?: ExternalConsentState;
 }
 
 export interface ExternalSnapshotTestOverrideOpts {

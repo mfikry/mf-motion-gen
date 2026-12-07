@@ -79,6 +79,8 @@ export interface ExternalConsentState {
   hasSnapshotLock: boolean;
   snapshotCount: number;
   missingAcaoWithCanvasCount: number;
+  projectPendingCompositionsCount?: number;
+  projectPendingCandidates?: ExternalDomainCandidateSummary[];
 }
 
 export function normalizeAllowlistHostname(rawHostname: string): string {

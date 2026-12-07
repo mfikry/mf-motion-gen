@@ -848,6 +848,7 @@ export function scanCompositionDependencies(
         FONT_EXT_RE.test(cleanRefPath(raw)) ||
         params.sourceKind === "html_media" ||
         params.sourceKind === "stylesheet" ||
+        params.sourceKind === "resource_hint" ||
         params.sourceKind === "css_url" ||
         params.sourceKind === "inline_style_url";
 
@@ -1953,15 +1954,27 @@ export function scanCompositionDependencies(
       const hrefMatch = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
       const hrefVal = (hrefMatch?.[1] ?? hrefMatch?.[2] ?? hrefMatch?.[3] ?? "").trim();
       if (hrefVal) {
+        const relMatch = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
+        const relTokens = (relMatch?.[1] ?? relMatch?.[2] ?? relMatch?.[3] ?? "")
+          .toLowerCase()
+          .split(/\s+/)
+          .filter(Boolean);
+        const isSheet = relTokens.includes("stylesheet");
+        const isResourceHint =
+          !isSheet &&
+          (relTokens.includes("preconnect") || relTokens.includes("dns-prefetch")) &&
+          !relTokens.includes("icon") &&
+          !relTokens.includes("preload") &&
+          !relTokens.includes("prefetch") &&
+          !relTokens.includes("modulepreload");
         const isFontTag = /\bas\s*=\s*["']font["']/i.test(attrs) || FONT_HOST_RE.test(attrs);
-        const isSheet = /\brel\s*=\s*["'][^"']*stylesheet/i.test(attrs);
         classifyAndRecordUrlRef({
           raw: hrefVal,
           baseDir: entryDir,
           fileRel: entryFile,
           line: pos.line,
           column: pos.column,
-          sourceKind: isSheet ? "stylesheet" : "html_media",
+          sourceKind: isSheet ? "stylesheet" : isResourceHint ? "resource_hint" : "html_media",
           isFontContext: isFontTag || FONT_HOST_RE.test(hrefVal) || FONT_EXT_RE.test(hrefVal),
         });
       }

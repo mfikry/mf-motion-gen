@@ -1,7 +1,7 @@
 # DRAFT — Gemini AI Studio Prompt Addendum (MF Motion Gen 2.0 Sprint 9)
 
-> **STATUS: DRAFT FOR PO REVIEW ONLY.**  
-> **ATURAN:** Dokumen ini adalah draft addendum sesuai Scope Phase 9E. **JANGAN** mengubah production prompt atau template AI Studio tanpa persetujuan PO terpisah.
+> **STATUS: SUPERSEDED (`2026-12-07`) — Gunakan [GEMINI_AI_STUDIO_PROMPT_V2.md](../GEMINI_AI_STUDIO_PROMPT_V2.md).**  
+> Draft Sprint 9 ini masih membatasi Google Fonts/WASM dan menyebut `window.renderFrame` standalone tanpa kontrak `window.__hf.seek` / aturan no-audio V2.0.
 
 ---
 

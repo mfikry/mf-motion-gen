@@ -95,6 +95,7 @@ export interface HtmlCandidateEntry {
   classification: "standalone" | "partial_review";
   defaultSelected: boolean;
   preflightOk: boolean;
+  needsDependencyResolution?: boolean;
   reason: string | null;
   blockerCodes: string[];
   width: number | null;

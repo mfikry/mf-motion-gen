@@ -38,5 +38,5 @@
 | **MP4 — H.264 (SDR)** | **V2.0 Supported** | Codec `h264`, preset `Draft`/`Standard`/`High` atau `CRF 0–51`. |
 | **MOV — ProRes 4444 (`yuva444p12le` Alpha)** | **V2.0 Supported** | Alpha tervalidasi terhadap PNG 8-bit Chromium. |
 | **WebM / VP9 Alpha** | **Ditunda ke V2.1+** | Belum diekspos di UI maupun parity gate V2.0. |
-| **Audio Passthrough / Sync** | **Ditunda ke V2.1+** | Belum ada kontrak UI/preflight/parity audio pada V2.0. |
+| **Audio / Suara (`<audio>`, WebAudio)** | **Out of Scope (Permanen)** | Sesuai deklarasi Product Owner (`2026-12-07`), MF Motion Gen adalah studio motion graphics visual murni tanpa audio. |
 | **Standalone Canvas `renderFrame` Adapter** | **Ditunda ke V2.1+** | Canvas animasi di V2.0 menggunakan `window.__timelines` / `window.__hf` + `Verify Export Parity`. |

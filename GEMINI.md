@@ -2,8 +2,8 @@
 
 > - **Status Dokumen:** Permanent Project Context, Architecture, & Role Instruction File
 > - **Project:** MF Motion Gen 2.0 (`F:\PROJECT\MF Motion Gen`)
-> - **Baseline Terakhir:** `main` — **Phase 6 Release Readiness (`electron-builder` NSIS/Portable + Bundled FFmpeg/Chromium + 4K Benchmark + Clean Packaged Verification)** (`PASS`)
-> - **Terakhir Diverifikasi:** 6 Desember 2026 (`112/112` unit `PASS`, `20/20` Full E2E Sweep `PASS` + `sprint6d` 4K30/4K60 `COMPLETED`, Manual UAT 10D `PASS`, & `verify-packaged-app.mjs` `app.isPackaged: true` `PASS`)
+> - **Baseline Terakhir:** **V2.0.0 Release** (**Phase 6** + `icon.ico`, `Copy Prompt AI Studio` default `60 FPS`, Permanent No-Audio Rule, `<link rel="preconnect">` + Refresh fix, Folder/ZIP/Batch Snapshot Import fix, & Opsi B 1-Click `Approve & Snapshot Semua`) (*verified `PASS`, committed to `main`*)
+> - **Terakhir Diverifikasi:** 7 Desember 2026 (`115/115` unit `PASS`, `phase10d` + `sprint8` + `sprint9` `PASS` [`task-12954`], `npm run package:win` `2.0.0` `PASS` [`task-12960`], & `verify-packaged-app.mjs` Clean `PATH` `2.0.0` `PASS` [`task-12967`]; `sprint4` `PASS` di `task-12831`; full `20/20` E2E sweep + `sprint6d` 4K30/4K60 `COMPLETED` terverifikasi di `d188a66`)
 
 ---
 
@@ -128,7 +128,8 @@ Jangan membuka kembali, membatalkan, atau mengubah keputusan di bawah ini tanpa 
 | 9 | **Phase 10B — `Opsi 1A + Opsi 2A` + `§8` Trade-Offs** (`2026-12-05`) | Membuka **Dedicated Local File Worker** (`new Worker("./...")` classic `.js` & module `.mjs`) dengan kontrak: **1)** HTTP `Content-Security-Policy` wajib (`worker-src 'none'`, `connect-src`, `script-src`) pada `.js`/`.mjs`/`.cjs` di Preview & Export tanpa menyentuh `node_modules/`; **2)** Inline `<head>` lockdown shim menutup `SharedWorker` & `ServiceWorker`; **3)** Ekstensi worker di Preflight & Preview dibatasi `.js`/`.mjs` saja; **4)** Kontrak `E2E-04` diperbarui ke Phase 10B (dokumen 10A tetap historis). `.wasm` tetap di **Phase 10C**. | **FINAL, TERIMPLEMENTASI, & VERIFIED `PASS`** (`104/104` unit, `E2E-04` Phase 10B `PASS`, `17/17` regression `PASS`). Acuan: [SPRINT10_PHASE10B_TECHNICAL_DESIGN.md](docs/sprint10/SPRINT10_PHASE10B_TECHNICAL_DESIGN.md). |
 | 10 | **Phase 10C — Controlled Local Single-Threaded `.wasm`** (`2026-12-05`) | Membuka `.wasm` lokal statis (`<= 25 MB`, 8-byte `\0asm\x01\x00\x00\x00`) di halaman & Dedicated Worker memakai `'wasm-unsafe-eval'` (tanpa `'unsafe-eval'`, tanpa COOP/COEP), `application/wasm` MIME di Preview & Export (tanpa patch `node_modules/`), blokir keras `blob:`/`data:`/external `.wasm` + `SharedArrayBuffer`/`Atomics`/`WebAssembly.Memory({ shared: true })`, serta mempertahankan blokir `.wasm` di `.tgz` TAR (`S9-20`). | **FINAL, COMMITTED (`c63ca76`), & VERIFIED `PASS`** (`105/105` unit, `localwasm` E2E `PASS`, `4/4` impacted regression `PASS`). Acuan: [SPRINT10_PHASE10C_TECHNICAL_DESIGN.md](docs/sprint10/SPRINT10_PHASE10C_TECHNICAL_DESIGN.md). |
 | 11 | **Phase 10D — `Opsi 1 Offline Snapshot Materializer`** (`2026-12-06`) | Passive Online Preview & Online Export diimplementasikan dengan menyedot aset pasif eksternal (`stylesheet`, `font`, `image`, `media`, zero `.svg`/`.js`) melalui HTTPS Main Process ber-DNS pinning & kuota ke `<stageDir>/.mf-snapshots/` + `snapshots.lock.json` setelah persetujuan eksplisit PO (two-step UI consent + DPAPI/HMAC ledger) + `MFPROJ_SCHEMA_VERSION = 2` (backward-compatible `v1`), sementara Preview & Export runtime tetap 100% offline. | **FINAL, COMMITTED (`c09fe7c`), & VERIFIED `PASS`** (`110/110` unit, `phase10d` E2E `PASS`, `7/7` impacted regression E2E, & Manual UAT `PASS`). Acuan: [SPRINT10_PHASE10D_TECHNICAL_DESIGN.md](docs/sprint10/SPRINT10_PHASE10D_TECHNICAL_DESIGN.md). |
-| 12 | **Phase 6 — Release Scope V2.0, FFmpeg GPLv3 CLI, & `electron-builder` (`Opsi A + Opsi 1 + Opsi P1`)** (`2026-12-06`) | Scope V2.0 dikunci di **MP4 H.264 + MOV ProRes 4444 Alpha** (WebM/VP9, Audio Passthrough/Sync, & standalone `renderFrame` resmi ditunda ke **V2.1+**). FFmpeg/FFprobe `7.0.2` static (`GPLv3`, `libx264`) dan `chrome-headless-shell@158.0.8127.36` dibundle sebagai external CLI binaries di `extraResources` (`resources/bin/`) dengan `THIRD_PARTY_LICENSES.txt`; packaging Windows memakai `electron-builder` (`NSIS` + `Portable x64`) dan wajib lolos Full E2E + `sprint6d` 4K Benchmark + Clean Packaged Verification. | **FINAL, PO APPROVED, & VERIFIED `PASS`** (`112/112` unit, `20/20` E2E, `sprint6d` 4K30/4K60 `COMPLETED`, & Clean `PATH` packaged `PASS`; menunggu final V2.0 release sign-off PO pasca uji installer fisik). Acuan: [PHASE6_RELEASE_READINESS_DESIGN.md](docs/phase6/PHASE6_RELEASE_READINESS_DESIGN.md). |
+| 12 | **Phase 6 — Release Scope V2.0, FFmpeg GPLv3 CLI, & `electron-builder` (`Opsi A + Opsi 1 + Opsi P1`)** (`2026-12-06`) | Scope V2.0 dikunci di **MP4 H.264 + MOV ProRes 4444 Alpha** (WebM/VP9 & standalone `renderFrame` ditunda ke **V2.1+**). FFmpeg/FFprobe `7.0.2` static (`GPLv3`, `libx264`) dan `chrome-headless-shell@158.0.8127.36` dibundle sebagai external CLI binaries di `extraResources` (`resources/bin/`) dengan `THIRD_PARTY_LICENSES.txt`; packaging Windows memakai `electron-builder` (`NSIS` + `Portable x64`). | **FINAL & COMMITTED (`d188a66`)** (`112/112` unit, `20/20` E2E, `sprint6d` 4K30/4K60 `COMPLETED`, & Clean `PATH` packaged `PASS`). Acuan: [PHASE6_RELEASE_READINESS_DESIGN.md](docs/phase6/PHASE6_RELEASE_READINESS_DESIGN.md). |
+| 13 | **Deklarasi Permanen No-Audio & Prompt AI Studio V2.0 (`2.0.0` + `icon.ico`)** (`2026-12-07`) | PO menetapkan **aplikasi ini adalah studio motion graphics visual murni tanpa audio (Audio permanen OUT OF SCOPE, bukan V2.1)**. Versi dinaikkan ke **`2.0.0`**, custom `icon.ico` (`256x256`) disematkan via `signExecutable: false` + `BrowserWindow`, dan tombol UI **`Copy Prompt AI Studio`** menyalin [GEMINI_AI_STUDIO_PROMPT_V2.md](docs/GEMINI_AI_STUDIO_PROMPT_V2.md) (kontrak `window.__hf.seek` / `window.__timelines` + larangan `<audio>`/WebAudio). | **FINAL, TERIMPLEMENTASI, & VERIFIED `PASS`** (`114/114` unit, `dropdown` + `sprint2`, `package:win` `2.0.0`, & `verify-packaged-app.mjs` Clean `PATH` `PASS`; menunggu otorisasi commit & release sign-off). |
 
 ---
 
@@ -154,7 +155,7 @@ Aturan keras saat membaca evidence: **jangan pernah mencampur status `PASS`, `CO
 
 ---
 
-## F. CURRENT PROJECT STATUS (SNAPSHOT 6 DESEMBER 2026 — PASCA PHASE 6 RELEASE READINESS)
+## F. CURRENT PROJECT STATUS (SNAPSHOT 7 DESEMBER 2026 — V2.0.0 RELEASE READY)
 
 ### 1. Ringkasan Gate & Status Aktual
 
@@ -162,20 +163,22 @@ Aturan keras saat membaca evidence: **jangan pernah mencampur status `PASS`, `CO
 - **Phase 10B (Controlled Dedicated Local Web Worker):** `363a370` (**`PASS`**).
 - **Phase 10C (Controlled Local Single-Threaded WASM):** `c63ca76` (**`PASS`**).
 - **Phase 10D (`Opsi 1 — Offline Snapshot Materializer`):** `c09fe7c` (**`PASS`** — unit, E2E, 7/7 regression, & Manual UAT PO).
-- **Phase 6 (Release Readiness & Windows Packaging):** **PO Approved, Terimplementasi, & Terverifikasi `PASS`** (`npm run typecheck` & `build` `PASS`, **`112/112` unit `PASS`**, **`20/20` Full E2E Sweep `PASS`**, **`sprint6d` `benchmark4KStatus: COMPLETED`** [`4K30` `3.61 fps` / `4K60` `4.28 fps`], Windows `NSIS` + `Portable x64` terbentuk di `release/`, & **`verify-packaged-app.mjs` Clean `PATH` packaged `PASS`**).
+- **Phase 6 (`d188a66`) + V2.0.0 Polish, 60 FPS Prompt, Folder/Snapshot & Opsi B 1-Click Batch Snapshot (`2026-12-07`):** **Terimplementasi & Terverifikasi `PASS`** (`115/115` unit `PASS`, `phase10d` [Google Fonts `<link rel="preconnect">` stripped + companion `fonts.gstatic.com` + `Approve & Snapshot Semua` 2-file folder & shared URL cache dedup] + `sprint8` + `sprint9` `PASS` [`task-12954`], `sprint4` `PASS` [`task-12831`], `npm run package:win` **`2.0.0`** [`task-12960`] dengan `icon.ico` & `GEMINI_AI_STUDIO_PROMPT_V2.md` default `60 FPS` terbentuk di `release/`, & **`verify-packaged-app.mjs` Clean `PATH` `PASS`** [`task-12967`] memverifikasi **`Copy Prompt AI Studio`** (`data-fps="60"`) + `Verify Export Parity` + MP4 + `.mfproj`; `20/20` Full E2E Sweep + `sprint6d` 4K30/4K60 `COMPLETED` terverifikasi penuh pada baseline `d188a66`).
 
 ### 2. Remaining Open Tracks & Minor Limitations
 
 1. **Pre-Distribution / Manual Steps (di luar kode):**
-   - **Authenticode Code Signing & Clean Windows VM Install Test:** Installer saat ini dibangun dengan `signAndEditExecutable: false` (unsigned); pemasangan & smoke test langsung `MF-Motion-Gen-Setup-2.0.0-alpha.1-x64.exe` pada PC/VM Windows bersih terpisah + sertifikat code signing merupakan keputusan rilis PO sebelum distribusi publik.
-   - **Deferred to V2.1+:** WebM/VP9 alpha, Audio Passthrough/Sync, standalone Canvas `renderFrame` adapter, WASM threads (`SharedArrayBuffer` / COOP+COEP), & external dynamic runtime network requests (`fetch`/`ws`).
+   - **Authenticode Code Signing & Clean Windows VM Install Test:** Installer **`2.0.0`** dibuild dengan `signExecutable: false` (unsigned agar `icon.ico` & metadata tetap tertanam tanpa sertifikat); pemasangan langsung `MF-Motion-Gen-Setup-2.0.0-x64.exe` pada PC/VM Windows bersih terpisah + Authenticode certificate menjadi keputusan PO sebelum distribusi publik.
+   - **Permanently Out of Scope:** Audio / suara (`<audio>`, WebAudio, sound track — deklarasi PO `2026-12-07`).
+   - **Deferred to V2.1+:** WebM/VP9 alpha, standalone Canvas `renderFrame` adapter, WASM threads (`SharedArrayBuffer` / COOP+COEP), & external dynamic runtime network requests (`fetch`/`ws`).
    - **Redirect Chain Preview (`ISO-RED-01`..`03`):** Tetap `INCONCLUSIVE` di Preview offline (redirect hop 1..3 pada materializer Main teruji di `egressAndSnapshot.test.mjs`).
 2. **Catatan Dokumentasi Historis:**
-   - Root docs spek awal (`PRD.md`, `AGENTS.md`, `TECHNICAL_DESIGN.md`) masih mencerminkan spek Phase 3/4 historis; kontrak & status aktual Rilis V2.0 mengacu ke [docs/COMPATIBILITY_MATRIX_V2.md](docs/COMPATIBILITY_MATRIX_V2.md) dan `GEMINI.md` ini.
+   - Root docs spek awal (`PRD.md`, `AGENTS.md`, `TECHNICAL_DESIGN.md`) masih mencerminkan spek Phase 3/4 historis; kontrak & status aktual Rilis V2.0 mengacu ke [docs/COMPATIBILITY_MATRIX_V2.md](docs/COMPATIBILITY_MATRIX_V2.md), [docs/GEMINI_AI_STUDIO_PROMPT_V2.md](docs/GEMINI_AI_STUDIO_PROMPT_V2.md), dan `GEMINI.md` ini.
 
 ### 3. Next Decisions for Product Owner
 
-1. **Final Release Sign-Off V2.0:** setelah uji manual/VM terhadap installer `MF-Motion-Gen-Setup-2.0.0-alpha.1-x64.exe` / `MF-Motion-Gen-Portable-2.0.0-alpha.1-x64.exe` (dan keputusan apakah code signing / custom app icon diperlukan sebelum distribusi publik).
+1. **Otorisasi Commit `2.0.0` Finalization (`icon.ico`, `Copy Prompt AI Studio`, No-Audio Rule):** persetujuan `git commit` ke `main`.
+2. **Final Release Sign-Off V2.0:** setelah uji manual terhadap `release/MF-Motion-Gen-Setup-2.0.0-x64.exe` / `release/MF-Motion-Gen-Portable-2.0.0-x64.exe`.
 
 ---
 

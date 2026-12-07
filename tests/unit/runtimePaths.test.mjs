@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import {
   buildWorkerRuntimeEnv,
+  resolveAppIconPath,
   resolveBundledCatalogDir,
   resolveBundledChromeHeadlessPath,
   resolveFfmpegBinaryPath,
@@ -75,4 +76,17 @@ test("runtimePaths honors explicit HYPERFRAMES_FFMPEG_PATH and MF_CHROME_PATH ov
     assert.equal(resolveFfmpegBinaryPath(opts), customFfmpeg);
     assert.equal(resolveFfprobeBinaryPath(opts), customFfprobe);
     assert.equal(resolvePinnedChromeCandidates(undefined, opts)[0], customChrome);
+  }));
+
+test("runtimePaths resolves bundled or repo icon.ico deterministically", () =>
+  withTempTree((root) => {
+    const resDir = path.join(root, "packaged-resources");
+    const pkgIcon = path.join(resDir, "icon.ico");
+    fs.mkdirSync(resDir, { recursive: true });
+    fs.writeFileSync(pkgIcon, "ico-stub");
+    assert.equal(
+      resolveAppIconPath({ resourcesPath: resDir, repoRoot: path.join(root, "empty"), env: {} }),
+      pkgIcon
+    );
+    assert.equal(resolveAppIconPath(), path.resolve(process.cwd(), "icon.ico"));
   }));

@@ -133,6 +133,17 @@ export function resolvePinnedChromeCandidates(
   return candidates;
 }
 
+export function resolveAppIconPath(options: RuntimePathOptions = {}): string | null {
+  const repoRoot = options.repoRoot ?? defaultRepoRoot;
+  const candidates: string[] = [];
+  for (const dir of resolveCandidateResourceDirs(options)) {
+    candidates.push(path.join(dir, "icon.ico"));
+  }
+  candidates.push(path.join(repoRoot, "icon.ico"));
+  candidates.push(path.resolve(process.cwd(), "icon.ico"));
+  return resolveFirstExistingFile(candidates);
+}
+
 export function resolveBundledCatalogDir(options: RuntimePathOptions = {}): string {
   const repoRoot = options.repoRoot ?? defaultRepoRoot;
   const candidates: string[] = [];

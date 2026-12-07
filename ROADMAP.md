@@ -46,7 +46,8 @@
 - [x] Integrate isolated `utilityProcess` render worker (`RenderCoordinator`, `RenderWorkerHost`, process-tree cleanup).
 - [x] Implement adaptive FIFO render queue, batch orchestrator, telemetry, cancellation, and sanitized logs.
 - [x] Implement MP4 (H.264) and alpha MOV (ProRes 4444 `yuva444p12le`) export + Preview/Export parity gates.
-- [ ] Deferred to V2.1+: WebM/VP9 alpha, Audio Passthrough/Sync, and standalone Canvas `renderFrame` adapter (PO decision `2026-12-06`).
+- [ ] Permanently Out of Scope: Audio / Sound tracks (`2026-12-07` PO declaration — visual-only silent motion graphics studio).
+- [ ] Deferred to V2.1+: WebM/VP9 alpha and standalone Canvas `renderFrame` adapter (`2026-12-06` PO decision).
 - [x] Run Phase 6 4K benchmark & full E2E regression sweep (`20/20` E2E + `sprint6d` 4K30/4K60 `COMPLETED`).
 - **Exit:** render/export parity and QA pass.
 

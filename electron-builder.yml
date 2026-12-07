@@ -19,6 +19,7 @@ files:
   - "!renders/**"
   - "!docs/**"
   - "!scripts/**"
+  - "!icon.jpg"
 extraResources:
   - from: resources/deps-catalog
     to: deps-catalog
@@ -26,7 +27,12 @@ extraResources:
     to: bin
   - from: THIRD_PARTY_LICENSES.txt
     to: THIRD_PARTY_LICENSES.txt
+  - from: docs/GEMINI_AI_STUDIO_PROMPT_V2.md
+    to: GEMINI_AI_STUDIO_PROMPT_V2.md
+  - from: icon.ico
+    to: icon.ico
 win:
+  icon: icon.ico
   target:
     - target: nsis
       arch:
@@ -34,10 +40,12 @@ win:
     - target: portable
       arch:
         - x64
-  signAndEditExecutable: false
+  signExecutable: false
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  installerIcon: icon.ico
+  uninstallerIcon: icon.ico
   artifactName: MF-Motion-Gen-Setup-${version}-${arch}.${ext}
 portable:
   artifactName: MF-Motion-Gen-Portable-${version}-${arch}.${ext}

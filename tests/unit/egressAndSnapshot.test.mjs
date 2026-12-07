@@ -345,6 +345,72 @@ test("SnapshotFetcher & SnapshotMaterializer enforce redirects, gzip cap, anti-S
       assert.equal(postPreflight.ok, true, JSON.stringify(postPreflight.blockers));
       assert.ok(postPreflight.warnings.some((w) => w.code === "EXTERNAL_CORS_TAINT_WARNING"));
     });
+
+    // Regression test: Google Fonts `<link rel="preconnect">` & `<link rel="dns-prefetch">` must NOT be fetched via GET (would 404 on `/`)
+    // and must be stripped cleanly from HTML upon materialization.
+    await withTempDir(async (stageDir) => {
+      fs.writeFileSync(
+        path.join(stageDir, "index.html"),
+        `<!doctype html><html><head>
+          <link rel="preconnect" href="http://127.0.0.1:${port}" />
+          <link rel="preconnect" href="http://127.0.0.1:${port}/" crossorigin />
+          <link rel="dns-prefetch" href="http://127.0.0.1:${port}" />
+          <link rel="stylesheet" href="http://127.0.0.1:${port}/fonts.css" />
+        </head><body>
+          <div style="font-family:'TestFont',sans-serif">Hello</div>
+          <script>window.__timelines={main:{duration:()=>1,seek:()=>{}}};</script>
+        </body></html>`,
+        "utf8"
+      );
+
+      const disc = discoverExternalPassiveRefs(stageDir, "index.html");
+      assert.equal(disc.refs.length, 1, "Only stylesheet href must be queued for fetch, not preconnect/dns-prefetch");
+      assert.equal(disc.refs[0].resourceType, "stylesheet");
+
+      srvHits.length = 0;
+      const matRes = await materializeExternalSnapshots({
+        stageDir,
+        entryFile: "index.html",
+        allowlist: [
+          {
+            hostname: "127.0.0.1",
+            scheme: "https:",
+            port: 443,
+            allowedResourceTypes: ["stylesheet", "font"],
+            userApprovedAtIso: "2026-12-07T00:00:00.000Z",
+          },
+        ],
+        allowLocalHttpForTest: true,
+      });
+      assert.equal(matRes.ok, true);
+      assert.equal(srvHits.some((h) => h.url === "/"), false, "Must NEVER send GET / to preconnect origin");
+      const rewrittenHtml = fs.readFileSync(path.join(stageDir, "index.html"), "utf8");
+      assert.equal(/preconnect|dns-prefetch/i.test(rewrittenHtml), false, "Preconnect/dns-prefetch tags must be stripped");
+
+      const postPreflight = validateCompositionPreflight(stageDir, { entryFile: "index.html" });
+      assert.equal(postPreflight.ok, true, JSON.stringify(postPreflight.blockers));
+    });
+
+    // Opsi B test: Google Fonts stylesheet surfaces companion `fonts.gstatic.com [font]` upfront for 1-click consent
+    await withTempDir(async (stageDir) => {
+      fs.writeFileSync(
+        path.join(stageDir, "index.html"),
+        `<!doctype html><html><head>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+          <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+        </head><body>
+          <script>window.__timelines={main:{duration:()=>1,seek:()=>{}}};</script>
+        </body></html>`,
+        "utf8"
+      );
+      const disc = discoverExternalPassiveRefs(stageDir, "index.html");
+      const byHost = new Map(disc.candidates.map((c) => [c.hostname, c]));
+      assert.equal(byHost.has("fonts.googleapis.com"), true);
+      assert.equal(byHost.get("fonts.googleapis.com").resourceTypes.includes("stylesheet"), true);
+      assert.equal(byHost.has("fonts.gstatic.com"), true);
+      assert.equal(byHost.get("fonts.gstatic.com").resourceTypes.includes("font"), true);
+    });
   } finally {
     server.close();
   }

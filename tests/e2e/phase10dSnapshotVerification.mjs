@@ -188,6 +188,8 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
     origHtmlPath,
     `<!doctype html><html><head>
       <meta charset="UTF-8" />
+      <link rel="preconnect" href="http://127.0.0.1:${assetPort}" />
+      <link rel="preconnect" href="http://127.0.0.1:${assetPort}/" crossorigin />
       <link rel="stylesheet" href="http://127.0.0.1:${assetPort}/fonts.css" />
       <style>
         * { box-sizing: border-box; margin: 0; padding: 0; animation: none !important; transition: none !important; }
@@ -361,6 +363,93 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
     assert.equal(saved.ok, true);
     assert.equal(saved.workspace.schemaVersion, 2);
     assert.equal(saved.workspace.externalAllowlist.length, 1);
+
+    // 5b. Import 2-HTML folder with external stylesheet/font/image + <link rel="preconnect"> via real Studio UI:
+    // Verify BOTH enter workspace ("2 / 100"), Entry Picker labels them "PERLU RESOLVE",
+    // Approve & Snapshot Offline appears immediately, and switching to comp-2 works cleanly.
+    const multiFolderDir = path.join(workRoot, "multi-folder-snapshot");
+    fs.mkdirSync(multiFolderDir, { recursive: true });
+    fs.copyFileSync(
+      path.join(repoRoot, "poc", "hyperframes-spike", "assets", "gsap.min.js"),
+      path.join(multiFolderDir, "gsap.min.js")
+    );
+    const makeFolderEntry = (titleText) => fs.readFileSync(origHtmlPath, "utf8").replace("PHASE 10D", titleText);
+    fs.writeFileSync(path.join(multiFolderDir, "ai_studio_code.html"), makeFolderEntry("FOLDER 1"), "utf8");
+    fs.writeFileSync(path.join(multiFolderDir, "ai_studio_code (2).html"), makeFolderEntry("FOLDER 2"), "utf8");
+
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [multiFolderDir] });
+    dialog.showMessageBox = async () => ({ response: 1 });
+
+    // Trigger genuine UI folder import flow end-to-end (Entry Picker -> Confirm -> 2/100 + Approve button -> switch comp-2)
+    await studioWindow.webContents.executeJavaScript(`
+      document.getElementById("btnImportFolder").click();
+    `);
+    await sleep(350);
+    const pickerUi = await studioWindow.webContents.executeJavaScript(`(() => {
+      const drawer = document.getElementById("entryPickerDrawer");
+      const pills = Array.from(document.querySelectorAll("#listEntryCandidates .pill")).map((p) => p.textContent);
+      document.querySelectorAll('#listEntryCandidates input[type="checkbox"]').forEach((cb) => {
+        cb.checked = true;
+      });
+      return { open: !drawer.classList.contains("hidden"), pills };
+    })()`);
+    assert.equal(pickerUi.open, true);
+    assert.deepEqual(pickerUi.pills, ["PERLU RESOLVE", "PERLU RESOLVE"]);
+
+    await studioWindow.webContents.executeJavaScript(`document.getElementById("btnConfirmEntryPick").click()`);
+    await sleep(450);
+
+    const multiAfterConfirm = await studioWindow.webContents.executeJavaScript(`(() => {
+      const count = document.getElementById("lblCompCount")?.textContent;
+      const box = document.getElementById("extSnapshotConsentBox");
+      const btn = document.getElementById("btnApproveExternalSnapshots");
+      const btnAll = document.getElementById("btnApproveAllExternalSnapshots");
+      return {
+        count,
+        consentVisible: Boolean(box && !box.classList.contains("hidden") && btn && !btn.classList.contains("hidden")),
+        batchAllVisible: Boolean(btnAll && !btnAll.classList.contains("hidden")),
+        batchAllText: btnAll?.textContent?.trim() ?? "",
+      };
+    })()`);
+    assert.equal(multiAfterConfirm.count, "2 / 100");
+    assert.equal(multiAfterConfirm.consentVisible, true, "Approve & Snapshot Offline button must appear after 2-file folder import");
+    assert.equal(multiAfterConfirm.batchAllVisible, true, "Approve & Snapshot Semua button must appear for multi-comp pending snapshots");
+    assert.equal(multiAfterConfirm.batchAllText, "Approve & Snapshot Semua (2)");
+
+    // Click comp-2 in KOMPOSISI PROJECT while still un-snapshotted and verify Approve All stays available
+    await studioWindow.webContents.executeJavaScript(`
+      document.querySelector('#listCompositions [data-composition-id="comp-2"]').click()
+    `);
+    await sleep(300);
+    const comp2Consent = await studioWindow.webContents.executeJavaScript(`(() => {
+      const activeId = document.querySelector('#listCompositions .comp-item.active')?.dataset?.compositionId;
+      const box = document.getElementById("extSnapshotConsentBox");
+      const btnAll = document.getElementById("btnApproveAllExternalSnapshots");
+      return {
+        activeId,
+        batchAllVisible: Boolean(btnAll && !btnAll.classList.contains("hidden")),
+      };
+    })()`);
+    assert.equal(comp2Consent.activeId, "comp-2");
+    assert.equal(comp2Consent.batchAllVisible, true);
+
+    // Approve ALL 2 compositions at once (127.0.0.1 is non-Google host so step 1 discovers /assets/poc-wide.woff,
+    // then step 2 approves font for BOTH compositions together with shared URL cache deduplication!)
+    serverHits.length = 0;
+    await studioWindow.webContents.executeJavaScript(`document.getElementById("btnApproveAllExternalSnapshots").click()`);
+    await sleep(400);
+    await studioWindow.webContents.executeJavaScript(`document.getElementById("btnApproveAllExternalSnapshots").click()`);
+    await sleep(650);
+
+    const afterBatchAll = await studioWindow.webContents.executeJavaScript(`(() => {
+      const blockerPills = document.querySelectorAll("#listCompositions .pill-blocked").length;
+      const feedback = document.getElementById("lblDepWorkflowBody")?.textContent ?? "";
+      return { blockerPills, feedback };
+    })()`);
+    assert.equal(afterBatchAll.blockerPills, 0, "All 2 folder compositions must become preflight-ready after batch snapshot");
+    assert.ok(previewManager.getActiveSession(), "Active composition must mount cleanly after batch snapshot");
+    const woffHitsDuringBatch = serverHits.filter((h) => h.url === "/assets/poc-wide.woff").length;
+    assert.equal(woffHitsDuringBatch, 1, `Shared URL cache must fetch /assets/poc-wide.woff only once across 2 comps, got ${woffHitsDuringBatch}`);
 
     await new Promise((resolve) => assetServer.close(resolve));
 

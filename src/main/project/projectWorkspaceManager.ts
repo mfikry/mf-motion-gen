@@ -6,11 +6,13 @@ import { UI_STRINGS } from "../../shared/uiStrings.js";
 import type {
   ApplyDiagnosticFixResult,
   ApplyDependencyResolveResult,
+  ApproveAndSnapshotAllExternalResult,
   ApproveAndSnapshotExternalResult,
   AssetTreeNode,
   CompositionAnalysisReport,
   CompositionSourceMode,
   DiagnosticCodeDiffPreview,
+  ExternalSnapshotBatchProgressEvent,
   ExternalSnapshotTestOverrideOpts,
   PreviewDependencyResolveResult,
   PreviewSessionInfo,
@@ -21,8 +23,10 @@ import type {
   WebGlParityEvidenceRecord,
 } from "../../shared/dependencyContracts.js";
 import {
+  MAX_EGRESS_SESSION_BYTES,
   normalizeAllowlistHostname,
   type ExternalConsentState,
+  type ExternalDomainCandidateSummary,
   type ExternalSnapshotResourceType,
   type ProjectExternalAllowlistEntry,
 } from "../../shared/egressContracts.js";
@@ -30,7 +34,9 @@ import { ConsentLedgerService } from "../security/consentLedgerService.js";
 import {
   computeAllowlistDigestSha256,
   EgressPolicyError,
+  SessionQuotaLedger,
 } from "../security/egressPolicyEngine.js";
+import type { FetchExternalSnapshotOutcome } from "../snapshots/snapshotFetcher.js";
 import {
   discoverExternalPassiveRefs,
   materializeExternalSnapshots,
@@ -255,6 +261,19 @@ function hasResolvableExternalFindings(preflight: PreflightResult): boolean {
   );
 }
 
+function canAllowBlockedExternalDependencyRecord(preflight: PreflightResult): boolean {
+  if (!preflight.entryPath) return false;
+  if (hasHardSafetyBlocker(preflight)) return false;
+  if (
+    preflight.blockers.some(
+      (b) => b.code === "MISSING_LOCAL_ASSET" || b.code === "MISSING_CSS_FONT"
+    )
+  ) {
+    return false;
+  }
+  return hasResolvableExternalFindings(preflight);
+}
+
 function defaultExportSettingsForFps(fps: FpsFraction | null): ProjectExportSettings {
   return {
     format: "mp4",
@@ -315,12 +334,17 @@ export function classifyHtmlCandidates(stageDir: string, candidates: string[]): 
 
     let classification: HtmlCandidateEntry["classification"] = "standalone";
     let reason: string | null = null;
+    const needsDependencyResolution = !preflight.ok && canAllowBlockedExternalDependencyRecord(preflight);
 
     if (!preflight.ok) {
       classification = "partial_review";
-      reason = preflight.blockers[0]
-        ? `Preflight blocked (${preflight.blockers[0].code})`
-        : "Preflight validation failed";
+      if (needsDependencyResolution) {
+        reason = `Perlu Resolve Offline / Snapshot (${preflight.blockers[0]?.code ?? "EXTERNAL_ASSET"})`;
+      } else {
+        reason = preflight.blockers[0]
+          ? `Preflight blocked (${preflight.blockers[0].code})`
+          : "Preflight validation failed";
+      }
     } else if (!hasDocStructure) {
       classification = "partial_review";
       reason = "Fragment without full <html>/<body> document wrapper; review before import";
@@ -344,6 +368,7 @@ export function classifyHtmlCandidates(stageDir: string, candidates: string[]): 
       classification,
       defaultSelected: classification === "standalone" && preflight.ok,
       preflightOk: preflight.ok,
+      needsDependencyResolution,
       reason,
       blockerCodes: preflight.blockers.map((b) => b.code),
       width: meta.width,
@@ -716,7 +741,8 @@ export class ProjectWorkspaceManager {
     const compDir = path.join(params.ws.projectTempRoot, "comps", params.compositionId);
     try {
       const preflight = validateCompositionPreflight(params.sourceDir, { entryFile: params.entryRel });
-      if (!preflight.ok || !preflight.entryPath) {
+      const allowBlockedDeps = !preflight.ok && canAllowBlockedExternalDependencyRecord(preflight);
+      if ((!preflight.ok && !allowBlockedDeps) || !preflight.entryPath) {
         const isMissing = preflight.blockers.some(
           (b) => b.code === "MISSING_LOCAL_ASSET" || b.code === "MISSING_CSS_FONT"
         );
@@ -797,6 +823,7 @@ export class ProjectWorkspaceManager {
         sourceMode: "working_copy",
         sourceDigestSha256: computeManifestDigestSha256(Object.entries(hashesByRelPath)),
         hashesByRelPath,
+        allowBlockedExternalDependencyRecord: allowBlockedDeps,
       });
 
       if (!built.ok) {
@@ -806,7 +833,11 @@ export class ProjectWorkspaceManager {
           reportItem: {
             sourceLabel: params.sourceLabel,
             candidateRelPath: params.entryRel,
-            status: "preflight_blocked",
+            status: built.preflight.blockers.some(
+              (b) => b.code === "MISSING_LOCAL_ASSET" || b.code === "MISSING_CSS_FONT"
+            )
+              ? "missing_asset"
+              : "preflight_blocked",
             ok: false,
             errorCode: built.preflight.blockers[0]?.code,
             errorMessage: built.preflight.blockers.map((b) => `[${b.code}] ${b.message}`).join("; "),
@@ -863,11 +894,7 @@ export class ProjectWorkspaceManager {
       sourceDigestSha256: null,
     });
     if (!built.ok) {
-      if (
-        built.preflight.entryPath &&
-        !hasHardSafetyBlocker(built.preflight) &&
-        hasResolvableExternalFindings(built.preflight)
-      ) {
+      if (canAllowBlockedExternalDependencyRecord(built.preflight)) {
         const blockedBuilt = this.buildCompositionRecord({
           ws: tempWs,
           compositionId: "comp-1",
@@ -978,11 +1005,7 @@ export class ProjectWorkspaceManager {
       hashesByRelPath: hashes,
     });
     if (!built.ok) {
-      if (
-        built.preflight.entryPath &&
-        !hasHardSafetyBlocker(built.preflight) &&
-        hasResolvableExternalFindings(built.preflight)
-      ) {
+      if (canAllowBlockedExternalDependencyRecord(built.preflight)) {
         const blockedBuilt = this.buildCompositionRecord({
           ws: tempWs,
           compositionId: compId,
@@ -1029,6 +1052,88 @@ export class ProjectWorkspaceManager {
     return { ok: true, session, workspace: this.getSnapshot()! };
   }
 
+  private async finalizeMultiOrAddedWorkspaceImport(params: {
+    targetWs: WorkspaceState;
+    isReplacing: boolean;
+    newlyAddedRecords: WorkspaceCompositionRecord[];
+    report: BatchImportItemResult[];
+    previewManager: PreviewContainerManager;
+    invalidateProjectFn: (projectId: string) => Promise<void>;
+  }): Promise<{
+    ok: boolean;
+    needsDependencyResolution?: boolean;
+    session?: PreviewSessionInfo | null;
+    preflight?: PreflightResult;
+    assetTree?: AssetTreeNode[];
+    analysis?: CompositionAnalysisReport;
+    workspace?: ProjectWorkspaceSnapshot | null;
+    dependencyStatus?: CompositionDependencyStatus;
+    batchReport: BatchImportItemResult[];
+    error?: string;
+  }> {
+    if (params.isReplacing) {
+      await this.closeWorkspace(params.invalidateProjectFn, params.previewManager);
+      this.workspace = params.targetWs;
+    }
+
+    for (const rec of params.newlyAddedRecords) {
+      params.targetWs.compositions.set(rec.compositionId, rec);
+      if (!params.isReplacing) {
+        rec.isDirty = true;
+        params.targetWs.isDirty = true;
+      }
+    }
+
+    const firstReady = params.newlyAddedRecords.find((r) => r.preflight.ok) ?? null;
+    if (params.isReplacing || !params.targetWs.activeCompositionId) {
+      if (firstReady) {
+        params.targetWs.activeCompositionId = firstReady.compositionId;
+        const session = await this.mountCompositionInPreview(
+          firstReady.compositionId,
+          params.previewManager
+        );
+        return {
+          ok: true,
+          session,
+          workspace: this.getSnapshot(),
+          batchReport: params.report,
+        };
+      }
+      const activeRec = params.newlyAddedRecords[0];
+      params.targetWs.activeCompositionId = activeRec.compositionId;
+      await params.previewManager.disposeActiveSession({ preserveWorkingCopy: true });
+      return {
+        ok: false,
+        needsDependencyResolution: true,
+        session: null,
+        preflight: activeRec.preflight,
+        assetTree: activeRec.assetTree,
+        analysis: activeRec.analysis,
+        workspace: this.getSnapshot(),
+        dependencyStatus: this.getCompositionDependencyStatus(activeRec.compositionId, false) ?? undefined,
+        batchReport: params.report,
+      };
+    }
+
+    // Add-to-project keeps active Preview untouched when an active composition already exists
+    const activeSess = params.previewManager.getActiveSession();
+    if (!activeSess && firstReady) {
+      const mounted = await this.mountCompositionInPreview(firstReady.compositionId, params.previewManager);
+      return {
+        ok: true,
+        session: mounted,
+        workspace: this.getSnapshot(),
+        batchReport: params.report,
+      };
+    }
+    return {
+      ok: true,
+      session: undefined,
+      workspace: this.getSnapshot(),
+      batchReport: params.report,
+    };
+  }
+
   async importBatchHtmlFiles(
     filePaths: string[],
     options: {
@@ -1039,8 +1144,13 @@ export class ProjectWorkspaceManager {
     }
   ): Promise<{
     ok: boolean;
+    needsDependencyResolution?: boolean;
     session?: PreviewSessionInfo | null;
+    preflight?: PreflightResult;
+    assetTree?: AssetTreeNode[];
+    analysis?: CompositionAnalysisReport;
     workspace?: ProjectWorkspaceSnapshot | null;
+    dependencyStatus?: CompositionDependencyStatus;
     batchReport: BatchImportItemResult[];
     error?: string;
   }> {
@@ -1072,8 +1182,33 @@ export class ProjectWorkspaceManager {
           ],
         };
       }
+      if (single.needsDependencyResolution && single.workspace) {
+        return {
+          ok: false,
+          needsDependencyResolution: true,
+          session: null,
+          preflight: single.preflight,
+          assetTree: single.assetTree,
+          analysis: single.analysis,
+          workspace: single.workspace,
+          dependencyStatus: single.dependencyStatus,
+          batchReport: [
+            {
+              sourceLabel: filePaths[0],
+              candidateRelPath: path.basename(filePaths[0]),
+              status: "imported",
+              ok: true,
+              compositionId: single.workspace.activeCompositionId ?? undefined,
+              title: path.basename(filePaths[0]),
+            },
+          ],
+        };
+      }
       return {
         ok: false,
+        preflight: single.preflight,
+        assetTree: single.assetTree,
+        analysis: single.analysis,
         batchReport: [
           {
             sourceLabel: filePaths[0],
@@ -1165,39 +1300,24 @@ export class ProjectWorkspaceManager {
     }
 
     if (isReplacing) {
-      await this.closeWorkspace(options.invalidateProjectFn, options.previewManager);
-      this.workspace = targetWs;
+      return this.finalizeMultiOrAddedWorkspaceImport({
+        targetWs,
+        isReplacing: true,
+        newlyAddedRecords,
+        report,
+        previewManager: options.previewManager,
+        invalidateProjectFn: options.invalidateProjectFn,
+      });
     }
 
-    for (const rec of newlyAddedRecords) {
-      targetWs.compositions.set(rec.compositionId, rec);
-      if (!isReplacing) {
-        rec.isDirty = true;
-        targetWs.isDirty = true;
-      }
-    }
-
-    const firstNewId = newlyAddedRecords[0].compositionId;
-    if (isReplacing || !targetWs.activeCompositionId) {
-      targetWs.activeCompositionId = firstNewId;
-      const session = await this.mountCompositionInPreview(firstNewId, options.previewManager);
-      return {
-        ok: true,
-        session,
-        workspace: this.getSnapshot(),
-        batchReport: report,
-      };
-    }
-
-    // Add-to-project keeps active Preview untouched unless user switches to a newly added comp,
-    // or if none was active, mounts firstNewId
-    const activeSess = options.previewManager.getActiveSession();
-    return {
-      ok: true,
-      session: activeSess ? undefined : await this.mountCompositionInPreview(firstNewId, options.previewManager),
-      workspace: this.getSnapshot(),
-      batchReport: report,
-    };
+    return this.finalizeMultiOrAddedWorkspaceImport({
+      targetWs,
+      isReplacing: false,
+      newlyAddedRecords,
+      report,
+      previewManager: options.previewManager,
+      invalidateProjectFn: options.invalidateProjectFn,
+    });
   }
 
   private allocateUniqueTitleInSet(
@@ -1232,11 +1352,13 @@ export class ProjectWorkspaceManager {
     }
   ): Promise<{
     ok: boolean;
+    needsDependencyResolution?: boolean;
     session?: PreviewSessionInfo | null;
     preflight?: PreflightResult;
     assetTree?: AssetTreeNode[];
     analysis?: CompositionAnalysisReport;
     workspace?: ProjectWorkspaceSnapshot | null;
+    dependencyStatus?: CompositionDependencyStatus;
     batchReport: BatchImportItemResult[];
     error?: string;
   }> {
@@ -1309,6 +1431,49 @@ export class ProjectWorkspaceManager {
       });
 
       if (!built.ok) {
+        if (canAllowBlockedExternalDependencyRecord(built.preflight)) {
+          const blockedBuilt = this.buildCompositionRecord({
+            ws: targetWs,
+            compositionId: compId,
+            title,
+            sourceHint: `${pending.title}/${selectedEntry}`,
+            stageDir: destCompDir,
+            ownedWorkingDir: destCompDir,
+            entryFile: selectedEntry,
+            importKind: pending.importKind,
+            sourceMode: "working_copy",
+            sourceDigestSha256: pending.manifestDigestSha256,
+            hashesByRelPath: pending.hashesByRelPath,
+            allowBlockedExternalDependencyRecord: true,
+          });
+          if (blockedBuilt.ok) {
+            await this.closeWorkspace(options.invalidateProjectFn, options.previewManager);
+            this.workspace = targetWs;
+            targetWs.compositions.set(compId, blockedBuilt.record);
+            targetWs.activeCompositionId = compId;
+            options.onProgress?.(1, 1, selectedEntry);
+            return {
+              ok: false,
+              needsDependencyResolution: true,
+              session: null,
+              preflight: built.preflight,
+              assetTree: built.assetTree,
+              analysis: built.analysis,
+              workspace: this.getSnapshot(),
+              dependencyStatus: this.getCompositionDependencyStatus(compId, false) ?? undefined,
+              batchReport: [
+                {
+                  sourceLabel: pending.sourceLabel,
+                  candidateRelPath: selectedEntry,
+                  status: "imported",
+                  ok: true,
+                  compositionId: compId,
+                  title,
+                },
+              ],
+            };
+          }
+        }
         purgeSessionDirectorySync(targetWs.projectTempRoot);
         return {
           ok: false,
@@ -1418,36 +1583,14 @@ export class ProjectWorkspaceManager {
       };
     }
 
-    if (!isAdd) {
-      await this.closeWorkspace(options.invalidateProjectFn, options.previewManager);
-      this.workspace = targetWs;
-    }
-
-    for (const rec of added) {
-      targetWs.compositions.set(rec.compositionId, rec);
-      if (isAdd) {
-        rec.isDirty = true;
-        targetWs.isDirty = true;
-      }
-    }
-
-    const firstId = added[0].compositionId;
-    if (!isAdd || !targetWs.activeCompositionId) {
-      targetWs.activeCompositionId = firstId;
-      const session = await this.mountCompositionInPreview(firstId, options.previewManager);
-      return {
-        ok: true,
-        session,
-        workspace: this.getSnapshot(),
-        batchReport: report,
-      };
-    }
-
-    return {
-      ok: true,
-      workspace: this.getSnapshot(),
-      batchReport: report,
-    };
+    return this.finalizeMultiOrAddedWorkspaceImport({
+      targetWs,
+      isReplacing: !isAdd,
+      newlyAddedRecords: added,
+      report,
+      previewManager: options.previewManager,
+      invalidateProjectFn: options.invalidateProjectFn,
+    });
   }
 
   prepareFolderPendingImport(
@@ -1557,6 +1700,49 @@ export class ProjectWorkspaceManager {
     comp.markersSec = mounted.session.markersSec;
 
     return mounted.session;
+  }
+
+  /**
+   * Switches active composition cleanly. Compositions awaiting offline dependency/snapshot
+   * resolution cannot mount in Preview yet, so Preview is disposed and their preflight/dependency
+   * state is returned for resolution in the right panel.
+   */
+  async switchActiveComposition(
+    compositionId: string,
+    previewManager: PreviewContainerManager
+  ): Promise<{
+    session: PreviewSessionInfo | null;
+    preflight?: PreflightResult;
+    assetTree?: AssetTreeNode[];
+    analysis?: CompositionAnalysisReport;
+    dependencyStatus?: CompositionDependencyStatus;
+    restoredExportSettings?: ProjectExportSettings;
+  }> {
+    const ws = this.workspace;
+    if (!ws) throw new Error("No active project workspace");
+    const comp = ws.compositions.get(compositionId);
+    if (!comp) throw new Error(`Composition "${compositionId}" not found in workspace`);
+
+    const isRenderLocked = comp.activeJobIds.length > 0 || comp.queuedJobIds.length > 0;
+    if (!comp.preflight.ok) {
+      await previewManager.disposeActiveSession({ preserveWorkingCopy: true });
+      ws.activeCompositionId = comp.compositionId;
+      return {
+        session: null,
+        preflight: comp.preflight,
+        assetTree: comp.assetTree,
+        analysis: comp.analysis,
+        dependencyStatus: this.getCompositionDependencyStatus(comp.compositionId, isRenderLocked) ?? undefined,
+        restoredExportSettings: comp.exportSettings,
+      };
+    }
+
+    const session = await this.mountCompositionInPreview(compositionId, previewManager);
+    return {
+      session,
+      dependencyStatus: this.getCompositionDependencyStatus(comp.compositionId, isRenderLocked) ?? undefined,
+      restoredExportSettings: comp.exportSettings,
+    };
   }
 
   updateCompositionExportSettings(
@@ -1750,6 +1936,10 @@ export class ProjectWorkspaceManager {
     invalidateScopeFn: (projectId: string, compositionId: string) => Promise<void>
   ): Promise<{
     nextActiveSession?: PreviewSessionInfo | null;
+    preflight?: PreflightResult;
+    assetTree?: AssetTreeNode[];
+    analysis?: CompositionAnalysisReport;
+    dependencyStatus?: CompositionDependencyStatus;
     workspace: ProjectWorkspaceSnapshot | null;
   }> {
     const ws = this.workspace;
@@ -1781,6 +1971,19 @@ export class ProjectWorkspaceManager {
 
     if (wasActive) {
       const nextComp = Array.from(ws.compositions.values())[0];
+      if (!nextComp.preflight.ok) {
+        ws.activeCompositionId = nextComp.compositionId;
+        const isRenderLocked = nextComp.activeJobIds.length > 0 || nextComp.queuedJobIds.length > 0;
+        return {
+          nextActiveSession: null,
+          preflight: nextComp.preflight,
+          assetTree: nextComp.assetTree,
+          analysis: nextComp.analysis,
+          dependencyStatus:
+            this.getCompositionDependencyStatus(nextComp.compositionId, isRenderLocked) ?? undefined,
+          workspace: this.getSnapshot(),
+        };
+      }
       const nextSession = await this.mountCompositionInPreview(nextComp.compositionId, previewManager);
       return { nextActiveSession: nextSession, workspace: this.getSnapshot() };
     }
@@ -2812,15 +3015,80 @@ export class ProjectWorkspaceManager {
     };
   }
 
+  private hasExternalPassiveFindingsInScan(comp: WorkspaceCompositionRecord): boolean {
+    const findings = comp.preflight.dependencyScan?.findings ?? [];
+    return findings.some(
+      (f) => f.isExternal && f.classification === "external_media_or_font" && f.sourceKind !== "resource_hint"
+    );
+  }
+
+  private getProjectExternalPendingSummary(ws: WorkspaceState): {
+    pendingCompositions: WorkspaceCompositionRecord[];
+    mergedCandidates: ExternalDomainCandidateSummary[];
+  } {
+    const pendingCompositions: WorkspaceCompositionRecord[] = [];
+    const byHost = new Map<
+      string,
+      {
+        resourceTypes: Set<ExternalSnapshotResourceType>;
+        urls: Set<string>;
+        sourceKinds: Set<string>;
+      }
+    >();
+
+    for (const c of ws.compositions.values()) {
+      if (!this.hasExternalPassiveFindingsInScan(c)) continue;
+      const disc = discoverExternalPassiveRefs(c.stageDir, c.entryFile, ws.externalAllowlist);
+      if (disc.candidates.length === 0) continue;
+      pendingCompositions.push(c);
+      for (const cand of disc.candidates) {
+        let bucket = byHost.get(cand.hostname);
+        if (!bucket) {
+          bucket = {
+            resourceTypes: new Set<ExternalSnapshotResourceType>(),
+            urls: new Set<string>(),
+            sourceKinds: new Set<string>(),
+          };
+          byHost.set(cand.hostname, bucket);
+        }
+        for (const rt of cand.resourceTypes) bucket.resourceTypes.add(rt);
+        for (const u of cand.urls) bucket.urls.add(u);
+        for (const sk of cand.sourceKinds) bucket.sourceKinds.add(sk);
+      }
+    }
+
+    const mergedCandidates: ExternalDomainCandidateSummary[] = [...byHost.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([hostname, bucket]) => {
+        const types = [...bucket.resourceTypes].sort();
+        const matchedAllow = ws.externalAllowlist.find(
+          (e) => e.hostname.trim().toLowerCase() === hostname
+        );
+        const alreadyAllowlisted =
+          Boolean(matchedAllow) &&
+          types.every((t) => matchedAllow!.allowedResourceTypes.includes(t));
+        return {
+          hostname,
+          resourceTypes: types,
+          urls: [...bucket.urls],
+          sourceKinds: [...bucket.sourceKinds].sort(),
+          alreadyAllowlisted,
+        };
+      });
+
+    return { pendingCompositions, mergedCandidates };
+  }
+
   getExternalConsentState(compositionId?: string): ExternalConsentState | null {
     const ws = this.workspace;
     if (!ws) return null;
     const comp = compositionId
       ? ws.compositions.get(compositionId) ?? null
       : this.getActiveComposition();
-    const discovered = comp
-      ? discoverExternalPassiveRefs(comp.stageDir, comp.entryFile, ws.externalAllowlist)
-      : { refs: [], candidates: [] };
+    const discovered =
+      comp && this.hasExternalPassiveFindingsInScan(comp)
+        ? discoverExternalPassiveRefs(comp.stageDir, comp.entryFile, ws.externalAllowlist)
+        : { refs: [], candidates: [] };
     const snapLock = comp ? readCompositionSnapshotsLock(comp.stageDir) : null;
     const missingAcaoWithCanvasCount =
       comp &&
@@ -2829,6 +3097,7 @@ export class ProjectWorkspaceManager {
         comp.preflight.warnings.some((w) => w.code === "EXTERNAL_CORS_TAINT_WARNING"))
         ? snapLock.records.filter((r) => r.corsStatus === "missing_acao").length
         : 0;
+    const projectPending = this.getProjectExternalPendingSummary(ws);
 
     return {
       hasExternalAllowlist: ws.externalAllowlist.length > 0,
@@ -2840,6 +3109,8 @@ export class ProjectWorkspaceManager {
       hasSnapshotLock: Boolean(snapLock),
       snapshotCount: snapLock?.records.length ?? 0,
       missingAcaoWithCanvasCount,
+      projectPendingCompositionsCount: projectPending.pendingCompositions.length,
+      projectPendingCandidates: projectPending.mergedCandidates,
     };
   }
 
@@ -2858,37 +3129,16 @@ export class ProjectWorkspaceManager {
     return { ok: true, workspace: this.getSnapshot() };
   }
 
-  async approveAndSnapshotExternalAssets(params: {
-    compositionId: string;
-    approvedHosts: ProjectExternalAllowlistEntry[];
-    strictCors?: boolean;
-    persistConsent?: boolean;
-    previewManager: PreviewContainerManager;
-    hasPendingOrActiveRender: (projectId: string, compositionId: string) => boolean;
-    testFetcherOverrides?: ExternalSnapshotTestOverrideOpts;
-  }): Promise<ApproveAndSnapshotExternalResult> {
-    const ws = this.workspace;
-    if (!ws) {
-      return { ok: false, error: "No active workspace" };
-    }
-    const comp = ws.compositions.get(params.compositionId);
-    if (!comp) {
-      return { ok: false, error: `Composition "${params.compositionId}" not found` };
-    }
-    if (params.hasPendingOrActiveRender(ws.projectId, comp.compositionId)) {
-      return {
-        ok: false,
-        error:
-          "RENDER_QUEUE_LOCKED: Cancel or finish active/queued render jobs before modifying external asset snapshots.",
-      };
-    }
-
+  private buildMergedExternalAllowlist(
+    ws: WorkspaceState,
+    approvedHosts: ProjectExternalAllowlistEntry[]
+  ): ProjectExternalAllowlistEntry[] {
     const mergedMap = new Map<string, Set<ExternalSnapshotResourceType>>();
     for (const existing of ws.externalAllowlist) {
       mergedMap.set(normalizeAllowlistHostname(existing.hostname), new Set(existing.allowedResourceTypes));
     }
     const nowIso = new Date().toISOString();
-    for (const entry of params.approvedHosts) {
+    for (const entry of approvedHosts) {
       const host = normalizeAllowlistHostname(entry.hostname);
       let bucket = mergedMap.get(host);
       if (!bucket) {
@@ -2899,7 +3149,7 @@ export class ProjectWorkspaceManager {
         bucket.add(rt);
       }
     }
-    const nextAllowlist: ProjectExternalAllowlistEntry[] = [...mergedMap.entries()]
+    return [...mergedMap.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([hostname, types]) => ({
         hostname,
@@ -2908,11 +3158,22 @@ export class ProjectWorkspaceManager {
         allowedResourceTypes: [...types].sort(),
         userApprovedAtIso: nowIso,
       }));
+  }
 
-    if (nextAllowlist.length === 0) {
-      return { ok: false, error: "At least one approved host is required to snapshot external assets." };
-    }
-
+  private async snapshotCompositionWithAllowlist(params: {
+    ws: WorkspaceState;
+    comp: WorkspaceCompositionRecord;
+    nextAllowlist: ProjectExternalAllowlistEntry[];
+    strictCors?: boolean;
+    persistConsent?: boolean;
+    previewManager: PreviewContainerManager;
+    mountIfReadyAndActive: boolean;
+    hasPendingOrActiveRender: (projectId: string, compositionId: string) => boolean;
+    sharedAssetCache?: Map<string, FetchExternalSnapshotOutcome>;
+    sharedQuotaLedger?: SessionQuotaLedger;
+    testFetcherOverrides?: ExternalSnapshotTestOverrideOpts;
+  }): Promise<ApproveAndSnapshotExternalResult> {
+    const { ws, comp, nextAllowlist } = params;
     const wasOriginal = comp.sourceMode === "original_file";
     const prevCompRecord = comp;
     const prevWsDirty = ws.isDirty;
@@ -2964,6 +3225,8 @@ export class ProjectWorkspaceManager {
         allowLocalHttpForTest: params.testFetcherOverrides?.allowLocalHttpForTest,
         dnsLookupAll: params.testFetcherOverrides?.dnsLookupAll,
         caForTest: params.testFetcherOverrides?.caForTest,
+        sharedAssetCache: params.sharedAssetCache,
+        sharedQuotaLedger: params.sharedQuotaLedger,
       });
 
       applyReadOnlyAttributeSync(realStaging);
@@ -3023,10 +3286,12 @@ export class ProjectWorkspaceManager {
       ws.isDirty = true;
 
       let mountedSession: PreviewSessionInfo | undefined;
-      if (built.record.preflight.ok) {
-        mountedSession = await this.mountCompositionInPreview(comp.compositionId, params.previewManager);
-      } else {
-        await params.previewManager.disposeActiveSession({ preserveWorkingCopy: true });
+      if (params.mountIfReadyAndActive) {
+        if (built.record.preflight.ok) {
+          mountedSession = await this.mountCompositionInPreview(comp.compositionId, params.previewManager);
+        } else {
+          await params.previewManager.disposeActiveSession({ preserveWorkingCopy: true });
+        }
       }
 
       if (movedBackup && fs.existsSync(prevBackupDir)) {
@@ -3039,9 +3304,13 @@ export class ProjectWorkspaceManager {
         preflightOk: built.record.preflight.ok,
         session: mountedSession,
         preflight: built.record.preflight,
-        workspace: this.getSnapshot() ?? undefined,
-        dependencyStatus: this.getCompositionDependencyStatus(comp.compositionId, false) ?? undefined,
-        externalConsentState: this.getExternalConsentState(comp.compositionId) ?? undefined,
+        workspace: params.mountIfReadyAndActive ? this.getSnapshot() ?? undefined : undefined,
+        dependencyStatus: params.mountIfReadyAndActive
+          ? this.getCompositionDependencyStatus(comp.compositionId, false) ?? undefined
+          : undefined,
+        externalConsentState: params.mountIfReadyAndActive
+          ? this.getExternalConsentState(comp.compositionId) ?? undefined
+          : undefined,
         rewrittenFiles: snapshotOutcome.rewrittenFiles,
         missingAcaoUrls: snapshotOutcome.missingAcaoUrls,
         snapshotCount: snapshotOutcome.lockFile.records.length,
@@ -3065,6 +3334,7 @@ export class ProjectWorkspaceManager {
       purgeSessionDirectorySync(stagingDir);
 
       if (
+        params.mountIfReadyAndActive &&
         !wasOriginal &&
         prevMountedCompId === prevCompRecord.compositionId &&
         prevCompRecord.preflight.ok &&
@@ -3087,15 +3357,240 @@ export class ProjectWorkspaceManager {
               },
             }
           : {}),
-        workspace: this.getSnapshot() ?? undefined,
-        dependencyStatus:
-          this.getCompositionDependencyStatus(
-            prevCompRecord.compositionId,
-            params.hasPendingOrActiveRender(ws.projectId, prevCompRecord.compositionId)
-          ) ?? undefined,
-        externalConsentState: this.getExternalConsentState(prevCompRecord.compositionId) ?? undefined,
+        workspace: params.mountIfReadyAndActive ? this.getSnapshot() ?? undefined : undefined,
+        dependencyStatus: params.mountIfReadyAndActive
+          ? this.getCompositionDependencyStatus(
+              prevCompRecord.compositionId,
+              params.hasPendingOrActiveRender(ws.projectId, prevCompRecord.compositionId)
+            ) ?? undefined
+          : undefined,
+        externalConsentState: params.mountIfReadyAndActive
+          ? this.getExternalConsentState(prevCompRecord.compositionId) ?? undefined
+          : undefined,
       };
     }
+  }
+
+  async approveAndSnapshotExternalAssets(params: {
+    compositionId: string;
+    approvedHosts: ProjectExternalAllowlistEntry[];
+    strictCors?: boolean;
+    persistConsent?: boolean;
+    previewManager: PreviewContainerManager;
+    hasPendingOrActiveRender: (projectId: string, compositionId: string) => boolean;
+    testFetcherOverrides?: ExternalSnapshotTestOverrideOpts;
+  }): Promise<ApproveAndSnapshotExternalResult> {
+    const ws = this.workspace;
+    if (!ws) {
+      return { ok: false, error: "No active workspace" };
+    }
+    const comp = ws.compositions.get(params.compositionId);
+    if (!comp) {
+      return { ok: false, error: `Composition "${params.compositionId}" not found` };
+    }
+    if (params.hasPendingOrActiveRender(ws.projectId, comp.compositionId)) {
+      return {
+        ok: false,
+        error:
+          "RENDER_QUEUE_LOCKED: Cancel or finish active/queued render jobs before modifying external asset snapshots.",
+      };
+    }
+
+    const nextAllowlist = this.buildMergedExternalAllowlist(ws, params.approvedHosts);
+    if (nextAllowlist.length === 0) {
+      return { ok: false, error: "At least one approved host is required to snapshot external assets." };
+    }
+
+    return this.snapshotCompositionWithAllowlist({
+      ws,
+      comp,
+      nextAllowlist,
+      strictCors: params.strictCors,
+      persistConsent: params.persistConsent,
+      previewManager: params.previewManager,
+      mountIfReadyAndActive: true,
+      hasPendingOrActiveRender: params.hasPendingOrActiveRender,
+      testFetcherOverrides: params.testFetcherOverrides,
+    });
+  }
+
+  async approveAndSnapshotAllExternalAssets(params: {
+    approvedHosts: ProjectExternalAllowlistEntry[];
+    strictCors?: boolean;
+    persistConsent?: boolean;
+    previewManager: PreviewContainerManager;
+    hasPendingOrActiveRender: (projectId: string, compositionId: string) => boolean;
+    onProgress?: (ev: ExternalSnapshotBatchProgressEvent) => void;
+    testFetcherOverrides?: ExternalSnapshotTestOverrideOpts;
+  }): Promise<ApproveAndSnapshotAllExternalResult> {
+    const ws = this.workspace;
+    if (!ws) {
+      return {
+        ok: false,
+        totalCount: 0,
+        succeededCount: 0,
+        failedCount: 0,
+        results: [],
+        error: "No active workspace",
+      };
+    }
+
+    const pendingSummary = this.getProjectExternalPendingSummary(ws);
+    const targetComps = pendingSummary.pendingCompositions;
+    if (targetComps.length === 0) {
+      const activeComp = this.getActiveComposition();
+      return {
+        ok: true,
+        totalCount: 0,
+        succeededCount: 0,
+        failedCount: 0,
+        results: [],
+        workspace: this.getSnapshot() ?? undefined,
+        dependencyStatus: activeComp
+          ? this.getCompositionDependencyStatus(activeComp.compositionId, false) ?? undefined
+          : undefined,
+        externalConsentState: this.getExternalConsentState(activeComp?.compositionId) ?? undefined,
+      };
+    }
+
+    for (const c of targetComps) {
+      if (params.hasPendingOrActiveRender(ws.projectId, c.compositionId)) {
+        return {
+          ok: false,
+          totalCount: targetComps.length,
+          succeededCount: 0,
+          failedCount: targetComps.length,
+          results: [],
+          error:
+            "RENDER_QUEUE_LOCKED: Cancel or finish active/queued render jobs before modifying external asset snapshots.",
+        };
+      }
+    }
+
+    const nextAllowlist = this.buildMergedExternalAllowlist(ws, params.approvedHosts);
+    if (nextAllowlist.length === 0) {
+      return {
+        ok: false,
+        totalCount: targetComps.length,
+        succeededCount: 0,
+        failedCount: targetComps.length,
+        results: [],
+        error: "At least one approved host is required to snapshot external assets.",
+      };
+    }
+
+    const sharedAssetCache = new Map<string, FetchExternalSnapshotOutcome>();
+    const sharedQuotaLedger = new SessionQuotaLedger(MAX_EGRESS_SESSION_BYTES);
+    const results: ApproveAndSnapshotAllExternalResult["results"] = [];
+    let succeededCount = 0;
+    let failedCount = 0;
+    let firstErrorCode: string | undefined;
+    let firstError: string | undefined;
+    let firstRequiredCandidate: ApproveAndSnapshotAllExternalResult["requiredCandidate"];
+
+    for (let i = 0; i < targetComps.length; i++) {
+      const comp = targetComps[i];
+      params.onProgress?.({
+        completed: i,
+        total: targetComps.length,
+        currentTitle: comp.title,
+        succeededCount,
+        failedCount,
+      });
+
+      const outcome = await this.snapshotCompositionWithAllowlist({
+        ws,
+        comp,
+        nextAllowlist,
+        strictCors: params.strictCors,
+        persistConsent: params.persistConsent,
+        previewManager: params.previewManager,
+        mountIfReadyAndActive: false,
+        hasPendingOrActiveRender: params.hasPendingOrActiveRender,
+        sharedAssetCache,
+        sharedQuotaLedger,
+        testFetcherOverrides: params.testFetcherOverrides,
+      });
+
+      if (outcome.ok) {
+        succeededCount += 1;
+        results.push({
+          compositionId: comp.compositionId,
+          title: comp.title,
+          ok: true,
+          preflightOk: Boolean(outcome.preflightOk),
+          snapshotCount: outcome.snapshotCount,
+        });
+      } else {
+        failedCount += 1;
+        if (!firstError) {
+          firstError = outcome.error;
+          firstErrorCode = outcome.errorCode;
+          firstRequiredCandidate = outcome.requiredCandidate;
+        }
+        results.push({
+          compositionId: comp.compositionId,
+          title: comp.title,
+          ok: false,
+          preflightOk: false,
+          errorCode: outcome.errorCode,
+          error: outcome.error,
+        });
+      }
+
+      params.onProgress?.({
+        completed: i + 1,
+        total: targetComps.length,
+        currentTitle: comp.title,
+        succeededCount,
+        failedCount,
+      });
+    }
+
+    // Re-sync active composition Preview cleanly after batch completes
+    let activeComp = this.getActiveComposition();
+    if ((!activeComp || !activeComp.preflight.ok) && succeededCount > 0) {
+      const firstReady = Array.from(ws.compositions.values()).find((c) => c.preflight.ok) ?? null;
+      if (firstReady && (!activeComp || !activeComp.preflight.ok)) {
+        ws.activeCompositionId = firstReady.compositionId;
+        activeComp = firstReady;
+      }
+    }
+
+    let mountedSession: PreviewSessionInfo | null = null;
+    if (activeComp?.preflight.ok) {
+      mountedSession = await this.mountCompositionInPreview(
+        activeComp.compositionId,
+        params.previewManager
+      );
+    } else {
+      await params.previewManager.disposeActiveSession({ preserveWorkingCopy: true });
+    }
+
+    const activeId = activeComp?.compositionId;
+    const isActiveLocked = activeId
+      ? params.hasPendingOrActiveRender(ws.projectId, activeId)
+      : false;
+
+    return {
+      ok: failedCount === 0,
+      totalCount: targetComps.length,
+      succeededCount,
+      failedCount,
+      errorCode: firstErrorCode,
+      error: firstError,
+      requiredCandidate: firstRequiredCandidate,
+      results,
+      session: mountedSession,
+      preflight: activeComp?.preflight.ok ? undefined : activeComp?.preflight,
+      assetTree: activeComp?.preflight.ok ? undefined : activeComp?.assetTree,
+      analysis: activeComp?.preflight.ok ? undefined : activeComp?.analysis,
+      workspace: this.getSnapshot() ?? undefined,
+      dependencyStatus: activeId
+        ? this.getCompositionDependencyStatus(activeId, isActiveLocked) ?? undefined
+        : undefined,
+      externalConsentState: this.getExternalConsentState(activeId) ?? undefined,
+    };
   }
 
   getProjectSummary(dirtyOverride?: boolean): ProjectSessionSummary | null {

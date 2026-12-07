@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { app, BrowserWindow } from "electron";
 import { IPC_CHANNELS } from "../shared/previewContracts.js";
 import { PINNED_RUNTIME } from "../shared/renderContracts.js";
+import { resolveAppIconPath } from "../shared/runtimePaths.js";
 import { PreviewContainerManager } from "./preview/previewContainerManager.js";
 import { registerStudioIpcHandlers, type StudioIpcController } from "./ipc/studioIpcHandler.js";
 import { RenderCoordinator } from "./render/renderCoordinator.js";
@@ -72,6 +73,7 @@ export async function createStudioWindow(
   const win = new BrowserWindow({
     width: 1280,
     height: 780,
+    icon: resolveAppIconPath() ?? undefined,
     backgroundColor: "#0b0f19",
     show: process.env.MF_HEADLESS_WINDOW !== "1",
     webPreferences: {

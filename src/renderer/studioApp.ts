@@ -29,6 +29,7 @@ import { UI_STRINGS } from "../shared/uiStrings.js";
 import type {
   ApplyDependencyResolveResult,
   ApplyDiagnosticFixResult,
+  ApproveAndSnapshotAllExternalResult,
   ApproveAndSnapshotExternalResult,
   AssetTreeNode,
   AttachUserPackagePromptResult,
@@ -40,6 +41,7 @@ import type {
   DiagnosticCategory,
   DiagnosticCodeDiffPreview,
   ExternalConsentState,
+  ExternalSnapshotBatchProgressEvent,
   ImportProjectPromptResult,
   InspectElementResult,
   OpenProjectPromptResult,
@@ -104,7 +106,13 @@ interface StudioBridge {
     strictCors?: boolean;
     persistConsent?: boolean;
   }): Promise<ApproveAndSnapshotExternalResult>;
+  approveAndSnapshotAllExternalAssets(payload: {
+    approvedHosts: ProjectExternalAllowlistEntry[];
+    strictCors?: boolean;
+    persistConsent?: boolean;
+  }): Promise<ApproveAndSnapshotAllExternalResult>;
   revokeExternalAllowlist(): Promise<{ ok: boolean; workspace: ProjectWorkspaceSnapshot | null }>;
+  copyAiStudioPrompt(): Promise<{ ok: boolean; charCount: number }>;
   refreshAssetTree(sessionId: string): Promise<{ preflight: any; assetTree: AssetTreeNode[]; localAssets: string[]; analysis: CompositionAnalysisReport }>;
   runStaticAnalysis(sessionId: string): Promise<CompositionAnalysisReport>;
   inspectDiagnosticElement(sessionId: string, selector: string): Promise<InspectElementResult>;
@@ -187,6 +195,7 @@ interface StudioBridge {
   onBatchImportProgress(cb: (ev: BatchImportProgressEvent) => void): () => void;
   onBatchRenderUpdated(cb: (ev: BatchRenderStateSnapshot) => void): () => void;
   onParityProgress(cb: (ev: ParityVerificationProgressEvent) => void): () => void;
+  onExternalSnapshotBatchProgress(cb: (ev: ExternalSnapshotBatchProgressEvent) => void): () => void;
   onSecurityViolation(cb: (ev: any) => void): () => void;
   onRenderProgress(cb: (ev: RenderProgressEvent) => void): () => void;
   onRenderComplete(cb: (ev: RenderJobResult) => void): () => void;
@@ -219,6 +228,7 @@ const btnAddHtml = el<HTMLButtonElement>("btnAddHtml");
 const btnAddFolder = el<HTMLButtonElement>("btnAddFolder");
 const btnAddZip = el<HTMLButtonElement>("btnAddZip");
 const btnTogglePaste = el<HTMLButtonElement>("btnTogglePaste");
+const btnCopyPrompt = el<HTMLButtonElement>("btnCopyPrompt");
 const btnCloseSession = el<HTMLButtonElement>("btnCloseSession");
 
 // LeftPanel
@@ -278,6 +288,7 @@ const lblExtSnapshotSummary = el("lblExtSnapshotSummary");
 const lblExtSnapshotTaintWarn = el("lblExtSnapshotTaintWarn");
 const btnRevokeExternalAllowlist = el<HTMLButtonElement>("btnRevokeExternalAllowlist");
 const btnApproveExternalSnapshots = el<HTMLButtonElement>("btnApproveExternalSnapshots");
+const btnApproveAllExternalSnapshots = el<HTMLButtonElement>("btnApproveAllExternalSnapshots");
 const listDependencies = el("listDependencies");
 const listDepLockFiles = el("listDepLockFiles");
 const inspDiagTotal = el("inspDiagTotal");
@@ -1532,10 +1543,23 @@ async function refreshActiveDependencyStatus(): Promise<void> {
   }
 }
 
+function formatExternalHostLabels(
+  candidates: ExternalConsentState["pendingCandidates"]
+): string {
+  return candidates
+    .map((c) => `${c.hostname} [${c.resourceTypes.join(", ")}]`)
+    .join(", ");
+}
+
 function renderExternalSnapshotBox(extState: ExternalConsentState | null): void {
+  const projectPendingCount = extState?.projectPendingCompositionsCount ?? 0;
+  const projectCandidates = extState?.projectPendingCandidates ?? [];
+  const pending = extState?.pendingCandidates ?? [];
+
   if (
     !extState ||
-    (extState.pendingCandidates.length === 0 &&
+    (pending.length === 0 &&
+      projectPendingCount === 0 &&
       extState.allowlist.length === 0 &&
       !extState.hasSnapshotLock)
   ) {
@@ -1544,17 +1568,37 @@ function renderExternalSnapshotBox(extState: ExternalConsentState | null): void 
   }
 
   extSnapshotConsentBox.classList.remove("hidden");
-  const pending = extState.pendingCandidates;
-  if (pending.length > 0) {
-    const hostLabels = pending
-      .map((c) => `${c.hostname} [${c.resourceTypes.join(", ")}]`)
-      .join(", ");
+  const isBusy = Boolean(state.depResolveBusyLabel) || state.parityRunInFlight;
+  const showBatchAll =
+    projectPendingCount > 1 || (projectPendingCount === 1 && pending.length === 0 && projectCandidates.length > 0);
+
+  if (showBatchAll) {
+    const batchCands = projectCandidates.length > 0 ? projectCandidates : pending;
+    lblExtSnapshotSummary.textContent = UI_STRINGS.deps.externalSnapshot.pendingProjectLine(
+      projectPendingCount,
+      batchCands.length,
+      formatExternalHostLabels(batchCands)
+    );
+    btnApproveAllExternalSnapshots.textContent =
+      UI_STRINGS.deps.externalSnapshot.approveAllBtn(projectPendingCount);
+    btnApproveAllExternalSnapshots.classList.remove("hidden");
+    btnApproveAllExternalSnapshots.disabled = isBusy;
+
+    if (pending.length > 0) {
+      btnApproveExternalSnapshots.classList.remove("hidden", "primary");
+      btnApproveExternalSnapshots.disabled = isBusy;
+    } else {
+      btnApproveExternalSnapshots.classList.add("hidden");
+    }
+  } else if (pending.length > 0) {
     lblExtSnapshotSummary.textContent = UI_STRINGS.deps.externalSnapshot.pendingLine(
       pending.length,
-      hostLabels
+      formatExternalHostLabels(pending)
     );
+    btnApproveAllExternalSnapshots.classList.add("hidden");
     btnApproveExternalSnapshots.classList.remove("hidden");
-    btnApproveExternalSnapshots.disabled = Boolean(state.depResolveBusyLabel) || state.parityRunInFlight;
+    btnApproveExternalSnapshots.classList.add("primary");
+    btnApproveExternalSnapshots.disabled = isBusy;
   } else {
     const allowHosts = extState.allowlist
       .map((a) => `${a.hostname} [${a.allowedResourceTypes.join(", ")}]`)
@@ -1563,6 +1607,7 @@ function renderExternalSnapshotBox(extState: ExternalConsentState | null): void 
       extState.snapshotCount,
       allowHosts
     );
+    btnApproveAllExternalSnapshots.classList.add("hidden");
     btnApproveExternalSnapshots.classList.add("hidden");
   }
 
@@ -1870,7 +1915,10 @@ function renderEntryCandidateChecklist(details: HtmlCandidateEntry[], isAddToPro
     pathSpan.textContent = cand.relPath;
 
     const badge = document.createElement("span");
-    if (!cand.preflightOk) {
+    if (!cand.preflightOk && cand.needsDependencyResolution) {
+      badge.className = "pill pill-unsupported";
+      badge.textContent = "PERLU RESOLVE";
+    } else if (!cand.preflightOk) {
       badge.className = "pill pill-blocked";
       badge.textContent = "DIBLOKIR";
     } else if (cand.classification === "standalone") {
@@ -1915,23 +1963,34 @@ function renderEntryCandidateChecklist(details: HtmlCandidateEntry[], isAddToPro
 
 async function switchToWorkspaceComposition(compositionId: string): Promise<void> {
   if (switchingCompositionInFlight) return;
-  if (state.workspace?.activeCompositionId === compositionId && state.session?.compositionId === compositionId) {
+  if (
+    state.workspace?.activeCompositionId === compositionId &&
+    (state.session?.compositionId === compositionId || state.session === null)
+  ) {
     return;
   }
   switchingCompositionInFlight = true;
   try {
     closeCodeDiffDrawer();
     const res = await window.mfStudio.switchActiveComposition(compositionId);
-    if (!res.ok || !res.session) {
+    if (!res.ok) {
       lblExportValidation.textContent = res.error ?? UI_STRINGS.leftPanel.compSwitchFailed;
       return;
     }
-    applySessionToUi(res.session, null, undefined, undefined, {
-      project: state.project,
-      workspace: res.workspace ?? state.workspace,
-      isDirty: Boolean(res.workspace?.isDirty),
-      restoredExportSettings: res.restoredExportSettings,
-    });
+    const nextWs = res.workspace ?? state.workspace;
+    applySessionToUi(
+      res.session ?? null,
+      res.session ? null : (res.preflight ?? null),
+      res.session ? undefined : res.assetTree,
+      res.session ? undefined : res.analysis,
+      {
+        project: state.project,
+        workspace: nextWs,
+        isDirty: Boolean(nextWs?.isDirty),
+        restoredExportSettings: res.restoredExportSettings,
+        dependencyStatus: res.dependencyStatus,
+      }
+    );
   } finally {
     switchingCompositionInFlight = false;
   }
@@ -2028,12 +2087,19 @@ function renderCompositionList(): void {
         lblExportValidation.textContent = removed.error ?? UI_STRINGS.leftPanel.compRemoveFailed;
         return;
       }
-      applySessionToUi(removed.session ?? null, null, undefined, undefined, {
-        project: state.project,
-        workspace: removed.workspace ?? null,
-        isDirty: Boolean(removed.workspace?.isDirty),
-        restoredExportSettings: removed.restoredExportSettings,
-      });
+      applySessionToUi(
+        removed.session ?? null,
+        removed.session ? null : (removed.preflight ?? null),
+        removed.session ? undefined : removed.assetTree,
+        removed.session ? undefined : removed.analysis,
+        {
+          project: state.project,
+          workspace: removed.workspace ?? null,
+          isDirty: Boolean(removed.workspace?.isDirty),
+          restoredExportSettings: removed.restoredExportSettings,
+          dependencyStatus: removed.dependencyStatus,
+        }
+      );
     });
 
     sub.appendChild(metaSpan);
@@ -2077,7 +2143,10 @@ function handleImportPromptResponse(res: ImportProjectPromptResult): void {
   pendingImportIdState = null;
   state.pendingCandidates = [];
 
-  if (res.batchReport && (res.batchReport.length > 1 || res.isAddToProject || !res.ok)) {
+  if (
+    res.batchReport &&
+    (res.batchReport.length > 1 || res.isAddToProject || (!res.ok && !res.needsDependencyResolution))
+  ) {
     renderBatchImportReport(res.batchReport, res.error);
   }
 
@@ -2169,9 +2238,8 @@ function applySessionToUi(
   renderCompositionList();
   if (projectOptions && projectOptions.dependencyStatus !== undefined) {
     renderDependencyStatus(projectOptions.dependencyStatus);
-  } else {
-    void refreshActiveDependencyStatus();
   }
+  void refreshActiveDependencyStatus();
 
   if (!session) {
     state.depResolveBusyLabel = null;
@@ -2531,6 +2599,7 @@ btnRefreshAssets.addEventListener("click", async () => {
   listAssets.innerHTML = "";
   renderAssetTreeNodes(listAssets, refreshed.assetTree);
   renderAnalysisReport(refreshed.analysis);
+  await refreshActiveDependencyStatus();
 });
 
 btnRunAnalysis.addEventListener("click", async () => {
@@ -2611,8 +2680,16 @@ btnCancelDiff.addEventListener("click", async () => {
   renderDependencyStatus(state.dependencyStatus);
 });
 
-btnRefreshDeps.addEventListener("click", () => {
-  void refreshActiveDependencyStatus();
+btnRefreshDeps.addEventListener("click", async () => {
+  state.depActionError = null;
+  state.depAppliedFeedback = null;
+  state.pendingExternalExtraHosts = [];
+  btnRefreshDeps.disabled = true;
+  try {
+    await refreshActiveDependencyStatus();
+  } finally {
+    btnRefreshDeps.disabled = state.parityRunInFlight;
+  }
 });
 
 btnAttachLocalPackage.addEventListener("click", () => {
@@ -2681,12 +2758,10 @@ btnConfirmDepConsent.addEventListener("click", () => {
   void triggerPreviewDependencyResolve(compositionId, consent.findingId, true);
 });
 
-btnApproveExternalSnapshots.addEventListener("click", async () => {
-  const compId = state.dependencyStatus?.compositionId ?? state.workspace?.activeCompositionId;
-  const extState = state.externalConsentState;
-  if (!compId || !extState) return;
-  if (extState.pendingCandidates.length === 0 && state.pendingExternalExtraHosts.length === 0) return;
-
+function collectApprovedSnapshotHosts(
+  candidates: ExternalConsentState["pendingCandidates"],
+  extraHosts: ProjectExternalAllowlistEntry[]
+): ProjectExternalAllowlistEntry[] {
   const hostMap = new Map<string, Set<"stylesheet" | "font" | "image" | "media">>();
   const addEntry = (hostname: string, types: Array<"stylesheet" | "font" | "image" | "media">) => {
     const key = hostname.trim().toLowerCase();
@@ -2697,24 +2772,63 @@ btnApproveExternalSnapshots.addEventListener("click", async () => {
     }
     for (const t of types) set.add(t);
   };
-  for (const existing of state.pendingExternalExtraHosts) {
+  for (const existing of extraHosts) {
     addEntry(existing.hostname, existing.allowedResourceTypes);
   }
-  for (const cand of extState.pendingCandidates) {
+  for (const cand of candidates) {
     addEntry(cand.hostname, cand.resourceTypes);
   }
   const nowIso = new Date().toISOString();
-  const approvedHosts: ProjectExternalAllowlistEntry[] = Array.from(hostMap.entries()).map(
-    ([hostname, set]) => ({
-      hostname,
-      scheme: "https:",
-      port: 443,
-      allowedResourceTypes: Array.from(set),
-      userApprovedAtIso: nowIso,
-    })
+  return Array.from(hostMap.entries()).map(([hostname, set]) => ({
+    hostname,
+    scheme: "https:",
+    port: 443,
+    allowedResourceTypes: Array.from(set),
+    userApprovedAtIso: nowIso,
+  }));
+}
+
+function mergeRequiredCandidateIntoList(
+  candidates: ExternalConsentState["pendingCandidates"],
+  reqCand: { hostname: string; resourceTypes: Array<"stylesheet" | "font" | "image" | "media">; url: string }
+): ExternalConsentState["pendingCandidates"] {
+  const mergedCands = candidates.map((c) => ({
+    ...c,
+    resourceTypes: [...c.resourceTypes],
+    urls: [...c.urls],
+    sourceKinds: [...c.sourceKinds],
+  }));
+  const match = mergedCands.find((c) => c.hostname === reqCand.hostname);
+  if (match) {
+    for (const rt of reqCand.resourceTypes) {
+      if (!match.resourceTypes.includes(rt)) match.resourceTypes.push(rt);
+    }
+    if (!match.urls.includes(reqCand.url)) match.urls.push(reqCand.url);
+  } else {
+    mergedCands.push({
+      hostname: reqCand.hostname,
+      resourceTypes: [...reqCand.resourceTypes],
+      urls: [reqCand.url],
+      sourceKinds: ["css_url"],
+      alreadyAllowlisted: false,
+    });
+  }
+  return mergedCands;
+}
+
+btnApproveExternalSnapshots.addEventListener("click", async () => {
+  const compId = state.dependencyStatus?.compositionId ?? state.workspace?.activeCompositionId;
+  const extState = state.externalConsentState;
+  if (!compId || !extState) return;
+  if (extState.pendingCandidates.length === 0 && state.pendingExternalExtraHosts.length === 0) return;
+
+  const approvedHosts = collectApprovedSnapshotHosts(
+    extState.pendingCandidates,
+    state.pendingExternalExtraHosts
   );
 
   btnApproveExternalSnapshots.disabled = true;
+  btnApproveAllExternalSnapshots.disabled = true;
   lblExtSnapshotSummary.textContent = UI_STRINGS.deps.externalSnapshot.busyLine;
   try {
     const res = await window.mfStudio.approveAndSnapshotExternalAssets({
@@ -2748,27 +2862,13 @@ btnApproveExternalSnapshots.addEventListener("click", async () => {
       await refreshActiveDependencyStatus();
     } else if (res.requiredCandidate) {
       state.pendingExternalExtraHosts = approvedHosts;
-      const reqCand = res.requiredCandidate;
-      const mergedCands = [...(state.externalConsentState?.pendingCandidates ?? [])];
-      const match = mergedCands.find((c) => c.hostname === reqCand.hostname);
-      if (match) {
-        for (const rt of reqCand.resourceTypes) {
-          if (!match.resourceTypes.includes(rt)) match.resourceTypes.push(rt);
-        }
-        if (!match.urls.includes(reqCand.url)) match.urls.push(reqCand.url);
-      } else {
-        mergedCands.push({
-          hostname: reqCand.hostname,
-          resourceTypes: [...reqCand.resourceTypes],
-          urls: [reqCand.url],
-          sourceKinds: ["css_url"],
-          alreadyAllowlisted: false,
-        });
-      }
       if (state.externalConsentState) {
         state.externalConsentState = {
           ...state.externalConsentState,
-          pendingCandidates: mergedCands,
+          pendingCandidates: mergeRequiredCandidateIntoList(
+            state.externalConsentState.pendingCandidates,
+            res.requiredCandidate
+          ),
         };
         renderExternalSnapshotBox(state.externalConsentState);
       }
@@ -2784,6 +2884,117 @@ btnApproveExternalSnapshots.addEventListener("click", async () => {
     }
   } finally {
     btnApproveExternalSnapshots.disabled = false;
+    btnApproveAllExternalSnapshots.disabled = false;
+  }
+});
+
+btnApproveAllExternalSnapshots.addEventListener("click", async () => {
+  const extState = state.externalConsentState;
+  const activeId = state.workspace?.activeCompositionId ?? state.dependencyStatus?.compositionId ?? "comp-1";
+  if (!extState) return;
+  const baseCandidates =
+    (extState.projectPendingCandidates && extState.projectPendingCandidates.length > 0)
+      ? extState.projectPendingCandidates
+      : extState.pendingCandidates;
+  if (baseCandidates.length === 0 && state.pendingExternalExtraHosts.length === 0) return;
+
+  const approvedHosts = collectApprovedSnapshotHosts(
+    baseCandidates,
+    state.pendingExternalExtraHosts
+  );
+
+  btnApproveExternalSnapshots.disabled = true;
+  btnApproveAllExternalSnapshots.disabled = true;
+  lblExtSnapshotSummary.textContent = UI_STRINGS.deps.externalSnapshot.busyLine;
+  try {
+    const res = await window.mfStudio.approveAndSnapshotAllExternalAssets({
+      approvedHosts,
+      persistConsent: true,
+    });
+    if (res.externalConsentState) {
+      state.externalConsentState = res.externalConsentState;
+    }
+
+    if (res.succeededCount > 0 || res.ok) {
+      state.depActionError = null;
+      const nextWs = res.workspace ?? state.workspace;
+      const resolvedActiveId = nextWs?.activeCompositionId ?? activeId;
+      const activeCompExport = nextWs?.compositions.find(
+        (c) => c.compositionId === resolvedActiveId
+      )?.exportSettings;
+      if (res.failedCount === 0) {
+        state.depAppliedFeedback = {
+          compositionId: resolvedActiveId,
+          message: UI_STRINGS.deps.externalSnapshot.batchCompletedLine(
+            res.succeededCount,
+            res.totalCount
+          ),
+          nextStep: UI_STRINGS.deps.stepBodies.appliedNextReady,
+        };
+      } else if (!res.requiredCandidate) {
+        state.depActionError = {
+          compositionId: resolvedActiveId,
+          message:
+            res.error ??
+            UI_STRINGS.deps.externalSnapshot.batchPartialLine(
+              res.succeededCount,
+              res.totalCount,
+              res.failedCount
+            ),
+          pkgLabel: "Batch Snapshot",
+        };
+      }
+      applySessionToUi(
+        res.session ?? null,
+        res.session ? null : res.preflight,
+        res.session ? undefined : res.assetTree,
+        res.session ? undefined : res.analysis,
+        {
+          project: state.project ? { ...state.project, isDirty: true } : null,
+          workspace: nextWs,
+          isDirty: true,
+          restoredExportSettings: state.session ? collectCurrentExportSettings() : activeCompExport,
+          dependencyStatus: res.dependencyStatus ?? null,
+        }
+      );
+      await refreshActiveDependencyStatus();
+    }
+
+    if (res.requiredCandidate) {
+      state.pendingExternalExtraHosts = approvedHosts;
+      if (state.externalConsentState) {
+        const baseProj =
+          state.externalConsentState.projectPendingCandidates &&
+          state.externalConsentState.projectPendingCandidates.length > 0
+            ? state.externalConsentState.projectPendingCandidates
+            : state.externalConsentState.pendingCandidates;
+        const mergedProj = mergeRequiredCandidateIntoList(baseProj, res.requiredCandidate);
+        const mergedCurr = mergeRequiredCandidateIntoList(
+          state.externalConsentState.pendingCandidates,
+          res.requiredCandidate
+        );
+        state.externalConsentState = {
+          ...state.externalConsentState,
+          pendingCandidates: mergedCurr,
+          projectPendingCandidates: mergedProj,
+        };
+        renderExternalSnapshotBox(state.externalConsentState);
+      }
+    } else if (res.succeededCount === 0 && !res.ok) {
+      state.pendingExternalExtraHosts = [];
+      if (res.externalConsentState) renderExternalSnapshotBox(state.externalConsentState);
+      state.depActionError = {
+        compositionId: activeId,
+        message: res.error ?? "Batch snapshot failed",
+        pkgLabel: "Batch Snapshot",
+      };
+      renderDependencyStatus(res.dependencyStatus ?? state.dependencyStatus);
+    } else {
+      state.pendingExternalExtraHosts = [];
+    }
+  } finally {
+    btnApproveExternalSnapshots.disabled = false;
+    btnApproveAllExternalSnapshots.disabled = false;
   }
 });
 
@@ -2902,6 +3113,28 @@ btnCloseSession.addEventListener("click", async () => {
   if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionCloseSession))) return;
   await window.mfStudio.closeSession(state.session.sessionId);
   applySessionToUi(null);
+});
+
+let copyPromptResetTimer: number | null = null;
+btnCopyPrompt.addEventListener("click", async () => {
+  try {
+    const res = await window.mfStudio.copyAiStudioPrompt();
+    if (!res?.ok || state.isDisposed) return;
+    btnCopyPrompt.textContent = UI_STRINGS.topBar.copyPromptCopiedBtn;
+    btnCopyPrompt.classList.add("active");
+    if (copyPromptResetTimer !== null) {
+      window.clearTimeout(copyPromptResetTimer);
+    }
+    copyPromptResetTimer = window.setTimeout(() => {
+      copyPromptResetTimer = null;
+      if (!state.isDisposed) {
+        btnCopyPrompt.textContent = UI_STRINGS.topBar.copyPromptBtn;
+        btnCopyPrompt.classList.remove("active");
+      }
+    }, 2000);
+  } catch {
+    // Ignore clipboard IPC errors on disposed window
+  }
 });
 
 for (const btn of scaleButtons) {
@@ -4311,6 +4544,14 @@ function bindStudioListeners(): void {
       batchProgressFill.style.width = `${Math.round((ev.completed / total) * 100)}%`;
       lblBatchCurrentLabel.textContent = UI_STRINGS.leftPanel.batchProcessing(ev.currentLabel);
       batchProgressDrawer.classList.remove("hidden");
+    }),
+    window.mfStudio.onExternalSnapshotBatchProgress((ev: ExternalSnapshotBatchProgressEvent) => {
+      if (state.isDisposed || !ev) return;
+      lblExtSnapshotSummary.textContent = UI_STRINGS.deps.externalSnapshot.batchBusyLine(
+        ev.completed,
+        ev.total,
+        ev.currentTitle
+      );
     }),
     window.mfStudio.onBatchRenderUpdated((batchState: BatchRenderStateSnapshot) => {
       applyBatchRenderState(batchState);

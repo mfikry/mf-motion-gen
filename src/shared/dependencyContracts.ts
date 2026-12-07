@@ -26,6 +26,7 @@ export type DependencySourceKind =
   | "css_url"
   | "inline_style_url"
   | "html_media"
+  | "resource_hint"
   | "runtime_hazard";
 
 export type DependencyUxState =
