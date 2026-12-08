@@ -88,6 +88,11 @@ export const IPC_CHANNELS = {
   copyAiStudioPrompt: "studio:copyAiStudioPrompt",
   getOnboardingState: "studio:onboarding:getState",
   markOnboardingCompleted: "studio:onboarding:markCompleted",
+  getLicenseStatus: "studio:licensing:getStatus",
+  activateLicense: "studio:licensing:activate",
+  copyMachineCode: "studio:licensing:copyMachineCode",
+  copyAdminWhatsapp: "studio:licensing:copyAdminWhatsapp",
+  openAdminWhatsapp: "studio:licensing:openAdminWhatsapp",
   eventPreviewStatus: "studio:eventPreviewStatus",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
@@ -526,6 +531,21 @@ export interface OnboardingStateSnapshot {
   completed: boolean;
   completedAtIso: string | null;
   autoLaunchSuppressed: boolean;
+}
+
+export interface LicenseStatusSnapshot {
+  licensed: boolean;
+  machineCode: string;
+  activatedAtIso: string | null;
+  adminWhatsapp: string;
+  devBypassedForTest?: boolean;
+}
+
+export interface ActivateLicenseResult {
+  ok: boolean;
+  reasonCode?: string;
+  error?: string;
+  status: LicenseStatusSnapshot;
 }
 
 export interface ApproveAndSnapshotExternalResult {

@@ -62,6 +62,11 @@ const CHANNELS = {
   copyAiStudioPrompt: "studio:copyAiStudioPrompt",
   getOnboardingState: "studio:onboarding:getState",
   markOnboardingCompleted: "studio:onboarding:markCompleted",
+  getLicenseStatus: "studio:licensing:getStatus",
+  activateLicense: "studio:licensing:activate",
+  copyMachineCode: "studio:licensing:copyMachineCode",
+  copyAdminWhatsapp: "studio:licensing:copyAdminWhatsapp",
+  openAdminWhatsapp: "studio:licensing:openAdminWhatsapp",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
   eventRenderComplete: "studio:eventRenderComplete",
@@ -265,6 +270,16 @@ contextBridge.exposeInMainWorld("mfStudio", {
     ipcRenderer.invoke(CHANNELS.getOnboardingState),
   markOnboardingCompleted: () =>
     ipcRenderer.invoke(CHANNELS.markOnboardingCompleted),
+  getLicenseStatus: () =>
+    ipcRenderer.invoke(CHANNELS.getLicenseStatus),
+  activateLicense: (licenseCode: string) =>
+    ipcRenderer.invoke(CHANNELS.activateLicense, { licenseCode }),
+  copyMachineCode: () =>
+    ipcRenderer.invoke(CHANNELS.copyMachineCode),
+  copyAdminWhatsapp: () =>
+    ipcRenderer.invoke(CHANNELS.copyAdminWhatsapp),
+  openAdminWhatsapp: () =>
+    ipcRenderer.invoke(CHANNELS.openAdminWhatsapp),
   onWorkspaceUpdated: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventWorkspaceUpdated, cb),
   onBatchImportProgress: (cb: (ev: unknown) => void) =>

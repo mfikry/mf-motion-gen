@@ -11,7 +11,7 @@
  */
 
 export const UI_STRINGS = {
-  appName: "MF MOTION GEN 2.0",
+  appName: "MF MOTION GEN 2.1.1",
 
   // 1. TopBar & Status Project
   topBar: {
@@ -99,6 +99,24 @@ export const UI_STRINGS = {
         body: "Simpan seluruh komposisi dan aset snapshot ke 1 file project .mfproj portabel. Kapan pun ingin melihat ulang panduan ini, tinggal klik tombol '? Tutorial' di menu atas.",
       },
     ],
+  },
+
+  licensing: {
+    title: "Aktivasi Lisensi MF Motion Gen",
+    subtitle: "Lisensi Lifetime Per Perangkat (100% Offline)",
+    machineLabel: "Kode Perangkat / Mesin Anda (klik untuk salin otomatis):",
+    machineCopied: "✓ Kode Mesin Tersalin ke Clipboard!",
+    waInstruction: (waNumber: string) =>
+      `Hubungi Admin melalui WhatsApp ${waNumber} dan kirimkan Kode Perangkat di atas untuk meminta Kode Lisensi.`,
+    copyWaBtn: "Salin No. WA",
+    copyWaDone: "✓ No. WA Tersalin",
+    openWaBtn: "Chat WA Admin",
+    inputLabel: "Masukkan Kode Lisensi (MF2L-...):",
+    inputPlaceholder: "Tempel atau ketik Kode Lisensi dari Admin di sini...",
+    activateBtn: "Aktifkan Aplikasi",
+    activatingBtn: "Memverifikasi...",
+    statusBarLicensed: "Lisensi: Lifetime Aktif",
+    statusBarLocked: "Lisensi: Belum Aktif",
   },
 
   // 2. Project Management, Import, Composition Inspector, Aset Lokal

@@ -8,6 +8,12 @@ coverage/
 .env
 .env.*
 !.env.example
+release-admin/
+tools/license-admin/dist/
+tools/license-admin/release*/
+tools/license-admin/vendor/
+*admin-signing-key*
+*.pem
 *.log
 .DS_Store
 Thumbs.db

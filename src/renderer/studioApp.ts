@@ -44,6 +44,7 @@ import type {
   ExternalSnapshotBatchProgressEvent,
   ImportProjectPromptResult,
   InspectElementResult,
+  LicenseStatusSnapshot,
   OnboardingStateSnapshot,
   OpenProjectPromptResult,
   ParityVerificationProgressEvent,
@@ -116,6 +117,11 @@ interface StudioBridge {
   copyAiStudioPrompt(): Promise<{ ok: boolean; charCount: number }>;
   getOnboardingState(): Promise<OnboardingStateSnapshot>;
   markOnboardingCompleted(): Promise<OnboardingStateSnapshot>;
+  getLicenseStatus(): Promise<LicenseStatusSnapshot>;
+  activateLicense(licenseCode: string): Promise<import("../shared/previewContracts.js").ActivateLicenseResult>;
+  copyMachineCode(): Promise<{ ok: boolean; machineCode: string }>;
+  copyAdminWhatsapp(): Promise<{ ok: boolean; whatsapp: string }>;
+  openAdminWhatsapp(): Promise<{ ok: boolean }>;
   refreshAssetTree(sessionId: string): Promise<{ preflight: any; assetTree: AssetTreeNode[]; localAssets: string[]; analysis: CompositionAnalysisReport }>;
   runStaticAnalysis(sessionId: string): Promise<CompositionAnalysisReport>;
   inspectDiagnosticElement(sessionId: string, selector: string): Promise<InspectElementResult>;
@@ -246,6 +252,18 @@ const tutorialDots = el("tutorialDots");
 const btnTutorialSkip = el<HTMLButtonElement>("btnTutorialSkip");
 const btnTutorialPrev = el<HTMLButtonElement>("btnTutorialPrev");
 const btnTutorialNext = el<HTMLButtonElement>("btnTutorialNext");
+
+// License Lock Gate Elements
+const licenseLockOverlay = el("licenseLockOverlay");
+const lblLicenseStatusBadge = el("lblLicenseStatusBadge");
+const btnCopyMachineCode = el("btnCopyMachineCode");
+const lblLicenseMachineCode = el("lblLicenseMachineCode");
+const lblMachineCopyFeedback = el("lblMachineCopyFeedback");
+const btnCopyAdminWa = el<HTMLButtonElement>("btnCopyAdminWa");
+const btnOpenAdminWa = el<HTMLButtonElement>("btnOpenAdminWa");
+const txtLicenseCodeInput = el<HTMLTextAreaElement>("txtLicenseCodeInput");
+const lblLicenseError = el("lblLicenseError");
+const btnActivateLicense = el<HTMLButtonElement>("btnActivateLicense");
 
 // LeftPanel
 const pasteDrawer = el("pasteDrawer");
@@ -565,11 +583,42 @@ function positionMenuBackdrop(bounds: PreviewBounds | null): void {
   viewportMenuBackdrop.style.height = `${Math.max(1, Math.round(bounds.height))}px`;
 }
 
+let licenseUnlocked = true;
+
+function applyLicenseStatusToUi(status: LicenseStatusSnapshot): void {
+  lblLicenseMachineCode.textContent = status.machineCode;
+  licenseUnlocked = status.licensed;
+  if (status.licensed) {
+    licenseLockOverlay.classList.add("hidden");
+    lblLicenseStatusBadge.textContent = UI_STRINGS.licensing.statusBarLicensed;
+    lblLicenseStatusBadge.style.color = "var(--ok)";
+    syncPreviewOverlaySuspension();
+  } else {
+    closeGuidedTour(false);
+    setAddProjectMenuOpen(false);
+    licenseLockOverlay.classList.remove("hidden");
+    lblLicenseStatusBadge.textContent = UI_STRINGS.licensing.statusBarLocked;
+    lblLicenseStatusBadge.style.color = "var(--warn)";
+    syncPreviewOverlaySuspension();
+    txtLicenseCodeInput.focus({ preventScroll: true });
+  }
+}
+
+function checkAndLaunchFirstRunTour(): void {
+  if (!licenseUnlocked || state.isDisposed) return;
+  void window.mfStudio.getOnboardingState().then((onboarding) => {
+    if (state.isDisposed || !licenseUnlocked) return;
+    if (!onboarding.completed && !onboarding.autoLaunchSuppressed) {
+      openGuidedTour(0);
+    }
+  }).catch(() => {});
+}
+
 let tutorialActive = false;
 let tutorialStepIndex = 0;
 
 function syncPreviewOverlaySuspension(): void {
-  const shouldSuspend = addProjectMenuOpen || tutorialActive;
+  const shouldSuspend = addProjectMenuOpen || tutorialActive || !licenseUnlocked;
   const seq = ++menuOverlaySeq;
 
   if (!shouldSuspend) {
@@ -582,7 +631,11 @@ function syncPreviewOverlaySuspension(): void {
   void window.mfStudio
     .setPreviewOverlayVisibility({ suspended: true, captureOnly: true })
     .then(async (res) => {
-      if (state.isDisposed || seq !== menuOverlaySeq || !(addProjectMenuOpen || tutorialActive)) {
+      if (
+        state.isDisposed ||
+        seq !== menuOverlaySeq ||
+        !(addProjectMenuOpen || tutorialActive || !licenseUnlocked)
+      ) {
         return;
       }
       if (res.snapshotDataUrl && res.bounds) {
@@ -597,7 +650,11 @@ function syncPreviewOverlaySuspension(): void {
       } else {
         viewportMenuBackdrop.classList.add("hidden");
       }
-      if (state.isDisposed || seq !== menuOverlaySeq || !(addProjectMenuOpen || tutorialActive)) {
+      if (
+        state.isDisposed ||
+        seq !== menuOverlaySeq ||
+        !(addProjectMenuOpen || tutorialActive || !licenseUnlocked)
+      ) {
         viewportMenuBackdrop.classList.add("hidden");
         viewportMenuBackdrop.removeAttribute("src");
         return;
@@ -729,6 +786,7 @@ function renderTutorialStep(index: number): void {
     tutorialDots.appendChild(dot);
   }
 
+  positionTutorialCard();
   requestAnimationFrame(() => positionTutorialCard());
 }
 
@@ -4780,6 +4838,58 @@ function bindStudioListeners(): void {
   };
   const onTutorialSkipClick = () => closeGuidedTour(true);
 
+  const onCopyMachineClick = async () => {
+    const res = await window.mfStudio.copyMachineCode();
+    if (res?.ok) {
+      lblMachineCopyFeedback.textContent = UI_STRINGS.licensing.machineCopied;
+      setTimeout(() => {
+        if (!state.isDisposed) lblMachineCopyFeedback.textContent = "Klik Salin";
+      }, 1800);
+    }
+  };
+  const onCopyMachineKeyDown = (ev: KeyboardEvent) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      void onCopyMachineClick();
+    }
+  };
+  const onCopyWaClick = async () => {
+    await window.mfStudio.copyAdminWhatsapp();
+    btnCopyAdminWa.textContent = UI_STRINGS.licensing.copyWaDone;
+    setTimeout(() => {
+      if (!state.isDisposed) btnCopyAdminWa.textContent = `${UI_STRINGS.licensing.copyWaBtn} (085157522768)`;
+    }, 1800);
+  };
+  const onOpenWaClick = async () => {
+    await window.mfStudio.openAdminWhatsapp();
+  };
+  const onActivateLicenseClick = async () => {
+    const code = txtLicenseCodeInput.value.trim();
+    lblLicenseError.textContent = "";
+    btnActivateLicense.disabled = true;
+    btnActivateLicense.textContent = UI_STRINGS.licensing.activatingBtn;
+    try {
+      const res = await window.mfStudio.activateLicense(code);
+      if (res.ok) {
+        txtLicenseCodeInput.value = "";
+        applyLicenseStatusToUi(res.status);
+        checkAndLaunchFirstRunTour();
+      } else {
+        lblLicenseError.textContent = res.error ?? "Kode lisensi tidak valid.";
+      }
+    } catch (err: unknown) {
+      lblLicenseError.textContent = err instanceof Error ? err.message : String(err);
+    } finally {
+      btnActivateLicense.disabled = false;
+      btnActivateLicense.textContent = UI_STRINGS.licensing.activateBtn;
+    }
+  };
+
+  btnCopyMachineCode.addEventListener("click", onCopyMachineClick);
+  btnCopyMachineCode.addEventListener("keydown", onCopyMachineKeyDown);
+  btnCopyAdminWa.addEventListener("click", onCopyWaClick);
+  btnOpenAdminWa.addEventListener("click", onOpenWaClick);
+  btnActivateLicense.addEventListener("click", onActivateLicenseClick);
   btnTutorial.addEventListener("click", onTutorialBtnClick);
   btnTutorialPrev.addEventListener("click", onTutorialPrevClick);
   btnTutorialNext.addEventListener("click", onTutorialNextClick);
@@ -4789,6 +4899,11 @@ function bindStudioListeners(): void {
   activeCleanupFns.push(
     () => ro.disconnect(),
     () => window.removeEventListener("resize", onResize),
+    () => btnCopyMachineCode.removeEventListener("click", onCopyMachineClick),
+    () => btnCopyMachineCode.removeEventListener("keydown", onCopyMachineKeyDown),
+    () => btnCopyAdminWa.removeEventListener("click", onCopyWaClick),
+    () => btnOpenAdminWa.removeEventListener("click", onOpenWaClick),
+    () => btnActivateLicense.removeEventListener("click", onActivateLicenseClick),
     () => btnTutorial.removeEventListener("click", onTutorialBtnClick),
     () => btnTutorialPrev.removeEventListener("click", onTutorialPrevClick),
     () => btnTutorialNext.removeEventListener("click", onTutorialNextClick),
@@ -4802,10 +4917,11 @@ bindStudioListeners();
 window.addEventListener("beforeunload", disposeUiListeners);
 updateExportInspectorVisibility();
 
-void window.mfStudio.getOnboardingState().then((onboarding) => {
+void window.mfStudio.getLicenseStatus().then((licStatus) => {
   if (state.isDisposed) return;
-  if (!onboarding.completed && !onboarding.autoLaunchSuppressed) {
-    openGuidedTour(0);
+  applyLicenseStatusToUi(licStatus);
+  if (licStatus.licensed) {
+    checkAndLaunchFirstRunTour();
   }
 }).catch(() => {});
 

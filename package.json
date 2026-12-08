@@ -1,6 +1,6 @@
 {
   "name": "mf-motion-gen-v2",
-  "version": "2.0.1",
+  "version": "2.1.1",
   "author": "MF Motion Gen Contributors",
   "private": true,
   "description": "MF Motion Gen 2.0 — Isolated HTML-to-video rendering studio",
@@ -13,7 +13,8 @@
     "package:prepare": "npm run build && node scripts/prepare-release-resources.mjs",
     "package:dir": "npm run package:prepare && electron-builder --win dir --x64",
     "package:win": "npm run package:prepare && electron-builder --win --x64",
-    "test:unit": "node --test tests/unit/runtimePaths.test.mjs tests/unit/preflightValidator.test.mjs tests/unit/securityProtocol.test.mjs tests/unit/exportHttpCspInterceptor.test.mjs tests/unit/pinnedDnsResolver.test.mjs tests/unit/egressAndSnapshot.test.mjs tests/unit/frameMath.test.mjs tests/unit/archiveAndImport.test.mjs tests/unit/staticAnalyzerAndDiff.test.mjs tests/unit/renderQueueManager.test.mjs tests/unit/renderLoggingAndTelemetry.test.mjs tests/unit/visualParityAndBenchmark.test.mjs tests/unit/projectPersistence.test.mjs tests/unit/multiCompositionWorkspace.test.mjs tests/unit/phase9DependencyScannerAndFetch.test.mjs tests/unit/phase9CatalogCacheTarAndLock.test.mjs tests/unit/phase9PromotionResolverAndUserPkg.test.mjs tests/unit/renderOutputDestination.test.mjs tests/unit/uiLocalizationAudit.test.mjs tests/unit/previewScalingAndLogLifecycle.test.mjs tests/unit/largeFolderAssetBoundary.test.mjs tests/unit/queueCapacityPolicy.test.mjs tests/unit/batchRenderOrchestrator.test.mjs",
+    "package:admin": "node scripts/package-license-admin.mjs",
+    "test:unit": "node --test tests/unit/runtimePaths.test.mjs tests/unit/preflightValidator.test.mjs tests/unit/securityProtocol.test.mjs tests/unit/exportHttpCspInterceptor.test.mjs tests/unit/pinnedDnsResolver.test.mjs tests/unit/egressAndSnapshot.test.mjs tests/unit/offlineLicensing.test.mjs tests/unit/frameMath.test.mjs tests/unit/archiveAndImport.test.mjs tests/unit/staticAnalyzerAndDiff.test.mjs tests/unit/renderQueueManager.test.mjs tests/unit/renderLoggingAndTelemetry.test.mjs tests/unit/visualParityAndBenchmark.test.mjs tests/unit/projectPersistence.test.mjs tests/unit/multiCompositionWorkspace.test.mjs tests/unit/phase9DependencyScannerAndFetch.test.mjs tests/unit/phase9CatalogCacheTarAndLock.test.mjs tests/unit/phase9PromotionResolverAndUserPkg.test.mjs tests/unit/renderOutputDestination.test.mjs tests/unit/uiLocalizationAudit.test.mjs tests/unit/previewScalingAndLogLifecycle.test.mjs tests/unit/largeFolderAssetBoundary.test.mjs tests/unit/queueCapacityPolicy.test.mjs tests/unit/batchRenderOrchestrator.test.mjs",
     "test:e2e": "node scripts/run-electron-e2e.mjs sprint1",
     "test:e2e:sprint2": "node scripts/run-electron-e2e.mjs sprint2",
     "test:e2e:sprint3": "node scripts/run-electron-e2e.mjs sprint3",

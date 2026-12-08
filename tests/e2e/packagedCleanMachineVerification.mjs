@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { clipboard, dialog } from "electron";
@@ -101,26 +102,96 @@ export async function runElectronVerification({
   const coordinator = new RenderCoordinator();
   const depCacheDir = path.join(workRoot, "deps-cache");
   const onboardingDir = path.join(workRoot, "onboarding-state");
+  const licenseDir = path.join(workRoot, "license-state");
   registerStudioIpcHandlers(studioWindow, studioOrigin, previewManager, coordinator, {
     dependencyCacheDir: depCacheDir,
     onboardingStateDir: onboardingDir,
+    licenseStateDir: licenseDir,
   });
 
   await studioWindow.loadFile(studioHtmlPath);
   await sleep(300);
 
-  // 1a. Verify first-run Guided Tour auto-launches, steps through all 7 coach marks, and persists completion
-  const tourStart = await studioWindow.webContents.executeJavaScript(`(() => {
+  // 1a-0. Packaged app MUST start locked until valid offline Ed25519 license is activated
+  const lockUiStart = await studioWindow.webContents.executeJavaScript(`(async () => {
+    const ov = document.getElementById("licenseLockOverlay");
+    const mCode = document.getElementById("lblLicenseMachineCode")?.textContent?.trim() ?? "";
+    const status = await window.mfStudio.getLicenseStatus();
+    let pasteBlockedCode = "";
+    try {
+      await window.mfStudio.loadPastedHtml("<html></html>", "Blocked");
+    } catch (e) {
+      pasteBlockedCode = String(e?.message || e);
+    }
+    return {
+      lockedOverlayOpen: Boolean(ov && !ov.classList.contains("hidden")),
+      tourHiddenWhileLocked: Boolean(document.getElementById("tutorialOverlay")?.classList.contains("hidden")),
+      mCode,
+      licensed: status.licensed,
+      adminWa: status.adminWhatsapp,
+      pasteBlockedCode,
+    };
+  })()`);
+  assert.equal(lockUiStart.lockedOverlayOpen, true, "Packaged app must start locked on fresh machine");
+  assert.equal(lockUiStart.tourHiddenWhileLocked, true, "Onboarding tour must wait until license unlocked");
+  assert.equal(lockUiStart.licensed, false);
+  assert.equal(lockUiStart.adminWa, "085157522768");
+  assert.match(lockUiStart.mCode, /^MF2-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+  assert.match(lockUiStart.pasteBlockedCode, /LICENSE_REQUIRED/);
+
+  // Click machine code to auto-copy to clipboard
+  await studioWindow.webContents.executeJavaScript(`document.getElementById("btnCopyMachineCode").click()`);
+  await sleep(150);
+  const copiedMachineCode = String(await Promise.resolve(clipboard.readText())).trim();
+  assert.equal(copiedMachineCode, lockUiStart.mCode);
+
+  // Invalid code must stay locked with clear Indonesian error
+  await studioWindow.webContents.executeJavaScript(`(() => {
+    document.getElementById("txtLicenseCodeInput").value = "MF2L-INVALID";
+    document.getElementById("btnActivateLicense").click();
+  })()`);
+  await sleep(200);
+  const badAttempt = await studioWindow.webContents.executeJavaScript(`({
+    stillLocked: !document.getElementById("licenseLockOverlay")?.classList.contains("hidden"),
+    errText: document.getElementById("lblLicenseError")?.textContent?.trim() ?? "",
+  })`);
+  assert.equal(badAttempt.stillLocked, true);
+  assert.ok(badAttempt.errText.length > 0);
+
+  // Issue valid Ed25519 lifetime license via admin signing key on build host & unlock packaged app
+  const adminKeyPath = process.env.MF_ADMIN_SIGNING_KEY_PATH || path.join(os.homedir(), ".mf-motion-gen-admin", "admin-signing-key.json");
+  assert.equal(fs.existsSync(adminKeyPath), true, `Missing admin signing key for packaged test at ${adminKeyPath}`);
+  const adminKey = JSON.parse(fs.readFileSync(adminKeyPath, "utf8"));
+  const { issueLifetimeLicenseCode } = await import(pathToFileURL(path.join(appPath, "dist", "shared", "licenseCodec.js")).href);
+  const issuedCode = issueLifetimeLicenseCode({
+    machineCode: lockUiStart.mCode,
+    privateKeyPem: adminKey.privateKeyPem,
+  });
+
+  await studioWindow.webContents.executeJavaScript(`(() => {
+    document.getElementById("txtLicenseCodeInput").value = ${JSON.stringify(issuedCode)};
+    document.getElementById("btnActivateLicense").click();
+  })()`);
+  await sleep(300);
+
+  // 1a. Verify app unlocked AND first-run Guided Tour auto-launched right after activation!
+  const tourStart = await studioWindow.webContents.executeJavaScript(`(async () => {
     const ov = document.getElementById("tutorialOverlay");
     const badge = document.getElementById("lblTutorialStepBadge")?.textContent;
     const spotRect = document.getElementById("tutorialSpotlight")?.getBoundingClientRect();
+    const lockHidden = Boolean(document.getElementById("licenseLockOverlay")?.classList.contains("hidden"));
+    const st = await window.mfStudio.getLicenseStatus();
     return {
+      lockHidden,
+      licensed: st.licensed,
       open: Boolean(ov && !ov.classList.contains("hidden")),
       badge,
       spotWidth: spotRect?.width ?? 0,
     };
   })()`);
-  assert.equal(tourStart.open, true, "First-run guided tour must auto-launch on clean userData");
+  assert.equal(tourStart.lockHidden, true, "Lock overlay must dismiss after valid activation");
+  assert.equal(tourStart.licensed, true);
+  assert.equal(tourStart.open, true, "First-run guided tour must auto-launch right after first activation");
   assert.equal(tourStart.badge, "Langkah 1 / 7");
   assert.ok(tourStart.spotWidth > 20, "Spotlight rect must target TopBar element");
 

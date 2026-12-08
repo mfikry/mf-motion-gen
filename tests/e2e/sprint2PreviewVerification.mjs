@@ -249,7 +249,7 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
     const renderRes = await studioWin.webContents.executeJavaScript(
       `window.mfStudio.startSessionRender({ sessionId: ${JSON.stringify(goodPaste.session.sessionId)}, format: "mp4", quality: "draft" })`
     );
-    assert.equal(renderRes.status, "complete");
+    assert.equal(renderRes.status, "complete", `Render failed: ${JSON.stringify(renderRes)}`);
     assert.equal(fs.existsSync(renderRes.outputPath), true);
 
     report.tests.studioIpcPasteAndExportCsp = {

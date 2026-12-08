@@ -1,0 +1,24 @@
+appId: com.mfmotiongen.licenseadmin
+productName: MF License Admin
+copyright: Copyright © 2026 MF Motion Gen Admin
+directories:
+  app: tools/license-admin
+  output: release-admin
+asar: true
+files:
+  - main.mjs
+  - preload.cjs
+  - index.html
+  - renderer.js
+  - package.json
+  - vendor/**/*
+  - "!**/*.map"
+win:
+  icon: ../../icon.ico
+  target:
+    - target: portable
+      arch:
+        - x64
+  signExecutable: false
+portable:
+  artifactName: MF-License-Admin-${version}-${arch}.${ext}

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none';"
+  />
+  <title>MF License Admin — Penerbit Lisensi Offline (ADMIN ONLY)</title>
+  <style>
+    :root {
+      --bg: #080c15;
+      --panel: #0f1626;
+      --border: #1e2d4a;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+      --text: #e2e8f0;
+      --dim: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px;
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+    h1 { margin: 0 0 4px; font-size: 17px; }
+    .sub { color: var(--dim); font-size: 11px; margin-bottom: 12px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    label { display: block; font-size: 11px; color: var(--dim); margin-bottom: 6px; }
+    input, textarea {
+      width: 100%;
+      background: #060911;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 10px;
+      font-size: 13px;
+    }
+    textarea { min-height: 86px; font-size: 11px; line-height: 1.45; resize: vertical; }
+    button {
+      background: #17233b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button.primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+      font-weight: 600;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .ok { color: var(--ok); }
+    .warn { color: var(--warn); }
+    .err { color: var(--err); }
+  </style>
+</head>
+<body>
+  <h1>MF License Admin (Khusus Pemilik)</h1>
+  <div class="sub">Generator Kode Lisensi Offline Ed25519 Lifetime untuk MF Motion Gen 2.1.1 — Jangan bagikan file `.exe` atau Private Key ini ke user.</div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <div style="font-weight:600;margin-bottom:2px;">Status Private Key Admin</div>
+        <div id="lblKeyStatus" class="mono" style="font-size:11px;color:var(--dim);">Memeriksa...</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="btnImportKey">Import Key (.json)...</button>
+        <button id="btnExportKey">Backup Key...</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <label for="txtMachineInput">Kode Perangkat / Mesin User dari WhatsApp (contoh: MF2-XXXX-XXXX-XXXX-XXXX):</label>
+    <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <input id="txtMachineInput" class="mono" placeholder="Tempel Kode Mesin user di sini..." style="text-transform:uppercase;" />
+      <button id="btnGenerateLicense" class="primary" style="white-space:nowrap;">Generate License</button>
+    </div>
+
+    <label for="txtLicenseOutput">Hasil Kode Lisensi (otomatis disalin ke clipboard):</label>
+    <textarea id="txtLicenseOutput" class="mono" readonly placeholder="Kode lisensi MF2L-... akan muncul di sini"></textarea>
+    <div class="row" style="margin-top:8px;">
+      <span id="lblAdminFeedback" style="font-size:11px;min-height:16px;"></span>
+      <button id="btnCopyLicense" disabled>Salin Ulang Kode Lisensi</button>
+    </div>
+  </div>
+
+  <script type="module" src="./renderer.js"></script>
+</body>
+</html>

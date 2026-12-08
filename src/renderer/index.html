@@ -6,7 +6,7 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none';"
   />
-  <title>MF Motion Gen 2.0 — Studio Preview &amp; Render Terisolasi</title>
+  <title>MF Motion Gen 2.1.1 — Studio Preview &amp; Render Terisolasi</title>
   <style>
     :root {
       --bg-app: #070a12;
@@ -552,13 +552,89 @@
       gap: 8px;
       margin-top: 2px;
     }
+
+    /* License Activation Lock Gate */
+    #licenseLockOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 12000;
+      background: rgba(5, 8, 17, 0.94);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    #licenseLockOverlay.hidden {
+      display: none;
+    }
+    .license-card {
+      width: 520px;
+      max-width: calc(100vw - 32px);
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 20px 22px;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .license-machine-box {
+      background: var(--bg-input);
+      border: 1px dashed var(--accent);
+      border-radius: 6px;
+      padding: 10px 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+    .license-machine-box:hover {
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .license-machine-code {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      user-select: all;
+    }
+    .license-wa-box {
+      background: rgba(16, 185, 129, 0.07);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-radius: 6px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    #txtLicenseCodeInput {
+      width: 100%;
+      min-height: 82px;
+      resize: vertical;
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      text-transform: uppercase;
+    }
   </style>
 </head>
 <body>
   <!-- Panel 1: TopBar -->
   <header id="topBar">
     <div class="brand-group">
-      <span class="brand">MF MOTION GEN 2.0</span>
+      <span class="brand">MF MOTION GEN 2.1.1</span>
       <span id="chipProjectStatus" class="chip">○ No Project</span>
       <span id="chipCompositionState" class="chip">No Composition</span>
       <span id="chipSourceMode" class="chip">Source: -</span>
@@ -919,8 +995,49 @@
   <footer id="statusBar">
     <span id="lblRuntimeVersions" class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Memuat versi runtime...</span>
     <span id="lblStatusTelemetry" class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-muted);" title="Pemakaian memori working set proses Electron via app.getAppMetrics(); RAM child eksternal bernilai T/A">RAM Electron: T/A · RAM Worker Ekst: T/A · Render: T/A · Estimasi: T/A · Queue: 0/0</span>
+    <span id="lblLicenseStatusBadge" class="mono" style="white-space:nowrap;color:var(--text-muted);">Lisensi: Memeriksa...</span>
     <span id="lblSecurityBoundary" style="white-space:nowrap;">Terisolasi mf-asset:// · Offline</span>
   </footer>
+
+  <div id="licenseLockOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="lblLicenseTitle">
+    <div class="license-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div>
+          <div id="lblLicenseTitle" style="font-size:16px;font-weight:700;color:var(--text-main);">Aktivasi Lisensi MF Motion Gen</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Lisensi Lifetime Per Perangkat (100% Offline)</div>
+        </div>
+        <span class="pill pill-blocked">TERKUNCI</span>
+      </div>
+
+      <div>
+        <div style="font-size:11px;color:var(--text-dim);margin-bottom:5px;">Kode Perangkat / Mesin Anda (klik untuk salin otomatis):</div>
+        <div id="btnCopyMachineCode" class="license-machine-box" role="button" tabindex="0" title="Klik untuk menyalin Kode Mesin ke clipboard">
+          <span id="lblLicenseMachineCode" class="license-machine-code mono">Memuat...</span>
+          <span id="lblMachineCopyFeedback" class="pill pill-verified" style="font-size:10px;">Klik Salin</span>
+        </div>
+      </div>
+
+      <div class="license-wa-box">
+        <div>
+          Hubungi admin melalui WhatsApp <strong class="mono" style="color:var(--ok);">085157522768</strong> untuk meminta kode lisensi dengan mengirimkan Kode Perangkat di atas.
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btnCopyAdminWa" style="font-size:11px;">Salin No. WA (085157522768)</button>
+          <button id="btnOpenAdminWa" style="font-size:11px;">Chat WA Admin ↗</button>
+        </div>
+      </div>
+
+      <div>
+        <label for="txtLicenseCodeInput" style="display:block;font-size:11px;color:var(--text-dim);margin-bottom:5px;">Masukkan Kode Lisensi (<span class="mono">MF2L-...</span>):</label>
+        <textarea id="txtLicenseCodeInput" placeholder="Tempel atau ketik Kode Lisensi dari Admin di sini..."></textarea>
+        <div id="lblLicenseError" class="text-err" style="font-size:11px;min-height:16px;margin-top:4px;"></div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;">
+        <button id="btnActivateLicense" class="primary" style="padding:7px 16px;font-size:12px;">Aktifkan Aplikasi</button>
+      </div>
+    </div>
+  </div>
 
   <div id="tutorialOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="lblTutorialTitle">
     <div id="tutorialBackdropClickGuard"></div>

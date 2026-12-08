@@ -2,13 +2,15 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell } from "electron";
 import { AI_STUDIO_COMPATIBILITY_PROMPT_V2 } from "../../shared/aiStudioPrompt.js";
+import { ADMIN_WHATSAPP_WA_URL } from "../../shared/licenseCodec.js";
 import type {
   ExternalSnapshotResourceType,
   ProjectExternalAllowlistEntry,
 } from "../../shared/egressContracts.js";
 import {
+  type ActivateLicenseResult,
   IPC_CHANNELS,
   type ApplyDiagnosticFixResult,
   type BatchQueueEnqueueResult,
@@ -20,6 +22,7 @@ import {
   type ExternalSnapshotTestOverrideOpts,
   type ImportProjectPromptResult,
   type InspectElementResult,
+  type LicenseStatusSnapshot,
   type LoadPastedHtmlPayload,
   type OnboardingStateSnapshot,
   type OpenProjectPromptResult,
@@ -59,6 +62,7 @@ import {
   RenderLogStore,
   validateRenderJobId,
 } from "../logging/renderLogStore.js";
+import { OfflineLicenseStore } from "../licensing/licenseStore.js";
 import { readOnboardingRecord, writeOnboardingCompleted } from "../onboarding/onboardingStateStore.js";
 import { PreviewContainerManager } from "../preview/previewContainerManager.js";
 import {
@@ -372,11 +376,34 @@ export function registerStudioIpcHandlers(
     dependencyCacheDir?: string;
     queueCapacityDecision?: QueueCapacityDecision;
     onboardingStateDir?: string;
+    licenseStateDir?: string;
+    licensePublicKeyPem?: string;
   } = {}
 ): StudioIpcController {
   const startupQueueCapacity: QueueCapacityDecision =
     options.queueCapacityDecision ?? resolveStartupQueueCapacityFromOs();
   const onboardingBaseDir = options.onboardingStateDir ?? app.getPath("userData");
+  const licenseBaseDir = options.licenseStateDir ?? app.getPath("userData");
+  const licenseStore = new OfflineLicenseStore({
+    baseDir: licenseBaseDir,
+    dpapi: safeStorage,
+    publicKeyPem: options.licensePublicKeyPem,
+  });
+  // Legacy dev E2E scripts (when NOT packaged and NOT explicitly testing license lock) auto-unlock;
+  // packaged production builds ALWAYS enforce cryptographic license verification cleanly.
+  const devE2eAutoLicensed =
+    !app.isPackaged &&
+    Boolean(process.env.MF_E2E_SCRIPT) &&
+    process.env.MF_E2E_FORCE_LICENSE_LOCK !== "1";
+
+  function assertLicenseUnlocked(): void {
+    if (devE2eAutoLicensed) return;
+    if (!licenseStore.getStatus().licensed) {
+      throw new Error(
+        "LICENSE_REQUIRED: Aktivasi lisensi perangkat diperlukan sebelum menggunakan studio."
+      );
+    }
+  }
   const studioContents = studioWindow.webContents;
   const projectsTempBase = path.join(os.tmpdir(), "mf-motion-gen", "projects");
   const renderOutputBase = path.join(os.tmpdir(), "mf-motion-gen", "renders");
@@ -877,6 +904,7 @@ export function registerStudioIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.openCompositionDialog, async (event): Promise<ImportProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     const picked = await dialog.showOpenDialog(studioWindow, {
       title: UI_STRINGS.dialogs.openHtmlTitle,
       properties: ["openFile", "multiSelections"],
@@ -925,6 +953,7 @@ export function registerStudioIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.importBatchHtmlDialog, async (event): Promise<ImportProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     const picked = await dialog.showOpenDialog(studioWindow, {
       title: UI_STRINGS.dialogs.openBatchHtmlTitle,
       properties: ["openFile", "multiSelections"],
@@ -938,6 +967,7 @@ export function registerStudioIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.openFolderDialog, async (event): Promise<ImportProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     const picked = await dialog.showOpenDialog(studioWindow, {
       title: UI_STRINGS.dialogs.openFolderTitle,
       properties: ["openDirectory"],
@@ -958,6 +988,7 @@ export function registerStudioIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.openZipDialog, async (event): Promise<ImportProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     const picked = await dialog.showOpenDialog(studioWindow, {
       title: UI_STRINGS.dialogs.importZipTitle,
       properties: ["openFile"],
@@ -979,6 +1010,7 @@ export function registerStudioIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.addToProjectDialog, async (event, payload: unknown): Promise<ImportProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     const rawKind = payload && typeof payload === "object" ? (payload as Record<string, unknown>).kind : "html";
     const kind = rawKind === "folder" || rawKind === "zip" ? rawKind : "html";
 
@@ -1188,6 +1220,7 @@ export function registerStudioIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.loadPastedHtml, async (event, payload) => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     const valid = validateLoadPastedHtml(payload);
     return createPastedHtmlSession(valid.html, valid.title);
   });
@@ -1516,6 +1549,7 @@ export function registerStudioIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.enqueueBatchRender, async (event, payload) => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     if (!payload || typeof payload !== "object") {
       throw new Error("Invalid enqueueBatchRender payload");
     }
@@ -1546,12 +1580,14 @@ export function registerStudioIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.startSessionRender, async (event, payload) => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     const { completion } = enqueueValidatedSessionRender(payload);
     return completion;
   });
 
   ipcMain.handle(IPC_CHANNELS.enqueueRenderJob, async (event, payload) => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     const { item } = enqueueValidatedSessionRender(payload);
     return item;
   });
@@ -1821,6 +1857,7 @@ export function registerStudioIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.saveProject, async (event, payload: unknown): Promise<SaveProjectResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     if (!payload || typeof payload !== "object") {
       throw new Error("Invalid saveProject payload");
     }
@@ -1834,6 +1871,7 @@ export function registerStudioIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.openProjectDialog, async (event): Promise<OpenProjectPromptResult> => {
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
     const picked = await dialog.showOpenDialog(studioWindow, {
       title: UI_STRINGS.dialogs.openProjectTitle,
       properties: ["openFile"],
@@ -2170,6 +2208,61 @@ export function registerStudioIpcHandlers(
       completedAtIso: rec.completedAtIso,
       autoLaunchSuppressed: false,
     };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.getLicenseStatus, async (event): Promise<LicenseStatusSnapshot> => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const st = licenseStore.getStatus();
+    if (devE2eAutoLicensed && !st.licensed) {
+      return {
+        ...st,
+        licensed: true,
+        devBypassedForTest: true,
+      };
+    }
+    return st;
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.activateLicense,
+    async (event, payload: unknown): Promise<ActivateLicenseResult> => {
+      assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+      const rawCode =
+        payload && typeof payload === "object" && typeof (payload as Record<string, unknown>).licenseCode === "string"
+          ? ((payload as Record<string, unknown>).licenseCode as string)
+          : "";
+      const res = licenseStore.activateLicense(rawCode);
+      return {
+        ok: res.valid,
+        reasonCode: res.reasonCode,
+        error: res.reasonMessage,
+        status: res.status,
+      };
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.copyMachineCode, async (event) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const code = licenseStore.getMachineCode();
+    clipboard.writeText(code);
+    return { ok: true, machineCode: code };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.copyAdminWhatsapp, async (event) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const st = licenseStore.getStatus();
+    clipboard.writeText(st.adminWhatsapp);
+    return { ok: true, whatsapp: st.adminWhatsapp };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.openAdminWhatsapp, async (event) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const machineCode = licenseStore.getMachineCode();
+    const msg = encodeURIComponent(
+      `Halo Admin MF Motion Gen, saya ingin minta Kode Lisensi untuk Kode Perangkat: ${machineCode}`
+    );
+    await shell.openExternal(`${ADMIN_WHATSAPP_WA_URL}?text=${msg}`);
+    return { ok: true };
   });
 
   return {

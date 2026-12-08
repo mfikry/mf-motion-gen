@@ -19,6 +19,8 @@ files:
   - "!renders/**"
   - "!docs/**"
   - "!scripts/**"
+  - "!tools/**"
+  - "!release-admin/**"
   - "!icon.jpg"
 extraResources:
   - from: resources/deps-catalog

@@ -2,8 +2,8 @@
 
 > - **Status Dokumen:** Permanent Project Context, Architecture, & Role Instruction File
 > - **Project:** MF Motion Gen 2.0 (`F:\PROJECT\MF Motion Gen`)
-> - **Baseline Terakhir:** `main` — **V2.0.0** (`5212a57`) + **V2.0.1 Onboarding Guided Tour (`2.0.1`, first-run 7-step Coach Marks + TopBar `? Tutorial` replay)** (*verified `PASS`, committed to `main`*)
-> - **Terakhir Diverifikasi:** 7 Desember 2026 (`116/116` unit `PASS` [`task-13072`], `dropdown` `PASS` [`task-13072`], `sprint2` `PASS` [`task-13077`], `npm run package:win` `2.0.1` `PASS` [`task-13083`], & `verify-packaged-app.mjs` Clean `PATH` `2.0.1` `PASS` [`task-13090`]; `phase10d` + `sprint8` + `sprint9` `PASS` di `task-12954` & `sprint4` di `task-12831`; full `20/20` E2E sweep + `sprint6d` 4K30/4K60 `COMPLETED` terverifikasi di `d188a66`)
+> - **Baseline Terakhir:** `main` — **V2.0.0** (`5212a57`) + **V2.0.1 Guided Tour (`d0b4acb`)** + **V2.1.1 Offline Node-Locked Licensing (Ed25519 + DPAPI) & Separate `MF-License-Admin-1.0.0-x64.exe`** (*verified `PASS`, committed to `main`*)
+> - **Terakhir Diverifikasi:** 8 Desember 2026 (pasca-edit final: `117/117` unit `PASS` [`task-13265`], `npm run package:win` `2.1.1` `PASS` [`task-13245`], & `verify-packaged-app.mjs` Clean `PATH` `2.1.1` `PASS` [`task-13254`, uji `LICENSE_REQUIRED` lock gate, DPAPI + Ed25519 unlock, & 7-step Guided Tour]; pra-1-line tutorial positioning fix: `npm run package:admin` `PASS` [`task-13211`], `dropdown` [`task-13192`], `sprint2` [`task-13203`]; `phase10d` + `sprint8` + `sprint9` `PASS` di `task-12954` & `sprint4` di `task-12831`; full `20/20` E2E sweep + `sprint6d` 4K30/4K60 `COMPLETED` di `d188a66`)
 
 ---
 
@@ -155,7 +155,7 @@ Aturan keras saat membaca evidence: **jangan pernah mencampur status `PASS`, `CO
 
 ---
 
-## F. CURRENT PROJECT STATUS (SNAPSHOT 7 DESEMBER 2026 — V2.0.0 RELEASE READY)
+## F. CURRENT PROJECT STATUS (SNAPSHOT 8 DESEMBER 2026 — V2.1.1 OFFLINE LICENSING READY)
 
 ### 1. Ringkasan Gate & Status Aktual
 
@@ -163,12 +163,13 @@ Aturan keras saat membaca evidence: **jangan pernah mencampur status `PASS`, `CO
 - **Phase 10B (Controlled Dedicated Local Web Worker):** `363a370` (**`PASS`**).
 - **Phase 10C (Controlled Local Single-Threaded WASM):** `c63ca76` (**`PASS`**).
 - **Phase 10D (`Opsi 1 — Offline Snapshot Materializer`):** `c09fe7c` (**`PASS`** — unit, E2E, 7/7 regression, & Manual UAT PO).
-- **Phase 6 (`d188a66`) -> V2.0.0 (`5212a57`) -> V2.0.1 (`2026-12-07`):** **Terimplementasi & Terverifikasi `PASS`** (`116/116` unit `PASS` + `dropdown` `PASS` [`task-13072`], `sprint2` `PASS` [`task-13077`], `npm run package:win` **`2.0.1`** [`task-13083`] + `release/SHA256SUMS.txt` terbentuk, & **`verify-packaged-app.mjs` Clean `PATH` `PASS`** [`task-13090`] memverifikasi auto-launch **Guided Tour 7 langkah** -> `Selesai ✓` -> tombol TopBar **`? Tutorial`** di atas Preview aktif + **`Copy Prompt AI Studio`** (`data-fps="60"`) + `Verify Export Parity` + MP4 + `.mfproj`; `phase10d`/`sprint8`/`sprint9` `PASS` [`task-12954`], `20/20` Full E2E Sweep + `sprint6d` 4K30/4K60 `COMPLETED` terverifikasi penuh pada `d188a66`).
+- **Phase 6 (`d188a66`) -> V2.0.0 (`5212a57`) -> V2.0.1 (`d0b4acb`):** **Committed & Verified `PASS`.**
+- **V2.1.1 Offline Node-Locked Licensing + Separate Admin Keygen `.exe` (`2026-12-08`):** **Terimplementasi, Terverifikasi `PASS`, & Committed to `main`** — kunci asimetris Ed25519 (private key di `%USERPROFILE%\.mf-motion-gen-admin\admin-signing-key.json`, publik-only di `src/main/licensing/embeddedPublicKey.ts`), machine fingerprint Windows `MachineGuid` (`MF2-XXXX-XXXX-XXXX-XXXX`, klik auto-copy + WA Admin `085157522768`), token lifetime `MF2L-...` 100% offline dengan enkripsi DPAPI (`safeStorage`), IPC gate `LICENSE_REQUIRED`, & app admin terpisah `release-admin/MF-License-Admin-1.0.0-x64.exe` (`task-13211`). Pasca-edit final terverifikasi `117/117` unit `PASS` (`task-13265`), `npm run package:win` **`2.1.1`** `PASS` (`task-13245`) + `release/SHA256SUMS.txt`, & **`verify-packaged-app.mjs` Clean `PATH` `PASS`** (`task-13254`, `parityGateStatus: PASS`, `exportedMp4Bytes: 3876`, `mfprojBytes: 10145`, `0` violations/errors).
 
 ### 2. Remaining Open Tracks & Minor Limitations
 
 1. **Pre-Distribution / Manual Steps (di luar kode):**
-   - **Authenticode Code Signing & Clean Windows VM Install Test:** Installer **`2.0.0`** dibuild dengan `signExecutable: false` (unsigned agar `icon.ico` & metadata tetap tertanam tanpa sertifikat); pemasangan langsung `MF-Motion-Gen-Setup-2.0.0-x64.exe` pada PC/VM Windows bersih terpisah + Authenticode certificate menjadi keputusan PO sebelum distribusi publik.
+   - **Authenticode Code Signing & Clean Windows VM Install Test:** Installer **`2.1.1`** & **`MF-License-Admin-1.0.0-x64.exe`** dibuild dengan `signExecutable: false` (unsigned agar `icon.ico` & metadata tetap tertanam tanpa sertifikat); pemasangan langsung `MF-Motion-Gen-Setup-2.1.1-x64.exe` pada PC/VM Windows bersih terpisah + Authenticode certificate menjadi keputusan PO sebelum distribusi publik.
    - **Permanently Out of Scope:** Audio / suara (`<audio>`, WebAudio, sound track — deklarasi PO `2026-12-07`).
    - **Deferred to V2.1+:** WebM/VP9 alpha, standalone Canvas `renderFrame` adapter, WASM threads (`SharedArrayBuffer` / COOP+COEP), & external dynamic runtime network requests (`fetch`/`ws`).
    - **Redirect Chain Preview (`ISO-RED-01`..`03`):** Tetap `INCONCLUSIVE` di Preview offline (redirect hop 1..3 pada materializer Main teruji di `egressAndSnapshot.test.mjs`).
@@ -177,8 +178,8 @@ Aturan keras saat membaca evidence: **jangan pernah mencampur status `PASS`, `CO
 
 ### 3. Next Decisions for Product Owner
 
-1. **Otorisasi Commit `2.0.0` Finalization (`icon.ico`, `Copy Prompt AI Studio`, No-Audio Rule):** persetujuan `git commit` ke `main`.
-2. **Final Release Sign-Off V2.0:** setelah uji manual terhadap `release/MF-Motion-Gen-Setup-2.0.0-x64.exe` / `release/MF-Motion-Gen-Portable-2.0.0-x64.exe`.
+1. **Backup Private Signing Key Admin:** simpan salinan aman `C:\Users\User\.mf-motion-gen-admin\admin-signing-key.json`.
+2. **Final Release Sign-Off `2.1.1`:** setelah uji manual `release/MF-Motion-Gen-Setup-2.1.1-x64.exe` + `release-admin/MF-License-Admin-1.0.0-x64.exe`.
 
 ---
 
