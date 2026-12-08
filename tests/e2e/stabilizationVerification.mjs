@@ -576,6 +576,7 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
 
     if (fs.existsSync(ARTIFACT_DIR)) {
       await studioWindow.webContents.executeJavaScript(`new Promise((resolve) => {
+        document.getElementById("btnTabRightLogs")?.click();
         const rp = document.getElementById("rightPanel");
         if (rp) rp.scrollTop = rp.scrollHeight;
         document.getElementById("renderLogCard")?.scrollIntoView({ block: "end" });

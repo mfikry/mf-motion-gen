@@ -11,7 +11,7 @@
  */
 
 export const UI_STRINGS = {
-  appName: "MF MOTION GEN 2.1.1",
+  appName: "MF MOTION GEN 2.1.2",
 
   // 1. TopBar & Status Project
   topBar: {
@@ -728,5 +728,25 @@ export const UI_STRINGS = {
     failedSaveProject: "Gagal menyimpan file .mfproj. Periksa hak akses folder tujuan dan ruang penyimpanan.",
     failedOpenProject: "Gagal membuka file .mfproj. Pastikan file tidak rusak atau korup.",
     projectSavedWarning: (w: string) => `Project tersimpan dengan catatan (${w})`,
+  },
+
+  workspaceUi: {
+    tabLeftProject: "Project & Aset",
+    tabLeftDeps: "Dependencies",
+    tabLeftAnalyzer: "Analyzer",
+    tabRightExport: "Export",
+    tabRightQueue: "Antrean",
+    tabRightLogs: "Log",
+    collapseLeftTooltip: "Sembunyikan / Tampilkan Panel Kiri",
+    collapseRightTooltip: "Sembunyikan / Tampilkan Panel Kanan",
+    emptyHeroTitle: "Studio Preview Terisolasi Siap",
+    emptyHeroSub: "Buka file HTML atau Paste HTML untuk memulai Preview terisolasi",
+    emptyHeroDropHint: "Atau seret & lepas file .html langsung ke area ini",
+    toastPromptCopied: "Prompt AI Studio berhasil disalin ke clipboard.",
+    toastProjectSaved: "Project .mfproj berhasil disimpan.",
+    toastMachineCopied: "Kode Perangkat berhasil disalin.",
+    toastWaCopied: "Nomor WhatsApp Admin disalin.",
+    toastDropUnsupported: "Untuk Folder, ZIP, atau .mfproj silakan gunakan tombol Import Folder / Import ZIP / Buka Project.",
+    toastDropReadError: "Gagal membaca file HTML yang dijatuhkan.",
   },
 } as const;

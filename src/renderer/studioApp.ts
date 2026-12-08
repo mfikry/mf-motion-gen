@@ -241,6 +241,34 @@ const btnCopyPrompt = el<HTMLButtonElement>("btnCopyPrompt");
 const btnTutorial = el<HTMLButtonElement>("btnTutorial");
 const btnCloseSession = el<HTMLButtonElement>("btnCloseSession");
 
+// Responsive Layout, Tabs, Splitters, Hero & Toasts
+const btnToggleLeftPanel = el<HTMLButtonElement>("btnToggleLeftPanel");
+const btnToggleRightPanel = el<HTMLButtonElement>("btnToggleRightPanel");
+const leftSplitter = el("leftSplitter");
+const rightSplitter = el("rightSplitter");
+const btnTabLeftProject = el<HTMLButtonElement>("btnTabLeftProject");
+const btnTabLeftDeps = el<HTMLButtonElement>("btnTabLeftDeps");
+const btnTabLeftAnalyzer = el<HTMLButtonElement>("btnTabLeftAnalyzer");
+const badgeLeftProject = el("badgeLeftProject");
+const badgeLeftDeps = el("badgeLeftDeps");
+const badgeLeftAnalyzer = el("badgeLeftAnalyzer");
+const paneLeftProject = el("paneLeftProject");
+const paneLeftDeps = el("paneLeftDeps");
+const paneLeftAnalyzer = el("paneLeftAnalyzer");
+const btnTabRightExport = el<HTMLButtonElement>("btnTabRightExport");
+const btnTabRightQueue = el<HTMLButtonElement>("btnTabRightQueue");
+const btnTabRightLogs = el<HTMLButtonElement>("btnTabRightLogs");
+const badgeRightExport = el("badgeRightExport");
+const badgeRightQueue = el("badgeRightQueue");
+const badgeRightLogs = el("badgeRightLogs");
+const paneRightExport = el("paneRightExport");
+const paneRightQueue = el("paneRightQueue");
+const paneRightLogs = el("paneRightLogs");
+const btnHeroPaste = el<HTMLButtonElement>("btnHeroPaste");
+const btnHeroOpenHtml = el<HTMLButtonElement>("btnHeroOpenHtml");
+const btnHeroCopyPrompt = el<HTMLButtonElement>("btnHeroCopyPrompt");
+const toastContainer = el("toastContainer");
+
 // Guided Tour / Coach Marks Overlay
 const tutorialOverlay = el("tutorialOverlay");
 const tutorialSpotlight = el("tutorialSpotlight");
@@ -583,6 +611,82 @@ function positionMenuBackdrop(bounds: PreviewBounds | null): void {
   viewportMenuBackdrop.style.height = `${Math.max(1, Math.round(bounds.height))}px`;
 }
 
+function setBtnLabel(btn: HTMLElement, text: string): void {
+  const lbl = btn.querySelector<HTMLElement>(".btn-label");
+  if (lbl) {
+    lbl.textContent = text;
+  } else {
+    btn.textContent = text;
+  }
+}
+
+function showToast(message: string, tone: "info" | "ok" | "warn" | "err" = "info", durationMs = 2600): void {
+  if (state.isDisposed) return;
+  const pill = document.createElement("div");
+  pill.className = `toast-pill ${tone}`;
+  pill.textContent = message;
+  toastContainer.appendChild(pill);
+  while (toastContainer.children.length > 4 && toastContainer.firstElementChild) {
+    toastContainer.removeChild(toastContainer.firstElementChild);
+  }
+  window.setTimeout(() => {
+    pill.remove();
+  }, durationMs);
+}
+
+type LeftTabId = "project" | "deps" | "analyzer";
+type RightTabId = "export" | "queue" | "logs";
+let activeLeftTab: LeftTabId = "project";
+let activeRightTab: RightTabId = "export";
+let leftPanelCollapsed = false;
+let rightPanelCollapsed = false;
+
+function setLeftCollapsed(collapsed: boolean): void {
+  leftPanelCollapsed = collapsed;
+  document.body.classList.toggle("left-collapsed", collapsed);
+  btnToggleLeftPanel.classList.toggle("active", !collapsed);
+  syncViewportToMain();
+  window.setTimeout(() => syncViewportToMain(), 165);
+}
+
+function setRightCollapsed(collapsed: boolean): void {
+  rightPanelCollapsed = collapsed;
+  document.body.classList.toggle("right-collapsed", collapsed);
+  btnToggleRightPanel.classList.toggle("active", !collapsed);
+  syncViewportToMain();
+  window.setTimeout(() => syncViewportToMain(), 165);
+}
+
+function setLeftTab(tab: LeftTabId): void {
+  activeLeftTab = tab;
+  const map: Record<LeftTabId, { btn: HTMLButtonElement; pane: HTMLElement }> = {
+    project: { btn: btnTabLeftProject, pane: paneLeftProject },
+    deps: { btn: btnTabLeftDeps, pane: paneLeftDeps },
+    analyzer: { btn: btnTabLeftAnalyzer, pane: paneLeftAnalyzer },
+  };
+  for (const key of Object.keys(map) as LeftTabId[]) {
+    const active = key === tab;
+    map[key].btn.classList.toggle("active", active);
+    map[key].btn.setAttribute("aria-selected", active ? "true" : "false");
+    map[key].pane.classList.toggle("tab-pane-hidden", !active);
+  }
+}
+
+function setRightTab(tab: RightTabId): void {
+  activeRightTab = tab;
+  const map: Record<RightTabId, { btn: HTMLButtonElement; pane: HTMLElement }> = {
+    export: { btn: btnTabRightExport, pane: paneRightExport },
+    queue: { btn: btnTabRightQueue, pane: paneRightQueue },
+    logs: { btn: btnTabRightLogs, pane: paneRightLogs },
+  };
+  for (const key of Object.keys(map) as RightTabId[]) {
+    const active = key === tab;
+    map[key].btn.classList.toggle("active", active);
+    map[key].btn.setAttribute("aria-selected", active ? "true" : "false");
+    map[key].pane.classList.toggle("tab-pane-hidden", !active);
+  }
+}
+
 let licenseUnlocked = true;
 
 function applyLicenseStatusToUi(status: LicenseStatusSnapshot): void {
@@ -687,7 +791,7 @@ function resolveTutorialStepElements(stepIndex: number): HTMLElement[] {
     case 3:
       return [el("dependenciesCard")];
     case 4:
-      return [viewportStage, el("playbackBar")];
+      return [viewportStage, el("timelineBar")];
     case 5:
       return [btnRender.closest("section") as HTMLElement].filter(Boolean);
     case 6:
@@ -786,6 +890,18 @@ function renderTutorialStep(index: number): void {
     tutorialDots.appendChild(dot);
   }
 
+  // Auto-expand and reveal the active target panel/tab before spotlight positioning
+  if (tutorialStepIndex === 2) {
+    setLeftCollapsed(false);
+    setLeftTab("project");
+  } else if (tutorialStepIndex === 3) {
+    setLeftCollapsed(false);
+    setLeftTab("deps");
+  } else if (tutorialStepIndex === 5) {
+    setRightCollapsed(false);
+    setRightTab("export");
+  }
+
   positionTutorialCard();
   requestAnimationFrame(() => positionTutorialCard());
 }
@@ -840,7 +956,7 @@ function stopPlayback(): void {
     window.clearTimeout(fallbackTimerHandle);
     fallbackTimerHandle = null;
   }
-  btnPlayPause.textContent = UI_STRINGS.preview.playBtn;
+  setBtnLabel(btnPlayPause, UI_STRINGS.preview.playBtn);
 }
 
 function renderTimeReadout(): void {
@@ -849,6 +965,8 @@ function renderTimeReadout(): void {
   const timeSec = frameToTimeSec(clamped, state.effectiveFps, Math.max(1, state.totalFrames));
   rngFrameScrubber.max = String(maxFrameIdx);
   rngFrameScrubber.value = String(clamped);
+  const scrubPct = maxFrameIdx > 0 ? Math.min(100, Math.max(0, (clamped / maxFrameIdx) * 100)) : 0;
+  rngFrameScrubber.style.setProperty("--scrub-pct", `${scrubPct.toFixed(2)}%`);
   lblTimecode.textContent = formatTimecode(clamped, state.effectiveFps);
   lblFrameCounter.textContent =
     state.totalFrames > 0
@@ -966,7 +1084,7 @@ function togglePlayback(): void {
   state.playing = true;
   lastFrameTimestampMs = performance.now();
   playAccumulatorSec = 0;
-  btnPlayPause.textContent = UI_STRINGS.preview.pauseBtn;
+  setBtnLabel(btnPlayPause, UI_STRINGS.preview.pauseBtn);
   scheduleNextPlaybackTick();
 }
 
@@ -1142,8 +1260,12 @@ async function triggerSaveProject(saveAs: boolean): Promise<boolean> {
   }
   if (res.warnings && res.warnings.length > 0) {
     lblExportValidation.textContent = UI_STRINGS.mainMessages.projectSavedWarning(res.warnings[0]);
-  } else if (lblExportValidation.textContent !== UI_STRINGS.exportPanel.needExportFpsError) {
-    lblExportValidation.textContent = "";
+    showToast(UI_STRINGS.mainMessages.projectSavedWarning(res.warnings[0]), "warn", 3200);
+  } else {
+    if (lblExportValidation.textContent !== UI_STRINGS.exportPanel.needExportFpsError) {
+      lblExportValidation.textContent = "";
+    }
+    showToast(UI_STRINGS.workspaceUi.toastProjectSaved, "ok");
   }
   return true;
 }
@@ -1368,6 +1490,7 @@ function openDependencyCodeDiff(
     diffLinesView.appendChild(lineDiv);
   }
   btnConfirmApplyDiff.disabled = false;
+  setLeftCollapsed(false);
   codeDiffDrawer.classList.remove("hidden");
   renderDependencyStatus(state.dependencyStatus);
   try {
@@ -1550,8 +1673,36 @@ function updateDependencyWorkflowGuide(status: CompositionDependencyStatus | nul
   depWorkflowBanner.className = "dep-guide-box hidden";
 }
 
+function updateDependencyTabBadge(status: CompositionDependencyStatus | null): void {
+  if (!status) {
+    badgeLeftDeps.textContent = "";
+    badgeLeftDeps.className = "tab-badge";
+    return;
+  }
+  const hasExtPending = (state.externalConsentState?.pendingCandidates.length ?? 0) > 0;
+  if (status.renderReadiness === "unsupported_for_export" || status.renderReadiness === "blocked") {
+    badgeLeftDeps.textContent = "!";
+    badgeLeftDeps.className = "tab-badge attn-err";
+  } else if (
+    status.renderReadiness === "preview_available_export_not_verified" ||
+    hasExtPending ||
+    status.uxStates.includes("on_demand_download_requires_approval") ||
+    status.uxStates.includes("bundled_catalog_available")
+  ) {
+    badgeLeftDeps.textContent = "!";
+    badgeLeftDeps.className = "tab-badge attn-warn";
+  } else if (status.scan.findings.length > 0 || (status.lockFile?.dependencies.length ?? 0) > 0) {
+    badgeLeftDeps.textContent = "✓";
+    badgeLeftDeps.className = "tab-badge attn-ok";
+  } else {
+    badgeLeftDeps.textContent = "";
+    badgeLeftDeps.className = "tab-badge";
+  }
+}
+
 function renderDependencyStatus(status: CompositionDependencyStatus | null): void {
   state.dependencyStatus = status;
+  updateDependencyTabBadge(status);
   if (!status) {
     depRenderReadinessBadge.textContent = "-";
     depRenderReadinessBadge.className = "pill";
@@ -1751,6 +1902,20 @@ async function refreshActiveDependencyStatus(): Promise<void> {
       state.externalConsentState = extState;
       renderExternalSnapshotBox(extState);
       renderDependencyStatus(status);
+      const needsAttn =
+        Boolean(extState && extState.pendingCandidates.length > 0) ||
+        Boolean(
+          status &&
+            (status.renderReadiness === "unsupported_for_export" ||
+              status.renderReadiness === "blocked" ||
+              status.renderReadiness === "preview_available_export_not_verified" ||
+              status.uxStates.includes("on_demand_download_requires_approval") ||
+              status.uxStates.includes("original_file_resolve_requires_promotion"))
+        );
+      if (needsAttn) {
+        setLeftCollapsed(false);
+        setLeftTab("deps");
+      }
     }
   } catch {
     // Ignore benign IPC teardown errors when window/controllers are disposing
@@ -1963,6 +2128,8 @@ function renderAnalysisReport(report: CompositionAnalysisReport | null): void {
   if (!report) {
     state.selectedDiagId = null;
     inspDiagTotal.textContent = "0";
+    badgeLeftAnalyzer.textContent = "";
+    badgeLeftAnalyzer.className = "tab-badge";
     cntCatALL.textContent = "0";
     cntCatPERSISTENT.textContent = "0";
     cntCatTRANSIENT.textContent = "0";
@@ -1977,6 +2144,13 @@ function renderAnalysisReport(report: CompositionAnalysisReport | null): void {
 
   const c = report.summary.countsByCategory;
   inspDiagTotal.textContent = String(report.summary.total);
+  badgeLeftAnalyzer.textContent = report.summary.total > 0 ? String(report.summary.total) : "";
+  badgeLeftAnalyzer.className =
+    (c.WARNING_AMBIGUOUS ?? 0) > 0
+      ? "tab-badge attn-warn"
+      : report.summary.total > 0
+        ? "tab-badge attn-info"
+        : "tab-badge";
   cntCatALL.textContent = String(report.summary.total);
   cntCatPERSISTENT.textContent = String(c.PERSISTENT ?? 0);
   cntCatTRANSIENT.textContent = String(c.TRANSIENT ?? 0);
@@ -2091,6 +2265,8 @@ function renderBatchImportReport(report: BatchImportItemResult[], errorSummary?:
     }
     listBatchReport.appendChild(row);
   }
+  setLeftCollapsed(false);
+  setLeftTab("project");
   batchProgressDrawer.classList.remove("hidden");
 }
 
@@ -2172,6 +2348,8 @@ function renderEntryCandidateChecklist(details: HtmlCandidateEntry[], isAddToPro
     row.appendChild(body);
     listEntryCandidates.appendChild(row);
   }
+  setLeftCollapsed(false);
+  setLeftTab("project");
   entryPickerDrawer.classList.remove("hidden");
 }
 
@@ -2230,11 +2408,13 @@ function renderCompositionList(): void {
   listCompositions.innerHTML = "";
   if (!ws || ws.compositions.length === 0) {
     lblCompCount.textContent = `0 / ${MAX_COMPOSITIONS_PER_PROJECT}`;
+    badgeLeftProject.textContent = "";
     listCompositions.textContent = UI_STRINGS.leftPanel.noCompsInProject;
     return;
   }
 
   lblCompCount.textContent = `${ws.compositions.length} / ${MAX_COMPOSITIONS_PER_PROJECT}`;
+  badgeLeftProject.textContent = String(ws.compositions.length);
   for (const comp of ws.compositions) {
     const isActive = comp.compositionId === ws.activeCompositionId;
     const item = document.createElement("div");
@@ -2645,14 +2825,17 @@ function applySessionToUi(
   // Snap stays disabled unless real markers/keyframes are exposed
   if (session.markersSec.length > 0) {
     btnSnapToggle.disabled = false;
-    btnSnapToggle.textContent = state.snapEnabled
-      ? `${UI_STRINGS.preview.snapOn} (${session.markersSec.length})`
-      : `${UI_STRINGS.preview.snapOff} (${session.markersSec.length})`;
+    setBtnLabel(
+      btnSnapToggle,
+      state.snapEnabled
+        ? `${UI_STRINGS.preview.snapOn} (${session.markersSec.length})`
+        : `${UI_STRINGS.preview.snapOff} (${session.markersSec.length})`
+    );
   } else {
     state.snapEnabled = false;
     btnSnapToggle.disabled = true;
     btnSnapToggle.classList.remove("active");
-    btnSnapToggle.textContent = UI_STRINGS.preview.snapNoMarkers;
+    setBtnLabel(btnSnapToggle, UI_STRINGS.preview.snapNoMarkers);
   }
 
   btnChooseOutput.disabled = false;
@@ -2710,7 +2893,14 @@ btnSaveProjectAs.addEventListener("click", () => {
 });
 
 btnTogglePaste.addEventListener("click", () => {
-  pasteDrawer.classList.toggle("hidden");
+  const willOpen = pasteDrawer.classList.contains("hidden");
+  if (willOpen) {
+    setLeftCollapsed(false);
+    pasteDrawer.classList.remove("hidden");
+    txtPasteHtml.focus({ preventScroll: true });
+  } else {
+    pasteDrawer.classList.add("hidden");
+  }
 });
 
 btnOpenHtml.addEventListener("click", async () => {
@@ -2818,6 +3008,8 @@ btnRefreshAssets.addEventListener("click", async () => {
 
 btnRunAnalysis.addEventListener("click", async () => {
   if (!state.session) return;
+  setLeftCollapsed(false);
+  setLeftTab("analyzer");
   const report = await window.mfStudio.runStaticAnalysis(state.session.sessionId);
   state.session.analysis = report;
   renderAnalysisReport(report);
@@ -2875,10 +3067,14 @@ btnPreviewDiagDiff.addEventListener("click", async () => {
       diffLinesView.appendChild(lineDiv);
     }
     btnConfirmApplyDiff.disabled = false;
+    setLeftCollapsed(false);
+    setLeftTab("analyzer");
     codeDiffDrawer.classList.remove("hidden");
   } catch (err: unknown) {
     lblDiffApplyStatus.textContent = err instanceof Error ? err.message : String(err);
     lblDiffApplyStatus.className = "mono text-err";
+    setLeftCollapsed(false);
+    setLeftTab("analyzer");
     codeDiffDrawer.classList.remove("hidden");
     btnConfirmApplyDiff.disabled = true;
   }
@@ -3334,15 +3530,16 @@ btnCopyPrompt.addEventListener("click", async () => {
   try {
     const res = await window.mfStudio.copyAiStudioPrompt();
     if (!res?.ok || state.isDisposed) return;
-    btnCopyPrompt.textContent = UI_STRINGS.topBar.copyPromptCopiedBtn;
+    setBtnLabel(btnCopyPrompt, UI_STRINGS.topBar.copyPromptCopiedBtn);
     btnCopyPrompt.classList.add("active");
+    showToast(UI_STRINGS.workspaceUi.toastPromptCopied, "ok");
     if (copyPromptResetTimer !== null) {
       window.clearTimeout(copyPromptResetTimer);
     }
     copyPromptResetTimer = window.setTimeout(() => {
       copyPromptResetTimer = null;
       if (!state.isDisposed) {
-        btnCopyPrompt.textContent = UI_STRINGS.topBar.copyPromptBtn;
+        setBtnLabel(btnCopyPrompt, UI_STRINGS.topBar.copyPromptBtn);
         btnCopyPrompt.classList.remove("active");
       }
     }, 2000);
@@ -3380,15 +3577,18 @@ btnLastFrame.addEventListener("click", () => {
 btnLoopToggle.addEventListener("click", () => {
   state.loopEnabled = !state.loopEnabled;
   btnLoopToggle.classList.toggle("active", state.loopEnabled);
-  btnLoopToggle.textContent = state.loopEnabled ? UI_STRINGS.preview.loopOn : UI_STRINGS.preview.loopOff;
+  setBtnLabel(btnLoopToggle, state.loopEnabled ? UI_STRINGS.preview.loopOn : UI_STRINGS.preview.loopOff);
 });
 btnSnapToggle.addEventListener("click", () => {
   if (!state.session || state.session.markersSec.length === 0) return;
   state.snapEnabled = !state.snapEnabled;
   btnSnapToggle.classList.toggle("active", state.snapEnabled);
-  btnSnapToggle.textContent = state.snapEnabled
-    ? `${UI_STRINGS.preview.snapOn} (${state.session.markersSec.length})`
-    : `${UI_STRINGS.preview.snapOff} (${state.session.markersSec.length})`;
+  setBtnLabel(
+    btnSnapToggle,
+    state.snapEnabled
+      ? `${UI_STRINGS.preview.snapOn} (${state.session.markersSec.length})`
+      : `${UI_STRINGS.preview.snapOff} (${state.session.markersSec.length})`
+  );
 });
 
 rngFrameScrubber.addEventListener("input", () => {
@@ -4096,6 +4296,8 @@ function renderQueueItemsList(): void {
 
     card.appendChild(subRow);
     card.addEventListener("click", () => {
+      setRightCollapsed(false);
+      setRightTab("logs");
       void selectLogJob(item.jobId, { manual: true });
     });
     listRenderQueue.appendChild(card);
@@ -4111,6 +4313,10 @@ function applyRenderQueueSnapshot(snapshot: RenderQueueSnapshot): void {
   state.queueSnapshot = snapshot;
 
   const c = snapshot.counts;
+  const activeOrPending = c.queued + c.rendering;
+  badgeRightQueue.textContent = String(snapshot.items.length);
+  badgeRightQueue.className =
+    activeOrPending > 0 ? "tab-badge attn-info" : c.failed > 0 ? "tab-badge attn-err" : "tab-badge";
   lblQueueSummaryBadge.textContent = UI_STRINGS.renderQueue.badgeShort(snapshot.queuedCount, snapshot.activeCount);
   lblQueueCountsLine.textContent = UI_STRINGS.renderQueue.countsLine(
     c.queued,
@@ -4325,6 +4531,8 @@ btnRender.addEventListener("click", async () => {
   if (!payload) return;
 
   state.renderSubmitInFlight = true;
+  setRightCollapsed(false);
+  setRightTab("export");
   state.completedJobId = null;
   state.displayedRenderJobId = null;
   state.logSelectionLockedByUser = false;
@@ -4687,6 +4895,13 @@ function bindStudioListeners(): void {
           lblRenderOutcome.className = "mono";
         }
       }
+      if (!hasRemainingQueue) {
+        if (res.status === "complete") {
+          showToast(UI_STRINGS.renderProgress.outcomeCompleted(res.outcome), "ok", 3000);
+        } else if (res.status === "failed") {
+          showToast(UI_STRINGS.renderProgress.stageFailed, "err", 3500);
+        }
+      }
       if (res.jobId === state.selectedLogJobId) {
         void selectLogJob(res.jobId);
       }
@@ -4757,6 +4972,7 @@ function bindStudioListeners(): void {
       lblBatchProgressCount.textContent = `${ev.completed} / ${ev.total}`;
       batchProgressFill.style.width = `${Math.round((ev.completed / total) * 100)}%`;
       lblBatchCurrentLabel.textContent = UI_STRINGS.leftPanel.batchProcessing(ev.currentLabel);
+      setLeftCollapsed(false);
       batchProgressDrawer.classList.remove("hidden");
     }),
     window.mfStudio.onExternalSnapshotBatchProgress((ev: ExternalSnapshotBatchProgressEvent) => {
@@ -4774,6 +4990,8 @@ function bindStudioListeners(): void {
       if (state.isDisposed) return;
       state.violationCount += 1;
       lblViolationCountBadge.textContent = String(state.violationCount);
+      badgeRightLogs.textContent = String(state.violationCount);
+      badgeRightLogs.className = "tab-badge attn-err";
       if (state.violationCount === 1) {
         securityLog.innerHTML = "";
       }
@@ -4781,6 +4999,9 @@ function bindStudioListeners(): void {
       row.className = "text-err";
       row.textContent = `[${ev?.source ?? "security"}] ${ev?.reason ?? "diblokir"}: ${ev?.url ?? ""}`;
       securityLog.prepend(row);
+      showToast(`[Keamanan] ${ev?.reason ?? "Permintaan diblokir"}`, "warn", 3200);
+      setRightCollapsed(false);
+      setRightTab("logs");
     })
   );
 
@@ -4842,6 +5063,7 @@ function bindStudioListeners(): void {
     const res = await window.mfStudio.copyMachineCode();
     if (res?.ok) {
       lblMachineCopyFeedback.textContent = UI_STRINGS.licensing.machineCopied;
+      showToast(UI_STRINGS.workspaceUi.toastMachineCopied, "ok");
       setTimeout(() => {
         if (!state.isDisposed) lblMachineCopyFeedback.textContent = "Klik Salin";
       }, 1800);
@@ -4855,9 +5077,10 @@ function bindStudioListeners(): void {
   };
   const onCopyWaClick = async () => {
     await window.mfStudio.copyAdminWhatsapp();
-    btnCopyAdminWa.textContent = UI_STRINGS.licensing.copyWaDone;
+    setBtnLabel(btnCopyAdminWa, UI_STRINGS.licensing.copyWaDone);
+    showToast(UI_STRINGS.workspaceUi.toastWaCopied, "ok");
     setTimeout(() => {
-      if (!state.isDisposed) btnCopyAdminWa.textContent = `${UI_STRINGS.licensing.copyWaBtn} (085157522768)`;
+      if (!state.isDisposed) setBtnLabel(btnCopyAdminWa, `${UI_STRINGS.licensing.copyWaBtn} (085157522768)`);
     }, 1800);
   };
   const onOpenWaClick = async () => {
@@ -4867,7 +5090,7 @@ function bindStudioListeners(): void {
     const code = txtLicenseCodeInput.value.trim();
     lblLicenseError.textContent = "";
     btnActivateLicense.disabled = true;
-    btnActivateLicense.textContent = UI_STRINGS.licensing.activatingBtn;
+    setBtnLabel(btnActivateLicense, UI_STRINGS.licensing.activatingBtn);
     try {
       const res = await window.mfStudio.activateLicense(code);
       if (res.ok) {
@@ -4881,9 +5104,126 @@ function bindStudioListeners(): void {
       lblLicenseError.textContent = err instanceof Error ? err.message : String(err);
     } finally {
       btnActivateLicense.disabled = false;
-      btnActivateLicense.textContent = UI_STRINGS.licensing.activateBtn;
+      setBtnLabel(btnActivateLicense, UI_STRINGS.licensing.activateBtn);
     }
   };
+
+  const onToggleLeftClick = () => setLeftCollapsed(!leftPanelCollapsed);
+  const onToggleRightClick = () => setRightCollapsed(!rightPanelCollapsed);
+  const onLeftTabProjectClick = () => setLeftTab("project");
+  const onLeftTabDepsClick = () => setLeftTab("deps");
+  const onLeftTabAnalyzerClick = () => setLeftTab("analyzer");
+  const onRightTabExportClick = () => setRightTab("export");
+  const onRightTabQueueClick = () => setRightTab("queue");
+  const onRightTabLogsClick = () => setRightTab("logs");
+  const onHeroPasteClick = () => {
+    setLeftCollapsed(false);
+    pasteDrawer.classList.remove("hidden");
+    txtPasteHtml.focus({ preventScroll: true });
+  };
+  const onHeroOpenHtmlClick = () => btnOpenHtml.click();
+  const onHeroCopyPromptClick = () => btnCopyPrompt.click();
+
+  const onStageDragOver = (ev: DragEvent) => {
+    if (!licenseUnlocked) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
+    viewportStage.classList.add("drag-over");
+  };
+  const onStageDragLeave = () => viewportStage.classList.remove("drag-over");
+  const onStageDrop = async (ev: DragEvent) => {
+    ev.preventDefault();
+    viewportStage.classList.remove("drag-over");
+    if (!licenseUnlocked) return;
+    const files = Array.from(ev.dataTransfer?.files ?? []);
+    if (files.length === 0) return;
+    const htmlFile = files.find((f) => /\.(html|htm)$/i.test(f.name));
+    if (!htmlFile) {
+      showToast(UI_STRINGS.workspaceUi.toastDropUnsupported, "warn", 3600);
+      return;
+    }
+    try {
+      if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionOpenHtml))) return;
+      const htmlText = await htmlFile.text();
+      const res = await window.mfStudio.loadPastedHtml(htmlText, htmlFile.name);
+      if (res.ok && res.session) {
+        applySessionToUi(res.session, null, undefined, undefined, {
+          project: state.project,
+          workspace: res.workspace ?? state.workspace,
+          isDirty: Boolean(res.workspace?.isDirty ?? true),
+          dependencyStatus: res.dependencyStatus ?? null,
+        });
+      } else {
+        applySessionToUi(null, res.preflight, undefined, res.analysis);
+      }
+    } catch {
+      showToast(UI_STRINGS.workspaceUi.toastDropReadError, "err");
+    }
+  };
+
+  let activeDragSide: "left" | "right" | null = null;
+  const onLeftSplitterDown = (ev: PointerEvent) => {
+    if (leftPanelCollapsed) return;
+    ev.preventDefault();
+    activeDragSide = "left";
+    leftSplitter.classList.add("dragging");
+    document.body.classList.add("resizing-panels");
+  };
+  const onRightSplitterDown = (ev: PointerEvent) => {
+    if (rightPanelCollapsed) return;
+    ev.preventDefault();
+    activeDragSide = "right";
+    rightSplitter.classList.add("dragging");
+    document.body.classList.add("resizing-panels");
+  };
+  const onSplitterMove = (ev: PointerEvent) => {
+    if (!activeDragSide) return;
+    if (activeDragSide === "left") {
+      const nextW = Math.max(230, Math.min(520, Math.round(ev.clientX)));
+      document.documentElement.style.setProperty("--left-col-w", `${nextW}px`);
+    } else {
+      const nextW = Math.max(240, Math.min(520, Math.round(window.innerWidth - ev.clientX)));
+      document.documentElement.style.setProperty("--right-col-w", `${nextW}px`);
+    }
+    syncViewportToMain();
+  };
+  const onSplitterUp = () => {
+    if (!activeDragSide) return;
+    activeDragSide = null;
+    leftSplitter.classList.remove("dragging");
+    rightSplitter.classList.remove("dragging");
+    document.body.classList.remove("resizing-panels");
+    syncViewportToMain();
+  };
+  const onLeftSplitterDblClick = () => {
+    document.documentElement.style.removeProperty("--left-col-w");
+    syncViewportToMain();
+  };
+  const onRightSplitterDblClick = () => {
+    document.documentElement.style.removeProperty("--right-col-w");
+    syncViewportToMain();
+  };
+
+  btnToggleLeftPanel.addEventListener("click", onToggleLeftClick);
+  btnToggleRightPanel.addEventListener("click", onToggleRightClick);
+  btnTabLeftProject.addEventListener("click", onLeftTabProjectClick);
+  btnTabLeftDeps.addEventListener("click", onLeftTabDepsClick);
+  btnTabLeftAnalyzer.addEventListener("click", onLeftTabAnalyzerClick);
+  btnTabRightExport.addEventListener("click", onRightTabExportClick);
+  btnTabRightQueue.addEventListener("click", onRightTabQueueClick);
+  btnTabRightLogs.addEventListener("click", onRightTabLogsClick);
+  btnHeroPaste.addEventListener("click", onHeroPasteClick);
+  btnHeroOpenHtml.addEventListener("click", onHeroOpenHtmlClick);
+  btnHeroCopyPrompt.addEventListener("click", onHeroCopyPromptClick);
+  viewportStage.addEventListener("dragover", onStageDragOver);
+  viewportStage.addEventListener("dragleave", onStageDragLeave);
+  viewportStage.addEventListener("drop", onStageDrop);
+  leftSplitter.addEventListener("pointerdown", onLeftSplitterDown);
+  rightSplitter.addEventListener("pointerdown", onRightSplitterDown);
+  leftSplitter.addEventListener("dblclick", onLeftSplitterDblClick);
+  rightSplitter.addEventListener("dblclick", onRightSplitterDblClick);
+  window.addEventListener("pointermove", onSplitterMove);
+  window.addEventListener("pointerup", onSplitterUp);
 
   btnCopyMachineCode.addEventListener("click", onCopyMachineClick);
   btnCopyMachineCode.addEventListener("keydown", onCopyMachineKeyDown);
@@ -4899,6 +5239,26 @@ function bindStudioListeners(): void {
   activeCleanupFns.push(
     () => ro.disconnect(),
     () => window.removeEventListener("resize", onResize),
+    () => btnToggleLeftPanel.removeEventListener("click", onToggleLeftClick),
+    () => btnToggleRightPanel.removeEventListener("click", onToggleRightClick),
+    () => btnTabLeftProject.removeEventListener("click", onLeftTabProjectClick),
+    () => btnTabLeftDeps.removeEventListener("click", onLeftTabDepsClick),
+    () => btnTabLeftAnalyzer.removeEventListener("click", onLeftTabAnalyzerClick),
+    () => btnTabRightExport.removeEventListener("click", onRightTabExportClick),
+    () => btnTabRightQueue.removeEventListener("click", onRightTabQueueClick),
+    () => btnTabRightLogs.removeEventListener("click", onRightTabLogsClick),
+    () => btnHeroPaste.removeEventListener("click", onHeroPasteClick),
+    () => btnHeroOpenHtml.removeEventListener("click", onHeroOpenHtmlClick),
+    () => btnHeroCopyPrompt.removeEventListener("click", onHeroCopyPromptClick),
+    () => viewportStage.removeEventListener("dragover", onStageDragOver),
+    () => viewportStage.removeEventListener("dragleave", onStageDragLeave),
+    () => viewportStage.removeEventListener("drop", onStageDrop),
+    () => leftSplitter.removeEventListener("pointerdown", onLeftSplitterDown),
+    () => rightSplitter.removeEventListener("pointerdown", onRightSplitterDown),
+    () => leftSplitter.removeEventListener("dblclick", onLeftSplitterDblClick),
+    () => rightSplitter.removeEventListener("dblclick", onRightSplitterDblClick),
+    () => window.removeEventListener("pointermove", onSplitterMove),
+    () => window.removeEventListener("pointerup", onSplitterUp),
     () => btnCopyMachineCode.removeEventListener("click", onCopyMachineClick),
     () => btnCopyMachineCode.removeEventListener("keydown", onCopyMachineKeyDown),
     () => btnCopyAdminWa.removeEventListener("click", onCopyWaClick),

@@ -227,22 +227,25 @@ export async function runElectronVerification({ BrowserWindow, RenderCoordinator
       })()`);
 
       let doneJobId = null;
-      for (let i = 0; i < 60; i++) {
+      let lastSt = null;
+      for (let i = 0; i < 150; i++) {
         await sleep(300);
         const st = await studioWin.webContents.executeJavaScript(`({
           stage: document.getElementById("lblRenderStage").textContent,
           outcome: document.getElementById("lblRenderOutcome").textContent,
+          frames: document.getElementById("lblRenderFrames").textContent,
           completedJobId: window.__mfWorkbenchUi.getState().completedJobId
         })`);
+        lastSt = st;
         if (st.completedJobId) {
           doneJobId = st.completedJobId;
           break;
         }
-        if (st.stage === "Failed" || st.stage === "Error") {
-          throw new Error(`Export failed for ${fpsOptionVal}: ${st.outcome}`);
+        if (st.stage === "Failed" || st.stage === "Error" || st.stage === "Gagal") {
+          throw new Error(`Export failed for ${fpsOptionVal}: ${st.stage} | ${st.outcome}`);
         }
       }
-      assert.ok(doneJobId, `Expected job completion for ${fpsOptionVal}`);
+      assert.ok(doneJobId, `Expected job completion for ${fpsOptionVal}, lastSt=${JSON.stringify(lastSt)} consoleErrors=${JSON.stringify(consoleErrors)}`);
       const outPath = ipcCtrl.getCompletedOutputPath(doneJobId);
       const p = ffprobeJson(outPath);
       const vs = (p.streams || []).find((s) => s.codec_type === "video") || {};

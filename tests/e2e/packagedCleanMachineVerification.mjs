@@ -225,7 +225,7 @@ export async function runElectronVerification({
       await sleep(80);
       copiedText = String(await Promise.resolve(clipboard.readText()));
       btnLabel = await studioWindow.webContents.executeJavaScript(
-        `document.getElementById("btnCopyPrompt").textContent`
+        `(document.getElementById("btnCopyPrompt")?.querySelector(".btn-label")?.textContent ?? document.getElementById("btnCopyPrompt")?.textContent ?? "").trim()`
       );
       if (copiedText.includes("MF Motion Gen 2.0") && btnLabel.includes("Tersalin")) break;
     }
@@ -384,6 +384,27 @@ export async function runElectronVerification({
       `document.getElementById("tutorialOverlay")?.classList.contains("hidden")`
     );
     assert.equal(afterSkip, true);
+
+    // Verify 2.1.2 collapsible side panels & tab switching cleanly
+    const uiRespCheck = await studioWindow.webContents.executeJavaScript(`(() => {
+      document.getElementById("btnToggleLeftPanel").click();
+      document.getElementById("btnToggleRightPanel").click();
+      const collapsedBoth =
+        document.body.classList.contains("left-collapsed") &&
+        document.body.classList.contains("right-collapsed");
+      document.getElementById("btnToggleLeftPanel").click();
+      document.getElementById("btnToggleRightPanel").click();
+      document.getElementById("btnTabLeftAnalyzer").click();
+      document.getElementById("btnTabRightQueue").click();
+      const restored =
+        !document.body.classList.contains("left-collapsed") &&
+        !document.body.classList.contains("right-collapsed") &&
+        document.getElementById("btnTabLeftAnalyzer").classList.contains("active") &&
+        document.getElementById("btnTabRightQueue").classList.contains("active");
+      return { collapsedBoth, restored };
+    })()`);
+    assert.equal(uiRespCheck.collapsedBoth, true, "Side panel toggles must collapse left and right panels");
+    assert.equal(uiRespCheck.restored, true, "Toggles and tab switchers must restore panels and activate tabs cleanly");
   } finally {
     dialog.showSaveDialog = origShowSave;
     dialog.showOpenDialog = origShowOpen;

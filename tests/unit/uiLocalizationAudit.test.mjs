@@ -255,3 +255,34 @@ test("Onboarding guided tour UI controls, 7 steps, and persistent userData store
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("Responsive tabbed workspace controls, collapsible toggles, splitters, and empty hero exist", () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, "src", "renderer", "index.html"), "utf8");
+  const requiredIds = [
+    "btnToggleLeftPanel",
+    "btnToggleRightPanel",
+    "leftSplitter",
+    "rightSplitter",
+    "leftTabBar",
+    "rightTabBar",
+    "btnTabLeftProject",
+    "btnTabLeftDeps",
+    "btnTabLeftAnalyzer",
+    "btnTabRightExport",
+    "btnTabRightQueue",
+    "btnTabRightLogs",
+    "btnHeroPaste",
+    "btnHeroOpenHtml",
+    "btnHeroCopyPrompt",
+    "toastContainer",
+  ];
+  for (const id of requiredIds) {
+    assert.ok(html.includes(`id="${id}"`), `index.html missing responsive workspace control #${id}`);
+  }
+  assert.equal(UI_STRINGS.workspaceUi.tabLeftProject, "Project & Aset");
+  assert.equal(UI_STRINGS.workspaceUi.tabLeftDeps, "Dependencies");
+  assert.equal(UI_STRINGS.workspaceUi.tabLeftAnalyzer, "Analyzer");
+  assert.equal(UI_STRINGS.workspaceUi.tabRightExport, "Export");
+  assert.equal(UI_STRINGS.workspaceUi.tabRightQueue, "Antrean");
+  assert.equal(UI_STRINGS.workspaceUi.tabRightLogs, "Log");
+});

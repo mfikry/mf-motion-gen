@@ -73,8 +73,10 @@ export async function createStudioWindow(
   const win = new BrowserWindow({
     width: 1280,
     height: 780,
+    minWidth: 820,
+    minHeight: 580,
     icon: resolveAppIconPath() ?? undefined,
-    backgroundColor: "#0b0f19",
+    backgroundColor: "#060911",
     show: process.env.MF_HEADLESS_WINDOW !== "1",
     webPreferences: {
       preload: preloadPath,
