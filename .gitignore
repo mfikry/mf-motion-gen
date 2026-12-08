@@ -36,3 +36,5 @@ poc/hyperframes-spike/tests/output-determinism/*.png
 poc/hyperframes-spike/tests/snap1/
 poc/hyperframes-spike/tests/snap2/
 **/.capture-owner.json
+spikes/**/browsers/
+spikes/spike-4.1a-renderer/browsers/
