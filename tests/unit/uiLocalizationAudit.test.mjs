@@ -1,8 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { AI_STUDIO_COMPATIBILITY_PROMPT_V2 } from "../../dist/shared/aiStudioPrompt.js";
+import {
+  readOnboardingRecord,
+  resolveOnboardingStatePath,
+  writeOnboardingCompleted,
+} from "../../dist/main/onboarding/onboardingStateStore.js";
 import { UI_STRINGS } from "../../dist/shared/uiStrings.js";
 
 const REPO_ROOT = process.cwd();
@@ -217,4 +223,35 @@ test("Copy Prompt AI Studio UI button and V2 doc match exact no-audio prompt con
   assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /data-fps="60"/);
   assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /window\.__hf/);
   assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /window\.__timelines/);
+});
+
+test("Onboarding guided tour UI controls, 7 steps, and persistent userData store work cleanly", () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, "src", "renderer", "index.html"), "utf8");
+  assert.ok(html.includes('id="btnTutorial"'), "index.html must include #btnTutorial TopBar button");
+  assert.ok(html.includes("? Tutorial"), "index.html must render ? Tutorial button label");
+  assert.ok(html.includes('id="tutorialOverlay"'), "index.html must include #tutorialOverlay");
+  assert.equal(UI_STRINGS.topBar.tutorialBtn, "? Tutorial");
+  assert.equal(UI_STRINGS.onboarding.steps.length, 7);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-onboarding-unit-"));
+  try {
+    const initial = readOnboardingRecord(tmpDir);
+    assert.equal(initial.completed, false);
+    assert.equal(initial.completedAtIso, null);
+
+    const saved = writeOnboardingCompleted(tmpDir, "2.0.1");
+    assert.equal(saved.completed, true);
+    assert.equal(saved.lastSeenAppVersion, "2.0.1");
+
+    const reread = readOnboardingRecord(tmpDir);
+    assert.equal(reread.completed, true);
+    assert.equal(reread.lastSeenAppVersion, "2.0.1");
+
+    // Corrupt JSON must degrade safely to uncompleted rather than throwing
+    fs.writeFileSync(resolveOnboardingStatePath(tmpDir), "{not-valid-json", "utf8");
+    const recovered = readOnboardingRecord(tmpDir);
+    assert.equal(recovered.completed, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

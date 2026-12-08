@@ -44,6 +44,7 @@ import type {
   ExternalSnapshotBatchProgressEvent,
   ImportProjectPromptResult,
   InspectElementResult,
+  OnboardingStateSnapshot,
   OpenProjectPromptResult,
   ParityVerificationProgressEvent,
   PreviewBounds,
@@ -113,6 +114,8 @@ interface StudioBridge {
   }): Promise<ApproveAndSnapshotAllExternalResult>;
   revokeExternalAllowlist(): Promise<{ ok: boolean; workspace: ProjectWorkspaceSnapshot | null }>;
   copyAiStudioPrompt(): Promise<{ ok: boolean; charCount: number }>;
+  getOnboardingState(): Promise<OnboardingStateSnapshot>;
+  markOnboardingCompleted(): Promise<OnboardingStateSnapshot>;
   refreshAssetTree(sessionId: string): Promise<{ preflight: any; assetTree: AssetTreeNode[]; localAssets: string[]; analysis: CompositionAnalysisReport }>;
   runStaticAnalysis(sessionId: string): Promise<CompositionAnalysisReport>;
   inspectDiagnosticElement(sessionId: string, selector: string): Promise<InspectElementResult>;
@@ -229,7 +232,20 @@ const btnAddFolder = el<HTMLButtonElement>("btnAddFolder");
 const btnAddZip = el<HTMLButtonElement>("btnAddZip");
 const btnTogglePaste = el<HTMLButtonElement>("btnTogglePaste");
 const btnCopyPrompt = el<HTMLButtonElement>("btnCopyPrompt");
+const btnTutorial = el<HTMLButtonElement>("btnTutorial");
 const btnCloseSession = el<HTMLButtonElement>("btnCloseSession");
+
+// Guided Tour / Coach Marks Overlay
+const tutorialOverlay = el("tutorialOverlay");
+const tutorialSpotlight = el("tutorialSpotlight");
+const tutorialCard = el("tutorialCard");
+const lblTutorialStepBadge = el("lblTutorialStepBadge");
+const lblTutorialTitle = el("lblTutorialTitle");
+const lblTutorialBody = el("lblTutorialBody");
+const tutorialDots = el("tutorialDots");
+const btnTutorialSkip = el<HTMLButtonElement>("btnTutorialSkip");
+const btnTutorialPrev = el<HTMLButtonElement>("btnTutorialPrev");
+const btnTutorialNext = el<HTMLButtonElement>("btnTutorialNext");
 
 // LeftPanel
 const pasteDrawer = el("pasteDrawer");
@@ -549,16 +565,14 @@ function positionMenuBackdrop(bounds: PreviewBounds | null): void {
   viewportMenuBackdrop.style.height = `${Math.max(1, Math.round(bounds.height))}px`;
 }
 
-function setAddProjectMenuOpen(open: boolean): void {
-  if (addProjectMenuOpen === open && addProjectMenu.classList.contains("hidden") === !open) {
-    return;
-  }
-  addProjectMenuOpen = open;
-  addProjectMenu.classList.toggle("hidden", !open);
-  btnAddToProject.setAttribute("aria-expanded", open ? "true" : "false");
+let tutorialActive = false;
+let tutorialStepIndex = 0;
+
+function syncPreviewOverlaySuspension(): void {
+  const shouldSuspend = addProjectMenuOpen || tutorialActive;
   const seq = ++menuOverlaySeq;
 
-  if (!open) {
+  if (!shouldSuspend) {
     viewportMenuBackdrop.classList.add("hidden");
     viewportMenuBackdrop.removeAttribute("src");
     void window.mfStudio.setPreviewOverlayVisibility({ suspended: false }).catch(() => {});
@@ -568,7 +582,7 @@ function setAddProjectMenuOpen(open: boolean): void {
   void window.mfStudio
     .setPreviewOverlayVisibility({ suspended: true, captureOnly: true })
     .then(async (res) => {
-      if (state.isDisposed || seq !== menuOverlaySeq || !addProjectMenuOpen) {
+      if (state.isDisposed || seq !== menuOverlaySeq || !(addProjectMenuOpen || tutorialActive)) {
         return;
       }
       if (res.snapshotDataUrl && res.bounds) {
@@ -583,7 +597,7 @@ function setAddProjectMenuOpen(open: boolean): void {
       } else {
         viewportMenuBackdrop.classList.add("hidden");
       }
-      if (state.isDisposed || seq !== menuOverlaySeq || !addProjectMenuOpen) {
+      if (state.isDisposed || seq !== menuOverlaySeq || !(addProjectMenuOpen || tutorialActive)) {
         viewportMenuBackdrop.classList.add("hidden");
         viewportMenuBackdrop.removeAttribute("src");
         return;
@@ -593,6 +607,148 @@ function setAddProjectMenuOpen(open: boolean): void {
     .catch(() => {
       // Window closing/disposing
     });
+}
+
+function setAddProjectMenuOpen(open: boolean): void {
+  if (addProjectMenuOpen === open && addProjectMenu.classList.contains("hidden") === !open) {
+    return;
+  }
+  addProjectMenuOpen = open;
+  addProjectMenu.classList.toggle("hidden", !open);
+  btnAddToProject.setAttribute("aria-expanded", open ? "true" : "false");
+  syncPreviewOverlaySuspension();
+}
+
+function resolveTutorialStepElements(stepIndex: number): HTMLElement[] {
+  switch (stepIndex) {
+    case 0:
+      return [btnCopyPrompt];
+    case 1:
+      return [btnOpenHtml, btnImportFolder, btnImportZip, btnAddToProject, btnTogglePaste];
+    case 2:
+      return [listCompositions.closest("section") as HTMLElement].filter(Boolean);
+    case 3:
+      return [el("dependenciesCard")];
+    case 4:
+      return [viewportStage, el("playbackBar")];
+    case 5:
+      return [btnRender.closest("section") as HTMLElement].filter(Boolean);
+    case 6:
+    default:
+      return [btnTutorial];
+  }
+}
+
+function positionTutorialCard(): void {
+  if (!tutorialActive) return;
+  const targets = resolveTutorialStepElements(tutorialStepIndex).filter(
+    (node) => node && !node.classList.contains("hidden")
+  );
+  if (targets.length === 0) return;
+
+  targets[0].scrollIntoView({ block: "nearest", inline: "nearest" });
+
+  let minLeft = Infinity;
+  let minTop = Infinity;
+  let maxRight = -Infinity;
+  let maxBottom = -Infinity;
+  for (const t of targets) {
+    const r = t.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+    minLeft = Math.min(minLeft, r.left);
+    minTop = Math.min(minTop, r.top);
+    maxRight = Math.max(maxRight, r.right);
+    maxBottom = Math.max(maxBottom, r.bottom);
+  }
+  if (!Number.isFinite(minLeft)) return;
+
+  const pad = 6;
+  const spotLeft = Math.max(4, minLeft - pad);
+  const spotTop = Math.max(4, minTop - pad);
+  const spotRight = Math.min(window.innerWidth - 4, maxRight + pad);
+  const spotBottom = Math.min(window.innerHeight - 4, maxBottom + pad);
+  const spotWidth = Math.max(24, spotRight - spotLeft);
+  const spotHeight = Math.max(24, spotBottom - spotTop);
+
+  tutorialSpotlight.style.left = `${Math.round(spotLeft)}px`;
+  tutorialSpotlight.style.top = `${Math.round(spotTop)}px`;
+  tutorialSpotlight.style.width = `${Math.round(spotWidth)}px`;
+  tutorialSpotlight.style.height = `${Math.round(spotHeight)}px`;
+
+  const cardRect = tutorialCard.getBoundingClientRect();
+  const cardW = cardRect.width || 348;
+  const cardH = cardRect.height || 185;
+  const margin = 12;
+
+  let cardLeft = spotLeft;
+  let cardTop = spotBottom + margin;
+
+  if (cardTop + cardH > window.innerHeight - margin) {
+    const aboveTop = spotTop - margin - cardH;
+    if (aboveTop >= margin) {
+      cardTop = aboveTop;
+    } else if (spotRight + margin + cardW <= window.innerWidth - margin) {
+      cardLeft = spotRight + margin;
+      cardTop = Math.max(margin, Math.min(spotTop, window.innerHeight - cardH - margin));
+    } else if (spotLeft - margin - cardW >= margin) {
+      cardLeft = spotLeft - margin - cardW;
+      cardTop = Math.max(margin, Math.min(spotTop, window.innerHeight - cardH - margin));
+    } else {
+      cardTop = Math.max(margin, window.innerHeight - cardH - margin);
+    }
+  }
+
+  cardLeft = Math.max(margin, Math.min(cardLeft, window.innerWidth - cardW - margin));
+  cardTop = Math.max(margin, Math.min(cardTop, window.innerHeight - cardH - margin));
+
+  tutorialCard.style.left = `${Math.round(cardLeft)}px`;
+  tutorialCard.style.top = `${Math.round(cardTop)}px`;
+}
+
+function renderTutorialStep(index: number): void {
+  const steps = UI_STRINGS.onboarding.steps;
+  const total = steps.length;
+  tutorialStepIndex = Math.max(0, Math.min(index, total - 1));
+  const step = steps[tutorialStepIndex];
+
+  lblTutorialStepBadge.textContent = UI_STRINGS.onboarding.stepCounter(tutorialStepIndex + 1, total);
+  lblTutorialTitle.textContent = step.title;
+  lblTutorialBody.textContent = step.body;
+  btnTutorialSkip.textContent = UI_STRINGS.onboarding.skipBtn;
+  btnTutorialPrev.textContent = UI_STRINGS.onboarding.prevBtn;
+  btnTutorialPrev.disabled = tutorialStepIndex === 0;
+  btnTutorialNext.textContent =
+    tutorialStepIndex === total - 1
+      ? UI_STRINGS.onboarding.finishBtn
+      : UI_STRINGS.onboarding.nextBtn;
+
+  tutorialDots.innerHTML = "";
+  for (let i = 0; i < total; i++) {
+    const dot = document.createElement("span");
+    dot.className = `tutorial-dot${i === tutorialStepIndex ? " active" : ""}`;
+    tutorialDots.appendChild(dot);
+  }
+
+  requestAnimationFrame(() => positionTutorialCard());
+}
+
+function openGuidedTour(startStep = 0): void {
+  setAddProjectMenuOpen(false);
+  tutorialActive = true;
+  tutorialOverlay.classList.remove("hidden");
+  syncPreviewOverlaySuspension();
+  renderTutorialStep(startStep);
+  btnTutorialNext.focus({ preventScroll: true });
+}
+
+function closeGuidedTour(markDone = true): void {
+  if (!tutorialActive) return;
+  tutorialActive = false;
+  tutorialOverlay.classList.add("hidden");
+  syncPreviewOverlaySuspension();
+  if (markDone) {
+    void window.mfStudio.markOnboardingCompleted().catch(() => {});
+  }
 }
 
 function syncViewportToMain(): void {
@@ -4570,9 +4726,15 @@ function bindStudioListeners(): void {
     })
   );
 
-  const ro = new ResizeObserver(() => syncViewportToMain());
+  const ro = new ResizeObserver(() => {
+    syncViewportToMain();
+    if (tutorialActive) positionTutorialCard();
+  });
   ro.observe(viewportStage);
-  const onResize = () => syncViewportToMain();
+  const onResize = () => {
+    syncViewportToMain();
+    if (tutorialActive) positionTutorialCard();
+  };
   window.addEventListener("resize", onResize);
   const onDocumentClick = (ev: MouseEvent) => {
     const target = ev.target as Node | null;
@@ -4581,15 +4743,56 @@ function bindStudioListeners(): void {
     }
   };
   const onDocumentKeyDown = (ev: KeyboardEvent) => {
+    if (tutorialActive) {
+      if (ev.key === "Escape") {
+        closeGuidedTour(true);
+        return;
+      }
+      if (ev.key === "ArrowRight") {
+        ev.preventDefault();
+        if (tutorialStepIndex >= UI_STRINGS.onboarding.steps.length - 1) {
+          closeGuidedTour(true);
+        } else {
+          renderTutorialStep(tutorialStepIndex + 1);
+        }
+        return;
+      }
+      if (ev.key === "ArrowLeft" && tutorialStepIndex > 0) {
+        ev.preventDefault();
+        renderTutorialStep(tutorialStepIndex - 1);
+        return;
+      }
+    }
     if (ev.key === "Escape" && addProjectMenuOpen) {
       setAddProjectMenuOpen(false);
     }
   };
+  const onTutorialBtnClick = () => openGuidedTour(0);
+  const onTutorialPrevClick = () => {
+    if (tutorialStepIndex > 0) renderTutorialStep(tutorialStepIndex - 1);
+  };
+  const onTutorialNextClick = () => {
+    if (tutorialStepIndex >= UI_STRINGS.onboarding.steps.length - 1) {
+      closeGuidedTour(true);
+    } else {
+      renderTutorialStep(tutorialStepIndex + 1);
+    }
+  };
+  const onTutorialSkipClick = () => closeGuidedTour(true);
+
+  btnTutorial.addEventListener("click", onTutorialBtnClick);
+  btnTutorialPrev.addEventListener("click", onTutorialPrevClick);
+  btnTutorialNext.addEventListener("click", onTutorialNextClick);
+  btnTutorialSkip.addEventListener("click", onTutorialSkipClick);
   document.addEventListener("click", onDocumentClick);
   document.addEventListener("keydown", onDocumentKeyDown);
   activeCleanupFns.push(
     () => ro.disconnect(),
     () => window.removeEventListener("resize", onResize),
+    () => btnTutorial.removeEventListener("click", onTutorialBtnClick),
+    () => btnTutorialPrev.removeEventListener("click", onTutorialPrevClick),
+    () => btnTutorialNext.removeEventListener("click", onTutorialNextClick),
+    () => btnTutorialSkip.removeEventListener("click", onTutorialSkipClick),
     () => document.removeEventListener("click", onDocumentClick),
     () => document.removeEventListener("keydown", onDocumentKeyDown)
   );
@@ -4598,6 +4801,13 @@ function bindStudioListeners(): void {
 bindStudioListeners();
 window.addEventListener("beforeunload", disposeUiListeners);
 updateExportInspectorVisibility();
+
+void window.mfStudio.getOnboardingState().then((onboarding) => {
+  if (state.isDisposed) return;
+  if (!onboarding.completed && !onboarding.autoLaunchSuppressed) {
+    openGuidedTour(0);
+  }
+}).catch(() => {});
 
 void window.mfStudio.getRuntimeInfo().then((info) => {
   if (state.isDisposed) return;

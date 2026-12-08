@@ -2,8 +2,8 @@
 
 > - **Status Dokumen:** Permanent Project Context, Architecture, & Role Instruction File
 > - **Project:** MF Motion Gen 2.0 (`F:\PROJECT\MF Motion Gen`)
-> - **Baseline Terakhir:** **V2.0.0 Release** (**Phase 6** + `icon.ico`, `Copy Prompt AI Studio` default `60 FPS`, Permanent No-Audio Rule, `<link rel="preconnect">` + Refresh fix, Folder/ZIP/Batch Snapshot Import fix, & Opsi B 1-Click `Approve & Snapshot Semua`) (*verified `PASS`, committed to `main`*)
-> - **Terakhir Diverifikasi:** 7 Desember 2026 (`115/115` unit `PASS`, `phase10d` + `sprint8` + `sprint9` `PASS` [`task-12954`], `npm run package:win` `2.0.0` `PASS` [`task-12960`], & `verify-packaged-app.mjs` Clean `PATH` `2.0.0` `PASS` [`task-12967`]; `sprint4` `PASS` di `task-12831`; full `20/20` E2E sweep + `sprint6d` 4K30/4K60 `COMPLETED` terverifikasi di `d188a66`)
+> - **Baseline Terakhir:** `main` — **V2.0.0** (`5212a57`) + **V2.0.1 Onboarding Guided Tour (`2.0.1`, first-run 7-step Coach Marks + TopBar `? Tutorial` replay)** (*verified `PASS`, committed to `main`*)
+> - **Terakhir Diverifikasi:** 7 Desember 2026 (`116/116` unit `PASS` [`task-13072`], `dropdown` `PASS` [`task-13072`], `sprint2` `PASS` [`task-13077`], `npm run package:win` `2.0.1` `PASS` [`task-13083`], & `verify-packaged-app.mjs` Clean `PATH` `2.0.1` `PASS` [`task-13090`]; `phase10d` + `sprint8` + `sprint9` `PASS` di `task-12954` & `sprint4` di `task-12831`; full `20/20` E2E sweep + `sprint6d` 4K30/4K60 `COMPLETED` terverifikasi di `d188a66`)
 
 ---
 
@@ -163,7 +163,7 @@ Aturan keras saat membaca evidence: **jangan pernah mencampur status `PASS`, `CO
 - **Phase 10B (Controlled Dedicated Local Web Worker):** `363a370` (**`PASS`**).
 - **Phase 10C (Controlled Local Single-Threaded WASM):** `c63ca76` (**`PASS`**).
 - **Phase 10D (`Opsi 1 — Offline Snapshot Materializer`):** `c09fe7c` (**`PASS`** — unit, E2E, 7/7 regression, & Manual UAT PO).
-- **Phase 6 (`d188a66`) + V2.0.0 Polish, 60 FPS Prompt, Folder/Snapshot & Opsi B 1-Click Batch Snapshot (`2026-12-07`):** **Terimplementasi & Terverifikasi `PASS`** (`115/115` unit `PASS`, `phase10d` [Google Fonts `<link rel="preconnect">` stripped + companion `fonts.gstatic.com` + `Approve & Snapshot Semua` 2-file folder & shared URL cache dedup] + `sprint8` + `sprint9` `PASS` [`task-12954`], `sprint4` `PASS` [`task-12831`], `npm run package:win` **`2.0.0`** [`task-12960`] dengan `icon.ico` & `GEMINI_AI_STUDIO_PROMPT_V2.md` default `60 FPS` terbentuk di `release/`, & **`verify-packaged-app.mjs` Clean `PATH` `PASS`** [`task-12967`] memverifikasi **`Copy Prompt AI Studio`** (`data-fps="60"`) + `Verify Export Parity` + MP4 + `.mfproj`; `20/20` Full E2E Sweep + `sprint6d` 4K30/4K60 `COMPLETED` terverifikasi penuh pada baseline `d188a66`).
+- **Phase 6 (`d188a66`) -> V2.0.0 (`5212a57`) -> V2.0.1 (`2026-12-07`):** **Terimplementasi & Terverifikasi `PASS`** (`116/116` unit `PASS` + `dropdown` `PASS` [`task-13072`], `sprint2` `PASS` [`task-13077`], `npm run package:win` **`2.0.1`** [`task-13083`] + `release/SHA256SUMS.txt` terbentuk, & **`verify-packaged-app.mjs` Clean `PATH` `PASS`** [`task-13090`] memverifikasi auto-launch **Guided Tour 7 langkah** -> `Selesai ✓` -> tombol TopBar **`? Tutorial`** di atas Preview aktif + **`Copy Prompt AI Studio`** (`data-fps="60"`) + `Verify Export Parity` + MP4 + `.mfproj`; `phase10d`/`sprint8`/`sprint9` `PASS` [`task-12954`], `20/20` Full E2E Sweep + `sprint6d` 4K30/4K60 `COMPLETED` terverifikasi penuh pada `d188a66`).
 
 ### 2. Remaining Open Tracks & Minor Limitations
 

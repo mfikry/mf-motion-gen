@@ -58,7 +58,47 @@ export const UI_STRINGS = {
     copyPromptCopiedBtn: "✓ Prompt Tersalin",
     copyPromptTooltip:
       "Salin instruksi prompt Gemini AI Studio V2.0 (khusus motion visual tanpa audio) ke clipboard",
+    tutorialBtn: "? Tutorial",
+    tutorialTooltip: "Jalankan ulang panduan interaktif fitur MF Motion Gen",
     closeSessionBtn: "Tutup Sesi",
+  },
+
+  onboarding: {
+    skipBtn: "Lewati",
+    prevBtn: "← Sebelumnya",
+    nextBtn: "Lanjut →",
+    finishBtn: "Selesai ✓",
+    stepCounter: (step: number, total: number) => `Langkah ${step} / ${total}`,
+    steps: [
+      {
+        title: "1. Copy Prompt AI Studio (60 FPS, Tanpa Audio)",
+        body: "Mulai di sini untuk menyalin kontrak prompt resmi ke clipboard, lalu tempel di Gemini AI Studio agar hasil HTML otomatis punya metadata ukuran, default 60 FPS, dan seek deterministik.",
+      },
+      {
+        title: "2. Import HTML, Folder, ZIP, atau Paste Kode",
+        body: "Masukkan 1 file HTML, seluruh folder/ZIP (hingga 100 komposisi sekaligus), atau tempel kode langsung lewat Paste HTML. Semua file berjalan terisolasi tanpa mengubah file asli di disk.",
+      },
+      {
+        title: "3. Daftar Komposisi Project & Inspektor",
+        body: "Lihat seluruh komposisi yang di-import beserta status Preflight (Siap atau BLOK), resolusi, durasi, FPS, serta Aset Lokal masing-masing komposisi.",
+      },
+      {
+        title: "4. Panel Dependencies & 1-Klik Approve Snapshot",
+        body: "Kalau HTML memakai Google Fonts atau library CDN, cukup klik 'Approve & Snapshot Offline' (atau 'Approve & Snapshot Semua' kalau banyak file sekaligus) agar semuanya diunduh aman untuk dipakai offline.",
+      },
+      {
+        title: "5. Preview Terisolasi & Timeline Scrubber",
+        body: "Setelah preflight siap, preview tampil di sandbox offline. Pakai Play, Step Frame, atau geser timeline scrubber untuk memastikan setiap detik animasi presisi sebelum dirender.",
+      },
+      {
+        title: "6. Ekspor Video MP4 / ProRes & Antrean Render",
+        body: "Atur Quality Preset, Export FPS, dan Folder Output, lalu klik 'Render & Export' atau '+ Antrekan Semua'. Untuk Canvas/WebGL/Snapshot, klik 'Verify Export Parity' untuk memastikan frame Preview = Export.",
+      },
+      {
+        title: "7. Simpan .mfproj & Ulangi Panduan Kapan Saja",
+        body: "Simpan seluruh komposisi dan aset snapshot ke 1 file project .mfproj portabel. Kapan pun ingin melihat ulang panduan ini, tinggal klik tombol '? Tutorial' di menu atas.",
+      },
+    ],
   },
 
   // 2. Project Management, Import, Composition Inspector, Aset Lokal

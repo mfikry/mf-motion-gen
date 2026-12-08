@@ -21,6 +21,7 @@ import {
   type ImportProjectPromptResult,
   type InspectElementResult,
   type LoadPastedHtmlPayload,
+  type OnboardingStateSnapshot,
   type OpenProjectPromptResult,
   type PreviewBounds,
   type PreviewSeekPayload,
@@ -58,6 +59,7 @@ import {
   RenderLogStore,
   validateRenderJobId,
 } from "../logging/renderLogStore.js";
+import { readOnboardingRecord, writeOnboardingCompleted } from "../onboarding/onboardingStateStore.js";
 import { PreviewContainerManager } from "../preview/previewContainerManager.js";
 import {
   ProjectWorkspaceManager,
@@ -366,10 +368,15 @@ export function registerStudioIpcHandlers(
   studioOrigin: string,
   previewManager: PreviewContainerManager,
   coordinator: RenderCoordinator,
-  options: { dependencyCacheDir?: string; queueCapacityDecision?: QueueCapacityDecision } = {}
+  options: {
+    dependencyCacheDir?: string;
+    queueCapacityDecision?: QueueCapacityDecision;
+    onboardingStateDir?: string;
+  } = {}
 ): StudioIpcController {
   const startupQueueCapacity: QueueCapacityDecision =
     options.queueCapacityDecision ?? resolveStartupQueueCapacityFromOs();
+  const onboardingBaseDir = options.onboardingStateDir ?? app.getPath("userData");
   const studioContents = studioWindow.webContents;
   const projectsTempBase = path.join(os.tmpdir(), "mf-motion-gen", "projects");
   const renderOutputBase = path.join(os.tmpdir(), "mf-motion-gen", "renders");
@@ -2140,6 +2147,29 @@ export function registerStudioIpcHandlers(
     assertAuthorizedStudioSender(event, studioContents, studioOrigin);
     clipboard.writeText(AI_STUDIO_COMPATIBILITY_PROMPT_V2);
     return { ok: true, charCount: AI_STUDIO_COMPATIBILITY_PROMPT_V2.length };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.getOnboardingState, async (event): Promise<OnboardingStateSnapshot> => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const rec = readOnboardingRecord(onboardingBaseDir);
+    const autoLaunchSuppressed =
+      Boolean(process.env.MF_E2E_SCRIPT) && process.env.MF_E2E_FORCE_ONBOARDING !== "1";
+    return {
+      completed: rec.completed,
+      completedAtIso: rec.completedAtIso,
+      autoLaunchSuppressed,
+    };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.markOnboardingCompleted, async (event): Promise<OnboardingStateSnapshot> => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    const appVer = typeof app?.getVersion === "function" ? app.getVersion() : null;
+    const rec = writeOnboardingCompleted(onboardingBaseDir, appVer);
+    return {
+      completed: rec.completed,
+      completedAtIso: rec.completedAtIso,
+      autoLaunchSuppressed: false,
+    };
   });
 
   return {

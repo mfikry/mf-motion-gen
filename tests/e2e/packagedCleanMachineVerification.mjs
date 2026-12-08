@@ -95,16 +95,54 @@ export async function runElectronVerification({
     }
   });
 
+  process.env.MF_E2E_FORCE_ONBOARDING = "1";
   const previewManager = new PreviewContainerManager((ev) => securityViolations.push(ev));
   previewManager.attachHostWindow(studioWindow);
   const coordinator = new RenderCoordinator();
   const depCacheDir = path.join(workRoot, "deps-cache");
+  const onboardingDir = path.join(workRoot, "onboarding-state");
   registerStudioIpcHandlers(studioWindow, studioOrigin, previewManager, coordinator, {
     dependencyCacheDir: depCacheDir,
+    onboardingStateDir: onboardingDir,
   });
 
   await studioWindow.loadFile(studioHtmlPath);
-  await sleep(250);
+  await sleep(300);
+
+  // 1a. Verify first-run Guided Tour auto-launches, steps through all 7 coach marks, and persists completion
+  const tourStart = await studioWindow.webContents.executeJavaScript(`(() => {
+    const ov = document.getElementById("tutorialOverlay");
+    const badge = document.getElementById("lblTutorialStepBadge")?.textContent;
+    const spotRect = document.getElementById("tutorialSpotlight")?.getBoundingClientRect();
+    return {
+      open: Boolean(ov && !ov.classList.contains("hidden")),
+      badge,
+      spotWidth: spotRect?.width ?? 0,
+    };
+  })()`);
+  assert.equal(tourStart.open, true, "First-run guided tour must auto-launch on clean userData");
+  assert.equal(tourStart.badge, "Langkah 1 / 7");
+  assert.ok(tourStart.spotWidth > 20, "Spotlight rect must target TopBar element");
+
+  for (let i = 0; i < 6; i++) {
+    await studioWindow.webContents.executeJavaScript(`document.getElementById("btnTutorialNext").click()`);
+    await sleep(60);
+  }
+  const tourEndStep = await studioWindow.webContents.executeJavaScript(`({
+    badge: document.getElementById("lblTutorialStepBadge")?.textContent,
+    nextLabel: document.getElementById("btnTutorialNext")?.textContent
+  })`);
+  assert.equal(tourEndStep.badge, "Langkah 7 / 7");
+  assert.equal(tourEndStep.nextLabel, "Selesai ✓");
+
+  await studioWindow.webContents.executeJavaScript(`document.getElementById("btnTutorialNext").click()`);
+  await sleep(150);
+  const tourClosedState = await studioWindow.webContents.executeJavaScript(`(async () => ({
+    open: !document.getElementById("tutorialOverlay")?.classList.contains("hidden"),
+    onboarding: await window.mfStudio.getOnboardingState()
+  }))()`);
+  assert.equal(tourClosedState.open, false);
+  assert.equal(tourClosedState.onboarding.completed, true);
 
   // 1b. Click Copy Prompt AI Studio button and verify OS clipboard + UI feedback
   const prevClipboard = await Promise.resolve(clipboard.readText());
@@ -258,6 +296,23 @@ export async function runElectronVerification({
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [outMfproj] });
     const openRes = await evalInRenderer("openProjectDialog", `window.mfStudio.openProjectDialog()`);
     assert.equal(openRes.ok, true, `Reopen .mfproj failed: ${JSON.stringify(openRes)}`);
+
+    // Verify TopBar "? Tutorial" button replays the Guided Tour cleanly even while Preview is mounted
+    await studioWindow.webContents.executeJavaScript(`document.getElementById("btnTutorial").click()`);
+    await sleep(250);
+    const replayState = await studioWindow.webContents.executeJavaScript(`({
+      open: !document.getElementById("tutorialOverlay")?.classList.contains("hidden"),
+      badge: document.getElementById("lblTutorialStepBadge")?.textContent
+    })`);
+    assert.equal(replayState.open, true, "Clicking ? Tutorial must reopen guided tour");
+    assert.equal(replayState.badge, "Langkah 1 / 7");
+
+    await studioWindow.webContents.executeJavaScript(`document.getElementById("btnTutorialSkip").click()`);
+    await sleep(150);
+    const afterSkip = await studioWindow.webContents.executeJavaScript(
+      `document.getElementById("tutorialOverlay")?.classList.contains("hidden")`
+    );
+    assert.equal(afterSkip, true);
   } finally {
     dialog.showSaveDialog = origShowSave;
     dialog.showOpenDialog = origShowOpen;

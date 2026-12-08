@@ -477,6 +477,81 @@
       white-space: nowrap;
       min-width: 0;
     }
+
+    /* Guided Tour / Coach Marks */
+    #tutorialOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+    }
+    #tutorialBackdropClickGuard {
+      position: fixed;
+      inset: 0;
+      background: transparent;
+    }
+    #tutorialSpotlight {
+      position: fixed;
+      border-radius: 8px;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 0 9999px rgba(5, 10, 22, 0.78), 0 0 22px rgba(56, 189, 248, 0.45);
+      pointer-events: none;
+      transition: left 180ms ease, top 180ms ease, width 180ms ease, height 180ms ease;
+    }
+    #tutorialCard {
+      position: fixed;
+      width: 348px;
+      max-width: calc(100vw - 24px);
+      background: var(--bg-panel);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 12px 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tutorial-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .tutorial-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.35;
+    }
+    .tutorial-body {
+      font-size: 12px;
+      color: var(--text-dim);
+      line-height: 1.5;
+    }
+    .tutorial-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .tutorial-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--border);
+      transition: background 150ms ease, width 150ms ease;
+    }
+    .tutorial-dot.active {
+      width: 18px;
+      background: var(--accent);
+    }
+    .tutorial-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 2px;
+    }
   </style>
 </head>
 <body>
@@ -510,6 +585,7 @@
       <span class="toolbar-sep"></span>
       <button id="btnTogglePaste" title="Tempel kode HTML standalone sebagai Working Copy baru (mengganti project aktif setelah konfirmasi)">Paste HTML</button>
       <button id="btnCopyPrompt" title="Salin instruksi prompt Gemini AI Studio V2.0 (khusus motion visual tanpa audio) ke clipboard">Copy Prompt AI Studio</button>
+      <button id="btnTutorial" title="Jalankan ulang panduan interaktif fitur MF Motion Gen">? Tutorial</button>
       <button id="btnCloseSession" disabled>Tutup Sesi</button>
     </div>
   </header>
@@ -845,6 +921,24 @@
     <span id="lblStatusTelemetry" class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-muted);" title="Pemakaian memori working set proses Electron via app.getAppMetrics(); RAM child eksternal bernilai T/A">RAM Electron: T/A · RAM Worker Ekst: T/A · Render: T/A · Estimasi: T/A · Queue: 0/0</span>
     <span id="lblSecurityBoundary" style="white-space:nowrap;">Terisolasi mf-asset:// · Offline</span>
   </footer>
+
+  <div id="tutorialOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="lblTutorialTitle">
+    <div id="tutorialBackdropClickGuard"></div>
+    <div id="tutorialSpotlight"></div>
+    <div id="tutorialCard">
+      <div class="tutorial-head">
+        <span id="lblTutorialStepBadge" class="pill pill-verified mono">Langkah 1 / 7</span>
+        <button id="btnTutorialSkip" style="padding:2px 8px;font-size:10px;">Lewati</button>
+      </div>
+      <div id="lblTutorialTitle" class="tutorial-title"></div>
+      <div id="lblTutorialBody" class="tutorial-body"></div>
+      <div id="tutorialDots" class="tutorial-dots"></div>
+      <div class="tutorial-actions">
+        <button id="btnTutorialPrev">← Sebelumnya</button>
+        <button id="btnTutorialNext" class="primary">Lanjut →</button>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="../../dist/renderer/studioApp.js"></script>
 </body>

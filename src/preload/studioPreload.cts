@@ -60,6 +60,8 @@ const CHANNELS = {
   approveAndSnapshotAllExternalAssets: "studio:external:approveAndSnapshotAll",
   revokeExternalAllowlist: "studio:external:revokeAllowlist",
   copyAiStudioPrompt: "studio:copyAiStudioPrompt",
+  getOnboardingState: "studio:onboarding:getState",
+  markOnboardingCompleted: "studio:onboarding:markCompleted",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
   eventRenderComplete: "studio:eventRenderComplete",
@@ -259,6 +261,10 @@ contextBridge.exposeInMainWorld("mfStudio", {
     ipcRenderer.invoke(CHANNELS.revokeExternalAllowlist),
   copyAiStudioPrompt: () =>
     ipcRenderer.invoke(CHANNELS.copyAiStudioPrompt),
+  getOnboardingState: () =>
+    ipcRenderer.invoke(CHANNELS.getOnboardingState),
+  markOnboardingCompleted: () =>
+    ipcRenderer.invoke(CHANNELS.markOnboardingCompleted),
   onWorkspaceUpdated: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventWorkspaceUpdated, cb),
   onBatchImportProgress: (cb: (ev: unknown) => void) =>

@@ -86,6 +86,8 @@ export const IPC_CHANNELS = {
   approveAndSnapshotAllExternalAssets: "studio:external:approveAndSnapshotAll",
   revokeExternalAllowlist: "studio:external:revokeAllowlist",
   copyAiStudioPrompt: "studio:copyAiStudioPrompt",
+  getOnboardingState: "studio:onboarding:getState",
+  markOnboardingCompleted: "studio:onboarding:markCompleted",
   eventPreviewStatus: "studio:eventPreviewStatus",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
@@ -518,6 +520,12 @@ export interface ExternalSnapshotBatchProgressEvent {
   currentTitle: string;
   succeededCount: number;
   failedCount: number;
+}
+
+export interface OnboardingStateSnapshot {
+  completed: boolean;
+  completedAtIso: string | null;
+  autoLaunchSuppressed: boolean;
 }
 
 export interface ApproveAndSnapshotExternalResult {
