@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=3840, height=2160, initial-scale=1.0" />
+  <title>Parabolic Catenary Harp Progress Indicator — 4K 60FPS</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 3840px;
+      height: 2160px;
+      overflow: hidden;
+      background-color: #06090f;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    #root {
+      position: relative;
+      width: 3840px;
+      height: 2160px;
+      overflow: hidden;
+      background-color: #06090f;
+      user-select: none;
+    }
+
+    .layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    #bg-stage {
+      background:
+        radial-gradient(circle at 50% 48%, #101926 0%, #090e17 52%, #04060a 100%);
+    }
+
+    #catenary-halo {
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      width: 2300px;
+      height: 1550px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background:
+        radial-gradient(ellipse at center, rgba(52, 211, 153, 0.14) 0%, rgba(56, 189, 248, 0.08) 38%, rgba(253, 224, 71, 0.04) 60%, rgba(6, 9, 15, 0) 76%);
+      will-change: transform, opacity;
+    }
+
+    #catenary-stage, #catenary-resonance {
+      will-change: transform, opacity;
+    }
+
+    .tabular-readout {
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      font-variant-numeric: tabular-nums;
+      text-anchor: middle;
+    }
+  </style>
+</head>
+<body>
+  <div
+    id="root"
+    data-composition-id="main"
+    data-start="0"
+    data-duration="10"
+    data-width="3840"
+    data-height="2160"
+    data-fps="60"
+  >
+    <!-- Persistent Deep Nocturne Slate Stage (0s -> 10s) -->
+    <div id="bg-stage" class="layer" data-start="0" data-duration="10">
+      <div id="catenary-halo"></div>
+    </div>
+
+    <!-- Main Parabolic Catenary Harp & Top Readout (0s -> 10s) -->
+    <div id="catenary-stage" class="layer" data-start="0" data-duration="10">
+      <svg id="catenary-svg" viewBox="0 0 3840 2160" width="3840" height="2160" aria-label="Progress Indicator">
+        <defs>
+          <!-- Electric Mint -> Sky Cyan -> Warm Gold Gradient -->
+          <linearGradient id="harpGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stop-color="#34d399" />
+            <stop offset="50%" stop-color="#38bdf8" />
+            <stop offset="100%" stop-color="#fde047" />
+          </linearGradient>
+
+          <!-- Soft Controlled Glows (generous bounds) -->
+          <filter id="harpGlow" x="-20%" y="-40%" width="140%" height="180%" filterUnits="objectBoundingBox">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="blur" />
+            <feColorMatrix
+              in="blur"
+              type="matrix"
+              values="1 0 0 0 0
+                      0 1 0 0 0
+                      0 0 1 0 0
+                      0 0 0 0.5 0"
+              result="soft"
+            />
+            <feMerge>
+              <feMergeNode in="soft" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+
+          <filter id="orbGlow" x="-120%" y="-120%" width="340%" height="340%" filterUnits="objectBoundingBox">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        <!-- Upper Center Readout (1920, 845) -->
+        <g id="readout-group" class="tabular-readout" transform="translate(1920, 845)">
+          <text
+            x="0"
+            y="0"
+            fill="#f8fafc"
+            font-size="242"
+            font-weight="600"
+            letter-spacing="-6"
+          >
+            <tspan id="percent-value">0</tspan><tspan
+              id="percent-sign"
+              font-size="104"
+              font-weight="500"
+              fill="#34d399"
+              dx="10"
+              dy="-84"
+            >%</tspan>
+          </text>
+        </g>
+
+        <!-- 29 Vertical Tension Harp Cables (populated in JS) -->
+        <g id="harp-cables"></g>
+
+        <!-- Upper Horizontal Tension Chord (y=1020, x=980..2860) -->
+        <g id="top-chord-group">
+          <line id="top-chord-bg" x1="980" y1="1020" x2="2860" y2="1020" stroke="#1b2738" stroke-width="10" stroke-linecap="round" />
+          <line id="top-chord-active" x1="980" y1="1020" x2="980" y2="1020" stroke="url(#harpGrad)" stroke-width="10" stroke-linecap="round" filter="url(#harpGlow)" />
+        </g>
+
+        <!-- Lower Parabolic Catenary Cradle (y=1020..1580) -->
+        <g id="catenary-cradle-group">
+          <path
+            d="M 980 1020 Q 1920 2140 2860 1020"
+            fill="none"
+            stroke="#162130"
+            stroke-width="26"
+            stroke-linecap="round"
+          />
+          <path
+            d="M 980 1020 Q 1920 2140 2860 1020"
+            fill="none"
+            stroke="#223247"
+            stroke-width="16"
+            stroke-linecap="round"
+          />
+          <path
+            id="catenary-active"
+            d="M 980 1020"
+            fill="none"
+            stroke="url(#harpGrad)"
+            stroke-width="18"
+            stroke-linecap="round"
+            filter="url(#harpGlow)"
+          />
+          <path
+            id="catenary-filament"
+            d="M 980 1020"
+            fill="none"
+            stroke="#f0fdfa"
+            stroke-width="3.5"
+            stroke-linecap="round"
+            opacity="0.65"
+          />
+        </g>
+
+        <!-- Synchronized Vertical Scanner Line & Dual Nodes -->
+        <g id="scanner-assembly" opacity="0">
+          <line id="scanner-line" x1="980" y1="1020" x2="980" y2="1020" stroke="#f8fafc" stroke-width="2.5" opacity="0.7" />
+          <circle id="scanner-top-dot" cx="980" cy="1020" r="8" fill="#ffffff" filter="url(#orbGlow)" />
+          <g id="scanner-bot-orb" transform="translate(980, 1020)" filter="url(#orbGlow)">
+            <circle cx="0" cy="0" r="18" fill="#38bdf8" opacity="0.38" />
+            <circle cx="0" cy="0" r="10" fill="#ffffff" />
+            <circle cx="0" cy="0" r="4.5" fill="#34d399" />
+          </g>
+        </g>
+
+        <!-- Left (0%) & Right (100%) Anchor Pier Jewels -->
+        <polygon points="980,1004 996,1020 980,1036 964,1020" fill="#34d399" stroke="#06090f" stroke-width="3" />
+        <polygon id="right-pier" points="2860,1004 2876,1020 2860,1036 2844,1020" fill="#223247" stroke="#06090f" stroke-width="3" />
+      </svg>
+    </div>
+
+    <!-- Transient 100% Catenary Harp Resonance Wave (8.15s -> 9.40s) -->
+    <div id="catenary-resonance" class="layer" data-start="8.15" data-duration="1.25">
+      <svg viewBox="0 0 3840 2160" width="3840" height="2160" aria-hidden="true">
+        <path id="cat-wave-1" d="M 980 1020 Q 1920 2140 2860 1020" fill="none" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round" opacity="0" />
+        <path id="cat-wave-2" d="M 980 1020 Q 1920 2140 2860 1020" fill="none" stroke="#fde047" stroke-width="3" stroke-linecap="round" opacity="0" />
+      </svg>
+    </div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+
+    (() => {
+      const DURATION = 10;
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const X_LEFT = 980;
+      const X_RIGHT = 2860;
+      const SPAN_W = X_RIGHT - X_LEFT; // 1880
+      const Y_TOP = 1020;
+      const SAG_DEPTH = 560;
+      const CABLE_COUNT = 29;
+
+      // DOM References
+      const catenaryHalo = document.getElementById("catenary-halo");
+      const catenaryStage = document.getElementById("catenary-stage");
+      const readoutGroup = document.getElementById("readout-group");
+      const percentValue = document.getElementById("percent-value");
+      const percentSign = document.getElementById("percent-sign");
+      const harpCablesGroup = document.getElementById("harp-cables");
+      const topChordBg = document.getElementById("top-chord-bg");
+      const topChordActive = document.getElementById("top-chord-active");
+      const catenaryActive = document.getElementById("catenary-active");
+      const catenaryFilament = document.getElementById("catenary-filament");
+      const scannerAssembly = document.getElementById("scanner-assembly");
+      const scannerLine = document.getElementById("scanner-line");
+      const scannerTopDot = document.getElementById("scanner-top-dot");
+      const scannerBotOrb = document.getElementById("scanner-bot-orb");
+      const rightPier = document.getElementById("right-pier");
+      const catenaryResonance = document.getElementById("catenary-resonance");
+      const catWave1 = document.getElementById("cat-wave-1");
+      const catWave2 = document.getElementById("cat-wave-2");
+
+      // Easing & Math Helpers
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function easeOutCubic(t) {
+        const u = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - u, 3);
+      }
+
+      function easeOutQuart(t) {
+        const u = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - u, 4);
+      }
+
+      function easeInCubic(t) {
+        const u = clamp(t, 0, 1);
+        return u * u * u;
+      }
+
+      function easeInOutQuad(t) {
+        const u = clamp(t, 0, 1);
+        return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      }
+
+      function parabolaY(u) {
+        return Y_TOP + SAG_DEPTH * 4 * u * (1 - u);
+      }
+
+      // Build 29 Vertical Harp Tension Cables
+      const cables = [];
+      for (let i = 1; i < CABLE_COUNT - 1; i++) {
+        const frac = i / (CABLE_COUNT - 1);
+        const cx = X_LEFT + frac * SPAN_W;
+        const cyBot = parabolaY(frac);
+
+        const path = document.createElementNS(SVG_NS, "path");
+        path.setAttribute("d", `M ${cx.toFixed(2)} ${Y_TOP} Q ${cx.toFixed(2)} ${((Y_TOP + cyBot) * 0.5).toFixed(2)} ${cx.toFixed(2)} ${cyBot.toFixed(2)}`);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "#1d2b3d");
+        path.setAttribute("stroke-width", "3");
+        path.setAttribute("stroke-linecap", "round");
+        harpCablesGroup.appendChild(path);
+
+        // Target color: Mint (#34d399) -> Sky (#38bdf8) -> Gold (#fde047)
+        let tr, tg, tb;
+        if (frac < 0.5) {
+          const u = frac / 0.5;
+          tr = lerp(52, 56, u);
+          tg = lerp(211, 189, u);
+          tb = lerp(153, 248, u);
+        } else {
+          const u = (frac - 0.5) / 0.5;
+          tr = lerp(56, 253, u);
+          tg = lerp(189, 224, u);
+          tb = lerp(248, 71, u);
+        }
+
+        cables.push({ path, cx, cyBot, frac, tr, tg, tb });
+      }
+
+      let currentTime = 0;
+      let isPaused = true;
+
+      function renderAt(rawT) {
+        const t = clamp(Number(rawT) || 0, 0, DURATION);
+
+        // 1. Entrance (0.0s -> 0.90s) & Outro (9.20s -> 10.0s)
+        const enterOp = smoothstep(0.0, 0.58, t);
+        const exitU = clamp((t - 9.2) / 0.8, 0, 1);
+        const exitOp = 1 - easeInCubic(exitU);
+        const stageOp = enterOp * exitOp;
+
+        const stageScale = lerp(0.95, 1.0, easeOutQuart(t / 0.88)) * lerp(1.0, 0.96, easeInCubic(exitU));
+        catenaryStage.style.opacity = stageOp.toFixed(4);
+        catenaryStage.style.transform = `scale(${stageScale.toFixed(5)})`;
+
+        // 2. Ambient Halo Breathing
+        const haloScale = 1 + 0.045 * Math.sin(t * 0.9);
+        catenaryHalo.style.opacity = (lerp(0.25, 0.95, enterOp) * exitOp).toFixed(4);
+        catenaryHalo.style.transform = `translate(-50%, -50%) scale(${haloScale.toFixed(4)})`;
+
+        // 3. Monotonic Progress Curve (0.85s -> 8.15s)
+        let progress = 0;
+        if (t > 0.85 && t < 8.15) {
+          const u = (t - 0.85) / (8.15 - 0.85);
+          progress = 0.58 * easeInOutQuad(u) + 0.42 * u;
+        } else if (t >= 8.15) {
+          progress = 1;
+        }
+        progress = clamp(progress, 0, 1);
+
+        // 4. Upper Horizontal Tension Chord & Vertical Scanner Synchronization
+        const currX = X_LEFT + progress * SPAN_W;
+        const currY = parabolaY(progress);
+        const vis = smoothstep(0, 0.015, progress);
+
+        topChordActive.setAttribute("x2", currX.toFixed(2));
+        topChordActive.setAttribute("opacity", vis.toFixed(3));
+
+        // Build exact parabolic segment from 0 -> progress so X-alignment with top chord is 100% locked
+        const segSteps = 80;
+        let activeD = `M ${X_LEFT} ${Y_TOP} `;
+        if (progress > 0.002) {
+          for (let s = 1; s <= segSteps; s++) {
+            const u = (s / segSteps) * progress;
+            const px = X_LEFT + u * SPAN_W;
+            const py = parabolaY(u);
+            activeD += `L ${px.toFixed(2)} ${py.toFixed(2)} `;
+          }
+        }
+        catenaryActive.setAttribute("d", activeD);
+        catenaryActive.setAttribute("opacity", vis.toFixed(3));
+        catenaryFilament.setAttribute("d", activeD);
+        catenaryFilament.setAttribute("opacity", (0.65 * vis).toFixed(3));
+
+        // Scanner Assembly
+        const scanFade = vis * (1 - smoothstep(0.985, 1.0, progress));
+        scannerAssembly.setAttribute("opacity", scanFade.toFixed(3));
+        scannerLine.setAttribute("x1", currX.toFixed(2));
+        scannerLine.setAttribute("x2", currX.toFixed(2));
+        scannerLine.setAttribute("y2", currY.toFixed(2));
+        scannerTopDot.setAttribute("cx", currX.toFixed(2));
+        scannerBotOrb.setAttribute("transform", `translate(${currX.toFixed(2)}, ${currY.toFixed(2)})`);
+
+        const rightLit = smoothstep(0.98, 1.0, progress);
+        rightPier.setAttribute("fill", rightLit > 0.5 ? "#fde047" : "#223247");
+
+        // 5. 29 Harp Tension Cables with Plucked Lateral Oscillation When Crossed
+        for (let i = 0; i < cables.length; i++) {
+          const cb = cables[i];
+          const lit = smoothstep(cb.frac - 0.02, cb.frac + 0.01, progress);
+
+          // Pluck vibration when scanner crosses cb.frac (decays over 10% span)
+          const dt = progress - cb.frac;
+          let pluckOffset = 0;
+          if (dt > 0 && dt < 0.14) {
+            pluckOffset = Math.sin(dt * 140) * Math.exp(-dt * 24) * 18;
+          }
+          // Completion chord strum (8.15s -> 9.05s)
+          if (t >= 8.15 && t <= 9.05) {
+            const wt = (t - 8.15 - cb.frac * 0.25) / 0.5;
+            if (wt > 0 && wt < 1) {
+              pluckOffset += Math.sin(wt * Math.PI * 5) * Math.sin(wt * Math.PI) * 10;
+            }
+          }
+
+          const midY = (Y_TOP + cb.cyBot) * 0.5;
+          cb.path.setAttribute(
+            "d",
+            `M ${cb.cx.toFixed(2)} ${Y_TOP} Q ${(cb.cx + pluckOffset).toFixed(2)} ${midY.toFixed(2)} ${cb.cx.toFixed(2)} ${cb.cyBot.toFixed(2)}`
+          );
+
+          const r = Math.round(lerp(29, cb.tr, lit));
+          const g = Math.round(lerp(43, cb.tg, lit));
+          const b = Math.round(lerp(61, cb.tb, lit));
+          cb.path.setAttribute("stroke", `rgb(${r}, ${g}, ${b})`);
+          cb.path.setAttribute("opacity", lerp(0.55, 0.88, lit).toFixed(3));
+        }
+
+        // 6. Readout & 100% Completion Pulse
+        let readoutScale = 1.0;
+        if (t >= 8.15 && t <= 8.85) {
+          const k = (t - 8.15) / 0.7;
+          readoutScale = 1 + 0.045 * Math.sin(k * Math.PI);
+        }
+        readoutGroup.setAttribute("transform", `translate(1920, 845) scale(${readoutScale.toFixed(4)})`);
+
+        const pct = Math.round(progress * 100);
+        percentValue.textContent = String(pct);
+        percentSign.setAttribute("fill", pct === 100 ? "#fde047" : "#34d399");
+
+        // 7. Transient 100% Catenary Harp Resonance Clip (data-start="8.15" data-duration="1.25")
+        if (t >= 8.15 && t <= 9.4) {
+          catenaryResonance.style.opacity = String(exitOp);
+          const p1 = clamp((t - 8.15) / 0.95, 0, 1);
+          const p2 = clamp((t - 8.28) / 0.95, 0, 1);
+
+          const shift1 = easeOutCubic(p1) * 95;
+          catWave1.setAttribute("transform", `translate(0, ${shift1.toFixed(2)})`);
+          catWave1.setAttribute("opacity", ((1 - easeOutCubic(p1)) * 0.72).toFixed(4));
+
+          const shift2 = easeOutCubic(p2) * 60;
+          catWave2.setAttribute("transform", `translate(0, ${shift2.toFixed(2)})`);
+          catWave2.setAttribute("opacity", (p2 > 0 ? (1 - easeOutCubic(p2)) * 0.5 : 0).toFixed(4));
+        } else {
+          catenaryResonance.style.opacity = "0";
+          catWave1.setAttribute("opacity", "0");
+          catWave2.setAttribute("opacity", "0");
+        }
+      }
+
+      const timeline = {
+        seek(t) {
+          currentTime = clamp(Number(t) || 0, 0, DURATION);
+          renderAt(currentTime);
+          return timeline;
+        },
+        time(t) {
+          if (arguments.length === 0) return currentTime;
+          return timeline.seek(t);
+        },
+        progress(p) {
+          if (arguments.length === 0) return currentTime / DURATION;
+          return timeline.seek((Number(p) || 0) * DURATION);
+        },
+        duration() {
+          return DURATION;
+        },
+        totalDuration() {
+          return DURATION;
+        },
+        paused(v) {
+          if (arguments.length === 0) return isPaused;
+          isPaused = Boolean(v);
+          return timeline;
+        },
+        pause() {
+          isPaused = true;
+          return timeline;
+        },
+        play() {
+          isPaused = false;
+          return timeline;
+        },
+        kill() {
+          isPaused = true;
+          return timeline;
+        }
+      };
+
+      // Initialize paused deterministically at t = 0
+      renderAt(0);
+      window.__timelines["main"] = timeline;
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0" />
+  <title>KRONOS — Apex Tourbillon Commercial</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #06070a;
+      color: #f4f1ea;
+      font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #06070a;
+    }
+
+    #watch-canvas {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      display: block;
+      z-index: 2;
+    }
+
+    .layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    /* Cinematic Letterbox & Subtle Vignette */
+    .vignette-overlay {
+      z-index: 40;
+      background: radial-gradient(circle at 50% 50%, rgba(6, 7, 10, 0) 48%, rgba(3, 4, 6, 0.85) 100%);
+    }
+
+    .gold-grad {
+      background: linear-gradient(120deg, #fff5d6 0%, #e5b968 45%, #b88435 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* ================= ACT 1: MACRO TEASER ================= */
+    #act1 {
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 0 0 110px 120px;
+    }
+
+    .mask-clip {
+      overflow: hidden;
+    }
+
+    #a1-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      letter-spacing: 0.36em;
+      color: #e5b968;
+      margin-bottom: 14px;
+    }
+
+    #a1-title {
+      font-family: 'Cinzel', Georgia, serif;
+      font-weight: 700;
+      font-size: 94px;
+      line-height: 1.02;
+      letter-spacing: 0.04em;
+    }
+
+    /* ================= ACT 2: CALLOUT LEADER LINES ================= */
+    #act2 {
+      z-index: 20;
+    }
+
+    #callout-svg {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+    }
+
+    .callout-card {
+      position: absolute;
+      width: 340px;
+    }
+
+    .c-code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      letter-spacing: 0.24em;
+      color: #e5b968;
+      margin-bottom: 6px;
+    }
+
+    .c-title {
+      font-family: 'Cinzel', Georgia, serif;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+      margin-bottom: 6px;
+    }
+
+    .c-sub {
+      font-size: 15px;
+      line-height: 1.45;
+      color: rgba(244, 241, 234, 0.65);
+    }
+
+    #c-left-top { left: 130px; top: 210px; text-align: left; }
+    #c-left-bot { left: 130px; top: 690px; text-align: left; }
+    #c-right-top { right: 130px; top: 250px; text-align: right; }
+
+    /* ================= ACT 3: LUXURY STATEMENT ================= */
+    #act3 {
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    #a3-top {
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 300;
+      font-size: 42px;
+      letter-spacing: 0.55em;
+      color: rgba(244, 241, 234, 0.85);
+      margin-bottom: 18px;
+    }
+
+    #a3-main {
+      font-family: 'Cinzel', Georgia, serif;
+      font-weight: 800;
+      font-size: 152px;
+      letter-spacing: 0.08em;
+      line-height: 0.95;
+    }
+
+    #a3-rule {
+      width: 560px;
+      height: 1.5px;
+      margin-top: 32px;
+      background: linear-gradient(90deg, transparent, #e5b968, transparent);
+    }
+
+    /* ================= ACT 4: COMMERCIAL HERO LOCKUP ================= */
+    #act4 {
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding-left: 140px;
+    }
+
+    #a4-series {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      letter-spacing: 0.34em;
+      color: #e5b968;
+      margin-bottom: 20px;
+    }
+
+    #a4-brand {
+      font-family: 'Cinzel', Georgia, serif;
+      font-weight: 800;
+      font-size: 138px;
+      letter-spacing: 0.12em;
+      line-height: 0.92;
+      color: #ffffff;
+      margin-bottom: 16px;
+    }
+
+    #a4-model {
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 300;
+      font-size: 38px;
+      letter-spacing: 0.34em;
+      color: rgba(244, 241, 234, 0.85);
+      margin-bottom: 42px;
+    }
+
+    #a4-divider {
+      width: 420px;
+      height: 1px;
+      background: linear-gradient(90deg, #e5b968, transparent);
+      margin-bottom: 34px;
+      transform-origin: left center;
+    }
+
+    #a4-specs {
+      display: flex;
+      gap: 16px;
+    }
+
+    .spec-pill {
+      padding: 12px 24px;
+      border-radius: 999px;
+      border: 1px solid rgba(229, 185, 104, 0.42);
+      background: rgba(16, 17, 22, 0.72);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      letter-spacing: 0.16em;
+      color: #f6e7c8;
+    }
+
+    /* Minimal Luxury Frame Accent */
+    .corner-mark {
+      z-index: 35;
+      padding: 36px 52px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.24em;
+      color: rgba(244, 241, 234, 0.38);
+    }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="10" data-width="1920" data-height="1080" data-fps="60">
+    <canvas id="watch-canvas" width="1920" height="1080"></canvas>
+
+    <!-- ACT 1: Macro Caliber Reveal -->
+    <div id="act1" class="layer">
+      <div class="mask-clip">
+        <div id="a1-kicker">CALIBER K-09 // SKELETON MOVEMENT</div>
+      </div>
+      <div class="mask-clip">
+        <div id="a1-title">CRAFTED IN <span class="gold-grad">SILENCE</span></div>
+      </div>
+    </div>
+
+    <!-- ACT 2: Technical Callouts -->
+    <div id="act2" class="layer">
+      <svg id="callout-svg" viewBox="0 0 1920 1080" fill="none">
+        <!-- Left Top Line -->
+        <polyline id="line-1" points="735,390 610,270 490,270" stroke="#e5b968" stroke-width="1.6" stroke-dasharray="320" stroke-dashoffset="320" />
+        <circle id="dot-1" cx="735" cy="390" r="5" fill="#e5b968" />
+        <!-- Left Bottom Line -->
+        <polyline id="line-2" points="825,650 640,750 490,750" stroke="#e5b968" stroke-width="1.6" stroke-dasharray="380" stroke-dashoffset="380" />
+        <circle id="dot-2" cx="825" cy="650" r="5" fill="#e5b968" />
+        <!-- Right Top Line -->
+        <polyline id="line-3" points="1165,410 1295,310 1425,310" stroke="#e5b968" stroke-width="1.6" stroke-dasharray="320" stroke-dashoffset="320" />
+        <circle id="dot-3" cx="1165" cy="410" r="5" fill="#e5b968" />
+      </svg>
+
+      <div id="c-left-top" class="callout-card">
+        <div class="c-code">01 // ARCHITECTURE</div>
+        <div class="c-title">GRADE-5 TITANIUM</div>
+        <div class="c-sub">Micro-blasted aerospace chassis with chamfered satin lugs.</div>
+      </div>
+
+      <div id="c-left-bot" class="callout-card">
+        <div class="c-code">02 // ESCAPEMENT</div>
+        <div class="c-title">28,800 VPH</div>
+        <div class="c-sub">Open-worked twin barrel bridge with 29 synthetic ruby jewels.</div>
+      </div>
+
+      <div id="c-right-top" class="callout-card">
+        <div class="c-code">03 // OPTICS</div>
+        <div class="c-title">DOMED SAPPHIRE</div>
+        <div class="c-sub">Anti-reflective double curvature crystal with Lumina indices.</div>
+      </div>
+    </div>
+
+    <!-- ACT 3: Editorial Statement -->
+    <div id="act3" class="layer">
+      <div class="mask-clip">
+        <div id="a3-top">PERFECTION IN EVERY SECOND</div>
+      </div>
+      <div class="mask-clip">
+        <div id="a3-main" class="gold-grad">ETERNAL</div>
+      </div>
+      <div id="a3-rule"></div>
+    </div>
+
+    <!-- ACT 4: Brand Hero Lockup -->
+    <div id="act4" class="layer">
+      <div id="a4-series">GENEVA • SERIES 01</div>
+      <div id="a4-brand">KRONOS</div>
+      <div id="a4-model">APEX TOURBILLON</div>
+      <div id="a4-divider"></div>
+      <div id="a4-specs">
+        <div class="spec-pill">AUTOMATIC</div>
+        <div class="spec-pill">72H RESERVE</div>
+        <div class="spec-pill">TITANIUM</div>
+      </div>
+    </div>
+
+    <!-- Subtle Corner Brand Signature -->
+    <div class="layer corner-mark">
+      <div>KRONOS HOROLOGY // SWISS MECHANICAL</div>
+      <div id="corner-sec">00.00S</div>
+    </div>
+
+    <div class="layer vignette-overlay"></div>
+  </div>
+
+  <script>
+    (() => {
+      const DURATION_SEC = 10;
+      const W = 1920;
+      const H = 1080;
+
+      // ================= DETERMINISTIC MATH & EASING =================
+      const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const seg = (t, s, e) => clamp((t - s) / (e - s), 0, 1);
+
+      const easeOutExpo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
+      const easeInExpo = (x) => (x <= 0 ? 0 : Math.pow(2, 10 * x - 10));
+      const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+      const easeInOutQuart = (x) => (x < 0.5 ? 8 * x * x * x * x : 1 - Math.pow(-2 * x + 2, 4) / 2);
+      const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+
+      // Seeded PRNG (Mulberry32)
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const rand = mulberry32(771188);
+
+      const GOLD_DUST = Array.from({ length: 85 }, () => ({
+        x: rand() * W,
+        y: rand() * H,
+        r: 0.7 + rand() * 2.0,
+        vx: 10 + rand() * 24,
+        vy: -12 - rand() * 28,
+        phase: rand() * Math.PI * 2
+      }));
+
+      // ================= DOM REFS =================
+      const canvas = document.getElementById('watch-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const act1El = document.getElementById('act1');
+      const a1Kicker = document.getElementById('a1-kicker');
+      const a1Title = document.getElementById('a1-title');
+
+      const act2El = document.getElementById('act2');
+      const line1 = document.getElementById('line-1');
+      const line2 = document.getElementById('line-2');
+      const line3 = document.getElementById('line-3');
+      const dot1 = document.getElementById('dot-1');
+      const dot2 = document.getElementById('dot-2');
+      const dot3 = document.getElementById('dot-3');
+      const cLeftTop = document.getElementById('c-left-top');
+      const cLeftBot = document.getElementById('c-left-bot');
+      const cRightTop = document.getElementById('c-right-top');
+
+      const act3El = document.getElementById('act3');
+      const a3Top = document.getElementById('a3-top');
+      const a3Main = document.getElementById('a3-main');
+      const a3Rule = document.getElementById('a3-rule');
+
+      const act4El = document.getElementById('act4');
+      const a4Series = document.getElementById('a4-series');
+      const a4Brand = document.getElementById('a4-brand');
+      const a4Model = document.getElementById('a4-model');
+      const a4Divider = document.getElementById('a4-divider');
+      const a4Specs = document.getElementById('a4-specs');
+      const cornerSec = document.getElementById('corner-sec');
+
+      // ================= PROCEDURAL WATCH DRAWING HELPERS =================
+      function drawGear(cx, cy, outerR, innerR, teeth, rotRad, fillStyle, strokeStyle, spokes = 5) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rotRad);
+
+        // Teeth profile
+        const step = (Math.PI * 2) / teeth;
+        ctx.beginPath();
+        for (let i = 0; i < teeth; i++) {
+          const a0 = i * step;
+          const a1 = a0 + step * 0.2;
+          const a2 = a0 + step * 0.32;
+          const a3 = a0 + step * 0.68;
+          const a4 = a0 + step * 0.8;
+
+          const p0x = Math.cos(a0) * innerR;
+          const p0y = Math.sin(a0) * innerR;
+          if (i === 0) ctx.moveTo(p0x, p0y);
+          else ctx.lineTo(p0x, p0y);
+
+          ctx.lineTo(Math.cos(a1) * innerR, Math.sin(a1) * innerR);
+          ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+          ctx.lineTo(Math.cos(a3) * outerR, Math.sin(a3) * outerR);
+          ctx.lineTo(Math.cos(a4) * innerR, Math.sin(a4) * innerR);
+        }
+        ctx.closePath();
+        ctx.fillStyle = fillStyle;
+        ctx.fill();
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = strokeStyle;
+        ctx.stroke();
+
+        // Inner ring & spokes cutout illusion
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR * 0.72, 0, Math.PI * 2);
+        ctx.fillStyle = '#090a0e';
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = fillStyle;
+        ctx.lineWidth = Math.max(3, innerR * 0.12);
+        for (let s = 0; s < spokes; s++) {
+          const sa = (s / spokes) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(sa) * innerR * 0.72, Math.sin(sa) * innerR * 0.72);
+          ctx.stroke();
+        }
+
+        // Center hub + synthetic ruby jewel
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR * 0.22, 0, Math.PI * 2);
+        ctx.fillStyle = '#d4af37';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR * 0.11, 0, Math.PI * 2);
+        ctx.fillStyle = '#e11d48';
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawWatch(t) {
+        // Camera choreographies across the 4 acts
+        const p1to2 = easeInOutCubic(seg(t, 2.1, 3.0));
+        const p2to3 = easeInOutCubic(seg(t, 5.8, 6.45));
+        const p3to4 = easeInOutQuart(seg(t, 7.65, 8.65));
+
+        const camX = lerp(W * 0.52, W * 0.5, p1to2) + lerp(0, 380, p3to4);
+        const camY = lerp(H * 0.44, H * 0.5, p1to2);
+        const camScale = lerp(1.75, 0.96, p1to2) * lerp(1, 0.85, p2to3) * lerp(1, 1.24, p3to4);
+
+        const watchDim = 1 - p2to3 * 0.82 + p3to4 * 0.82;
+        const chassisReveal = easeOutExpo(seg(t, 2.35, 3.45));
+        const bezelReveal = easeOutExpo(seg(t, 2.55, 3.65));
+        const handsReveal = easeOutExpo(seg(t, 3.0, 3.9));
+
+        ctx.save();
+        ctx.globalAlpha = watchDim;
+        ctx.translate(camX, camY);
+        ctx.scale(camScale, camScale);
+
+        // Soft luxury halo behind timepiece
+        const halo = ctx.createRadialGradient(0, 0, 80, 0, 0, 440);
+        halo.addColorStop(0, 'rgba(229, 185, 104, 0.16)');
+        halo.addColorStop(0.55, 'rgba(56, 189, 248, 0.05)');
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 0, 440, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 1. Titanium Lugs & Strap Hints (appear during assembly)
+        if (chassisReveal > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = watchDim * chassisReveal;
+          const lugScale = lerp(1.18, 1, chassisReveal);
+          ctx.scale(lugScale, lugScale);
+
+          const lugGrad = ctx.createLinearGradient(-150, -340, 150, 340);
+          lugGrad.addColorStop(0, '#64748b');
+          lugGrad.addColorStop(0.35, '#cbd5e1');
+          lugGrad.addColorStop(0.65, '#334155');
+          lugGrad.addColorStop(1, '#94a3b8');
+
+          // Top & Bottom Integrated Lugs
+          [-1, 1].forEach((dir) => {
+            ctx.beginPath();
+            ctx.moveTo(-128, dir * 215);
+            ctx.lineTo(-96, dir * 320);
+            ctx.lineTo(96, dir * 320);
+            ctx.lineTo(128, dir * 215);
+            ctx.closePath();
+            ctx.fillStyle = lugGrad;
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Strap Center Link
+            ctx.fillStyle = '#111319';
+            ctx.fillRect(-72, dir * (dir > 0 ? 250 : 355), 144, 105);
+            ctx.strokeStyle = 'rgba(229, 185, 104, 0.35)';
+            ctx.strokeRect(-72, dir * (dir > 0 ? 250 : 355), 144, 105);
+          });
+
+          // Right Side Crown & Chrono Pushers
+          ctx.fillStyle = '#d4af37';
+          ctx.fillRect(256, -24, 24, 48);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(244, -108, 18, 30);
+          ctx.fillRect(244, 78, 18, 30);
+          ctx.restore();
+        }
+
+        // 2. Outer Titanium Case & Ceramic Tachymeter Bezel
+        if (bezelReveal > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = watchDim * bezelReveal;
+          const bScale = lerp(1.25, 1, bezelReveal);
+          ctx.scale(bScale, bScale);
+
+          // Outer Case Rim
+          const caseGrad = ctx.createLinearGradient(-260, -260, 260, 260);
+          caseGrad.addColorStop(0, '#94a3b8');
+          caseGrad.addColorStop(0.3, '#f1f5f9');
+          caseGrad.addColorStop(0.6, '#334155');
+          caseGrad.addColorStop(1, '#64748b');
+
+          ctx.beginPath();
+          ctx.arc(0, 0, 262, 0, Math.PI * 2);
+          ctx.fillStyle = caseGrad;
+          ctx.fill();
+
+          // Dark Ceramic Bezel Ring
+          ctx.beginPath();
+          ctx.arc(0, 0, 244, 0, Math.PI * 2);
+          ctx.fillStyle = '#0c0e14';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(229, 185, 104, 0.4)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Bezel Minute/Tachymeter Ticks
+          for (let i = 0; i < 60; i++) {
+            const ang = (i / 60) * Math.PI * 2 - Math.PI / 2;
+            const isMajor = i % 5 === 0;
+            const r1 = isMajor ? 220 : 228;
+            const r2 = 238;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+            ctx.lineTo(Math.cos(ang) * r2, Math.sin(ang) * r2);
+            ctx.strokeStyle = isMajor ? '#e5b968' : 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = isMajor ? 2.2 : 1;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 3. Recessed Skeleton Dial Base
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, 206, 0, Math.PI * 2);
+        const dialBg = ctx.createRadialGradient(0, 0, 10, 0, 0, 206);
+        dialBg.addColorStop(0, '#141722');
+        dialBg.addColorStop(1, '#07080d');
+        ctx.fillStyle = dialBg;
+        ctx.fill();
+
+        // Clip interior movement to dial
+        ctx.clip();
+
+        // 4. Interlocking Precision Mechanical Gears (Always Spinning Deterministically!)
+        const baseRot = t * 0.95;
+        const goldGrad = ctx.createLinearGradient(-120, -120, 120, 120);
+        goldGrad.addColorStop(0, '#f6d365');
+        goldGrad.addColorStop(0.5, '#c9973e');
+        goldGrad.addColorStop(1, '#7c591c');
+
+        const steelGrad = ctx.createLinearGradient(-100, -100, 100, 100);
+        steelGrad.addColorStop(0, '#cbd5e1');
+        steelGrad.addColorStop(0.5, '#64748b');
+        steelGrad.addColorStop(1, '#334155');
+
+        // Gear 1 (Main barrel upper-left)
+        drawGear(-58, -52, 86, 74, 24, baseRot, steelGrad, 'rgba(255,255,255,0.35)', 5);
+        // Gear 2 (Escapement gold gear lower-right, meshing exact ratio)
+        drawGear(62, 48, 72, 60, 20, -baseRot * (24 / 20) + 0.14, goldGrad, 'rgba(255,220,140,0.55)', 6);
+        // Gear 3 (Balance wheel bottom-left)
+        drawGear(-64, 78, 54, 44, 16, Math.sin(t * 7.5) * 0.65, goldGrad, 'rgba(255,220,140,0.5)', 4);
+        // Gear 4 (Tourbillon bridge ring center)
+        drawGear(0, 0, 44, 36, 18, baseRot * 1.6, steelGrad, 'rgba(229,185,104,0.6)', 3);
+
+        // Horizontal Skeleton Bridges
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.25)';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(-206, 0);
+        ctx.lineTo(-42, 0);
+        ctx.moveTo(42, 0);
+        ctx.lineTo(206, 0);
+        ctx.stroke();
+
+        ctx.restore(); // End dial clip
+
+        // 5. Chapter Ring, Luminous Indices & Chrono Sub-Dials
+        if (bezelReveal > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = watchDim * bezelReveal;
+
+          // Sub-dial Top (30-min counter)
+          ctx.beginPath();
+          ctx.arc(0, -96, 46, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(8, 10, 16, 0.85)';
+          ctx.fill();
+          ctx.strokeStyle = '#e5b968';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          // Sub-dial hand
+          const subAng = t * 0.8 - Math.PI / 2;
+          ctx.beginPath();
+          ctx.moveTo(0, -96);
+          ctx.lineTo(Math.cos(subAng) * 34, -96 + Math.sin(subAng) * 34);
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+
+          // 12 Baton Luminous Hour Markers
+          for (let h = 0; h < 12; h++) {
+            const ang = (h / 12) * Math.PI * 2 - Math.PI / 2;
+            ctx.save();
+            ctx.rotate(ang);
+            ctx.fillStyle = '#e5b968';
+            ctx.fillRect(172, -5, 24, 10);
+            // Super-LumiNova core
+            ctx.fillStyle = '#a5f3fc';
+            ctx.fillRect(175, -2.5, 18, 5);
+            ctx.restore();
+          }
+
+          // Dial Brand Signature
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.font = '700 13px "Cinzel", Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('KRONOS', 0, 128);
+          ctx.fillStyle = '#e5b968';
+          ctx.font = '500 9px "JetBrains Mono", monospace';
+          ctx.fillText('TOURBILLON', 0, 143);
+
+          ctx.restore();
+        }
+
+        // 6. Faceted Watch Hands & Sweeping Second Hand
+        if (handsReveal > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = watchDim * handsReveal;
+
+          // Hour Hand
+          const hAng = (10 / 12) * Math.PI * 2 - Math.PI / 2 + t * 0.015;
+          ctx.save();
+          ctx.rotate(hAng);
+          ctx.beginPath();
+          ctx.moveTo(-18, -7);
+          ctx.lineTo(106, -4);
+          ctx.lineTo(122, 0);
+          ctx.lineTo(106, 4);
+          ctx.lineTo(-18, 7);
+          ctx.closePath();
+          ctx.fillStyle = '#f8fafc';
+          ctx.fill();
+          ctx.fillStyle = '#67e8f9';
+          ctx.fillRect(26, -2, 68, 4);
+          ctx.restore();
+
+          // Minute Hand
+          const mAng = (10 / 60) * Math.PI * 2 - Math.PI / 2 + t * 0.08;
+          ctx.save();
+          ctx.rotate(mAng);
+          ctx.beginPath();
+          ctx.moveTo(-22, -5);
+          ctx.lineTo(158, -3);
+          ctx.lineTo(176, 0);
+          ctx.lineTo(158, 3);
+          ctx.lineTo(-22, 5);
+          ctx.closePath();
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.fillStyle = '#67e8f9';
+          ctx.fillRect(36, -1.6, 114, 3.2);
+          ctx.restore();
+
+          // Continuous 60fps Sweeping Gold Second Hand
+          const sAng = ((t % 60) / 60) * Math.PI * 2 - Math.PI / 2 + 1.2;
+          ctx.save();
+          ctx.rotate(sAng);
+          ctx.beginPath();
+          ctx.moveTo(-42, -1.5);
+          ctx.lineTo(186, -0.8);
+          ctx.lineTo(186, 0.8);
+          ctx.lineTo(-42, 1.5);
+          ctx.closePath();
+          ctx.fillStyle = '#e5b968';
+          ctx.fill();
+          ctx.restore();
+
+          // Center Pinion Cap
+          ctx.beginPath();
+          ctx.arc(0, 0, 11, 0, Math.PI * 2);
+          ctx.fillStyle = '#e5b968';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#07080d';
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        // 7. Domed Sapphire Crystal Glare Sweep
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, 206, 0, Math.PI * 2);
+        ctx.clip();
+        const sweepPos = ((t * 0.38) % 1) * 900 - 450;
+        const glare = ctx.createLinearGradient(sweepPos - 140, -220, sweepPos + 140, 220);
+        glare.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        glare.addColorStop(0.5, 'rgba(255, 255, 255, 0.14)');
+        glare.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = glare;
+        ctx.fillRect(-220, -220, 440, 440);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      function renderBackground(t) {
+        ctx.clearRect(0, 0, W, H);
+
+        // Deep Charcoal Studio Backdrop
+        const bg = ctx.createRadialGradient(W * 0.55, H * 0.45, 50, W * 0.5, H * 0.5, 1280);
+        bg.addColorStop(0, '#161822');
+        bg.addColorStop(0.55, '#090a0f');
+        bg.addColorStop(1, '#040507');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle Gold Dust Motes
+        ctx.save();
+        for (const p of GOLD_DUST) {
+          const x = ((p.x + p.vx * t) % W + W) % W;
+          const y = ((p.y + p.vy * t) % H + H) % H;
+          const alpha = 0.12 + 0.35 * (0.5 + 0.5 * Math.sin(t * 2.5 + p.phase));
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = '#e5b968';
+          ctx.beginPath();
+          ctx.arc(x, y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // ================= MASTER SEEK RENDERER =================
+      function renderAt(tSec) {
+        const t = clamp(Number(tSec) || 0, 0, DURATION_SEC);
+
+        renderBackground(t);
+        drawWatch(t);
+
+        cornerSec.textContent = `${t.toFixed(2)}S`;
+
+        // ================= ACT 1 (0.00s - 2.55s) =================
+        const a1Out = easeInExpo(seg(t, 2.0, 2.55));
+        const a1Vis = t < 2.6 ? 1 - a1Out : 0;
+        act1El.style.opacity = a1Vis;
+        if (a1Vis > 0.001) {
+          const kP = easeOutExpo(seg(t, 0.25, 0.95));
+          const tP = easeOutExpo(seg(t, 0.4, 1.2));
+          a1Kicker.style.opacity = kP;
+          a1Kicker.style.transform = `translate3d(0, ${lerp(28, 0, kP).toFixed(2)}px, 0)`;
+          a1Title.style.opacity = tP;
+          a1Title.style.transform = `translate3d(0, ${lerp(110, 0, tP).toFixed(2)}px, 0)`;
+        }
+
+        // ================= ACT 2: CALLOUTS (2.85s - 5.95s) =================
+        const a2In = seg(t, 2.85, 3.8);
+        const a2Out = easeInExpo(seg(t, 5.45, 5.95));
+        const a2Alpha = (a2In > 0 ? 1 : 0) * (1 - a2Out);
+        act2El.style.opacity = a2Alpha;
+
+        if (a2Alpha > 0.001) {
+          const l1P = easeOutCubic(seg(t, 3.05, 3.85));
+          const l2P = easeOutCubic(seg(t, 3.25, 4.05));
+          const l3P = easeOutCubic(seg(t, 3.45, 4.25));
+
+          line1.setAttribute('stroke-dashoffset', (320 * (1 - l1P)).toFixed(2));
+          line2.setAttribute('stroke-dashoffset', (380 * (1 - l2P)).toFixed(2));
+          line3.setAttribute('stroke-dashoffset', (320 * (1 - l3P)).toFixed(2));
+
+          dot1.style.opacity = clamp(l1P * 3, 0, 1);
+          dot2.style.opacity = clamp(l2P * 3, 0, 1);
+          dot3.style.opacity = clamp(l3P * 3, 0, 1);
+
+          const c1P = easeOutExpo(seg(t, 3.4, 4.15));
+          const c2P = easeOutExpo(seg(t, 3.6, 4.35));
+          const c3P = easeOutExpo(seg(t, 3.8, 4.55));
+
+          cLeftTop.style.opacity = c1P;
+          cLeftTop.style.transform = `translate3d(${lerp(-35, 0, c1P).toFixed(2)}px, 0, 0)`;
+          cLeftBot.style.opacity = c2P;
+          cLeftBot.style.transform = `translate3d(${lerp(-35, 0, c2P).toFixed(2)}px, 0, 0)`;
+          cRightTop.style.opacity = c3P;
+          cRightTop.style.transform = `translate3d(${lerp(35, 0, c3P).toFixed(2)}px, 0, 0)`;
+        }
+
+        // ================= ACT 3: LUXURY STATEMENT (5.90s - 8.05s) =================
+        const a3In = seg(t, 5.9, 6.6);
+        const a3Out = easeInExpo(seg(t, 7.5, 8.05));
+        const a3Vis = t >= 5.9 && t <= 8.1 ? 1 - a3Out : 0;
+        act3El.style.opacity = a3Vis;
+
+        if (a3Vis > 0.001) {
+          const topP = easeOutExpo(seg(t, 5.95, 6.7));
+          const mainP = easeOutExpo(seg(t, 6.1, 6.9));
+          const ruleP = easeOutExpo(seg(t, 6.25, 7.05));
+
+          a3Top.style.opacity = topP;
+          a3Top.style.transform = `translate3d(0, ${lerp(42, 0, topP).toFixed(2)}px, 0)`;
+          a3Main.style.opacity = mainP;
+          a3Main.style.transform = `translate3d(0, ${lerp(130, 0, mainP).toFixed(2)}px, 0) scale(${lerp(0.95, 1, mainP).toFixed(4)})`;
+          a3Rule.style.transform = `scaleX(${ruleP.toFixed(4)})`;
+        }
+
+        // ================= ACT 4: BRAND HERO LOCKUP (7.85s - 10.00s) =================
+        const a4Start = seg(t, 7.85, 8.3);
+        act4El.style.opacity = a4Start > 0 ? 1 : 0;
+
+        if (a4Start > 0) {
+          const sP = easeOutExpo(seg(t, 7.95, 8.55));
+          const bP = easeOutExpo(seg(t, 8.1, 8.85));
+          const mP = easeOutExpo(seg(t, 8.28, 9.0));
+          const dP = easeOutExpo(seg(t, 8.4, 9.15));
+          const spP = easeOutExpo(seg(t, 8.6, 9.35));
+
+          a4Series.style.opacity = sP;
+          a4Series.style.transform = `translate3d(0, ${lerp(24, 0, sP).toFixed(2)}px, 0)`;
+
+          a4Brand.style.opacity = bP;
+          a4Brand.style.transform = `translate3d(${lerp(-60, 0, bP).toFixed(2)}px, 0, 0)`;
+
+          a4Model.style.opacity = mP;
+          a4Model.style.transform = `translate3d(${lerp(-40, 0, mP).toFixed(2)}px, 0, 0)`;
+
+          a4Divider.style.transform = `scaleX(${dP.toFixed(4)})`;
+
+          a4Specs.style.opacity = spP;
+          a4Specs.style.transform = `translate3d(0, ${lerp(28, 0, spP).toFixed(2)}px, 0)`;
+        }
+      }
+
+      // ================= MF MOTION GEN 2.0 CONTRACT =================
+      window.__hf = {
+        duration: DURATION_SEC,
+        seek: (tSec) => renderAt(tSec)
+      };
+
+      window.__timelines = {
+        main: {
+          duration: () => DURATION_SEC,
+          seek: (tSec) => renderAt(tSec)
+        }
+      };
+
+      renderAt(0);
+    })();
+  </script>
+</body>
+</html>

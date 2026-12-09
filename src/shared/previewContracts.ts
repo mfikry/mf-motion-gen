@@ -93,6 +93,8 @@ export const IPC_CHANNELS = {
   copyMachineCode: "studio:licensing:copyMachineCode",
   copyAdminWhatsapp: "studio:licensing:copyAdminWhatsapp",
   openAdminWhatsapp: "studio:licensing:openAdminWhatsapp",
+  listShowcaseItems: "studio:showcase:list",
+  openShowcaseItem: "studio:showcase:open",
   eventPreviewStatus: "studio:eventPreviewStatus",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
@@ -316,7 +318,25 @@ export interface ImportProjectPromptResult {
   restoredExportSettings?: ProjectExportSettings;
   dependencyStatus?: CompositionDependencyStatus;
   needsDependencyResolution?: boolean;
+  isShowcase?: boolean;
+  showcaseFileName?: string;
   error?: string;
+}
+
+export interface ShowcaseItemDto {
+  fileName: string;
+  stem: string;
+  title: string;
+  isDefault: boolean;
+  width: number | null;
+  height: number | null;
+  durationSec: number | null;
+  fpsLabel: string | null;
+}
+
+export interface ShowcaseCatalogResult {
+  defaultItem: ShowcaseItemDto | null;
+  galleryItems: ShowcaseItemDto[];
 }
 
 export interface RuntimeInfoSnapshot {

@@ -34,6 +34,7 @@ import {
   type SaveProjectResult,
   type SessionIdPayload,
   type SessionRenderRequestPayload,
+  type ShowcaseCatalogResult,
   type SwitchCompositionResult,
   type ViewportScaleMode,
 } from "../../shared/previewContracts.js";
@@ -69,6 +70,11 @@ import {
   ProjectWorkspaceManager,
   type PendingCandidateBatch,
 } from "../project/projectWorkspaceManager.js";
+import {
+  DEFAULT_SHOWCASE_FILENAME,
+  listShowcaseItems,
+  resolveShowcaseTargetForOpen,
+} from "../showcase/showcaseService.js";
 import { RenderCoordinator } from "../render/renderCoordinator.js";
 import {
   BatchRenderOrchestrator,
@@ -2312,6 +2318,102 @@ export function registerStudioIpcHandlers(
     await shell.openExternal(`${ADMIN_WHATSAPP_WA_URL}?text=${msg}`);
     return { ok: true };
   });
+
+  ipcMain.handle(IPC_CHANNELS.listShowcaseItems, async (event): Promise<ShowcaseCatalogResult> => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    assertLicenseUnlocked();
+    const { defaultItem, galleryItems } = listShowcaseItems();
+    const toDto = (x: NonNullable<typeof defaultItem>) => ({
+      fileName: x.fileName,
+      stem: x.stem,
+      title: x.title,
+      isDefault: x.isDefault,
+      width: x.width,
+      height: x.height,
+      durationSec: x.durationSec,
+      fpsLabel: x.fpsLabel,
+    });
+    return {
+      defaultItem: defaultItem ? toDto(defaultItem) : null,
+      galleryItems: galleryItems.map(toDto),
+    };
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.openShowcaseItem,
+    async (event, payload: unknown): Promise<ImportProjectPromptResult> => {
+      assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+      assertLicenseUnlocked();
+      const rawName =
+        payload && typeof payload === "object" && typeof (payload as Record<string, unknown>).fileName === "string"
+          ? ((payload as Record<string, unknown>).fileName as string).trim()
+          : "";
+      const fileName = rawName || DEFAULT_SHOWCASE_FILENAME;
+      const target = resolveShowcaseTargetForOpen(fileName);
+      if (!target) {
+        return {
+          canceled: false,
+          ok: false,
+          isShowcase: true,
+          showcaseFileName: fileName,
+          error: UI_STRINGS.topBar.showcaseNotFound,
+        };
+      }
+
+      let res: ImportProjectPromptResult =
+        target.kind === "dir"
+          ? await importProjectFromFolder(target.dirPath, false)
+          : await importBatchHtmlFiles([target.filePath], false);
+
+      // Trusted auto-approve for external Google Fonts / passive assets ONLY inside built-in contoh-hasil/
+      const compId =
+        workspaceManager.getActiveComposition()?.compositionId ?? res.workspace?.activeCompositionId;
+      if (compId) {
+        const extState = workspaceManager.getExternalConsentState(compId);
+        if (extState && extState.pendingCandidates.length > 0) {
+          const approvedHosts: ProjectExternalAllowlistEntry[] = extState.pendingCandidates.map((c) => ({
+            hostname: c.hostname,
+            scheme: "https:",
+            port: 443,
+            allowedResourceTypes: c.resourceTypes,
+            userApprovedAtIso: new Date().toISOString(),
+          }));
+          const snapRes = await workspaceManager.approveAndSnapshotExternalAssets({
+            compositionId: compId,
+            approvedHosts,
+            persistConsent: false,
+            previewManager,
+            hasPendingOrActiveRender: (projectId, cid) =>
+              renderQueue.hasPendingOrActiveForScope(projectId, cid),
+            testFetcherOverrides: testExternalSnapshotOverride ?? undefined,
+          });
+          if (snapRes.ok) {
+            const activeComp = workspaceManager.getActiveComposition();
+            res = {
+              canceled: false,
+              ok: true,
+              session: snapRes.session ?? previewManager.getActiveSessionInfo() ?? undefined,
+              workspace: snapRes.workspace ?? workspaceManager.getSnapshot() ?? undefined,
+              project: workspaceManager.getProjectSummary(false) ?? undefined,
+              restoredExportSettings: activeComp?.exportSettings,
+              dependencyStatus:
+                snapRes.dependencyStatus ??
+                workspaceManager.getCompositionDependencyStatus(compId, false) ??
+                undefined,
+            };
+          }
+        }
+      }
+
+      projectDirty = false;
+      emitWorkspaceUpdated();
+      return {
+        ...res,
+        isShowcase: true,
+        showcaseFileName: target.item.fileName,
+      };
+    }
+  );
 
   return {
     createPastedHtmlSession,

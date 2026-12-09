@@ -291,6 +291,122 @@ export async function runElectronVerification({
     }
   }
 
+  // 1c. Verify 2.1.4 built-in Showcase auto-played default_preview.html offline without manual approval
+  //     AND TopBar "Contoh Hasil" menu lists contoh1..4 (excluding default_preview.html) and opens contoh3 cleanly
+  let showcaseDefaultState = null;
+  for (let i = 0; i < 40; i++) {
+    await sleep(150);
+    showcaseDefaultState = await studioWindow.webContents.executeJavaScript(`(async () => {
+      const ui = window.__mfWorkbenchUi.getState();
+      const dep = ui.dependencyStatus;
+      const compStateText = document.getElementById("chipCompositionState")?.textContent ?? "";
+      const approveBtnHidden = Boolean(document.getElementById("btnApproveExternalSnapshots")?.classList.contains("hidden"));
+      const approveAllBtnHidden = Boolean(document.getElementById("btnApproveAllExternalSnapshots")?.classList.contains("hidden"));
+      return {
+        sessionId: ui.sessionId,
+        isShowcaseMode: ui.isShowcaseMode,
+        showcaseItemsCount: ui.showcaseItemsCount,
+        chipProjectStatusText: ui.chipProjectStatusText,
+        compStateText,
+        approveBtnHidden,
+        approveAllBtnHidden,
+        totalFrames: ui.totalFrames,
+        pendingExternalCount: dep?.externalDependencies?.length ?? 0,
+        inspName: document.getElementById("inspName")?.textContent ?? "",
+      };
+    })()`);
+    if (showcaseDefaultState.sessionId && showcaseDefaultState.isShowcaseMode && showcaseDefaultState.compStateText === "Preview Terisolasi") break;
+  }
+  assert.ok(showcaseDefaultState?.sessionId, "Default showcase must auto-load after unlock");
+  assert.equal(showcaseDefaultState.isShowcaseMode, true, "Startup preview must run in showcase mode");
+  assert.equal(showcaseDefaultState.chipProjectStatusText, "✨ Contoh Animasi");
+  assert.equal(showcaseDefaultState.compStateText, "Preview Terisolasi");
+  assert.ok(showcaseDefaultState.totalFrames > 0, "default_preview.html must have playable duration frames");
+  assert.equal(showcaseDefaultState.pendingExternalCount, 0, "default_preview.html must have zero pending external CDN dependencies");
+  assert.equal(showcaseDefaultState.approveBtnHidden, true, "default_preview.html must NOT require Approve & Snapshot Offline click");
+  assert.equal(showcaseDefaultState.approveAllBtnHidden, true);
+
+  // Resize to narrow non-fullscreen window (~1080x740) so TopBar wraps to 2 rows, matching real user desktop layout
+  studioWindow.setSize(1080, 740);
+  await sleep(200);
+  await studioWindow.webContents.executeJavaScript(`document.getElementById("btnShowcaseMenu").click()`);
+  await sleep(150);
+  const showcaseMenuDom = await studioWindow.webContents.executeJavaScript(`(() => {
+    const popEl = document.getElementById("showcaseMenuPop");
+    const popRect = popEl?.getBoundingClientRect();
+    const popHidden = Boolean(popEl?.classList.contains("hidden"));
+    const items = Array.from(document.querySelectorAll("#listShowcaseItems button[data-showcase-file]"))
+      .map((el) => el.getAttribute("data-showcase-file") || "");
+    const tutText = (document.getElementById("btnTutorial")?.textContent ?? "").trim();
+    const menuBtnText = (document.getElementById("btnShowcaseMenu")?.textContent ?? "").trim();
+    return {
+      popHidden,
+      items,
+      tutText,
+      menuBtnText,
+      popLeft: popRect?.left ?? -1,
+      popRight: popRect?.right ?? -1,
+      winWidth: window.innerWidth,
+    };
+  })()`);
+  assert.equal(showcaseMenuDom.popHidden, false, "Clicking Contoh Animasi must open showcase popover");
+  assert.equal(showcaseMenuDom.tutText, "", "#btnTutorial must render icon-only without '? Tutorial' text");
+  assert.equal(showcaseMenuDom.menuBtnText, "Contoh Animasi ▾");
+  assert.ok(
+    showcaseMenuDom.popLeft >= 4 && showcaseMenuDom.popRight <= showcaseMenuDom.winWidth - 4,
+    `Showcase popover must NOT clip outside non-fullscreen window (${showcaseMenuDom.popLeft}..${showcaseMenuDom.popRight} vs winWidth=${showcaseMenuDom.winWidth})`
+  );
+  assert.equal(
+    showcaseMenuDom.items.some((f) => f.toLowerCase() === "default_preview.html"),
+    false,
+    "Contoh Animasi gallery menu must exclude default_preview.html"
+  );
+  assert.ok(showcaseMenuDom.items.includes("contoh1.html"), "Gallery menu must include contoh1.html");
+  assert.ok(showcaseMenuDom.items.includes("contoh3.html"), "Gallery menu must include contoh3.html");
+
+  await studioWindow.webContents.executeJavaScript(
+    `document.querySelector('#listShowcaseItems button[data-showcase-file="contoh3.html"]').click()`
+  );
+  studioWindow.setSize(1280, 780);
+  let showcaseGalleryState = null;
+  for (let i = 0; i < 40; i++) {
+    await sleep(150);
+    showcaseGalleryState = await studioWindow.webContents.executeJavaScript(`(() => {
+      const ui = window.__mfWorkbenchUi.getState();
+      const dep = ui.dependencyStatus;
+      const inspName = document.getElementById("inspName")?.textContent ?? "";
+      const approveBtnHidden = Boolean(document.getElementById("btnApproveExternalSnapshots")?.classList.contains("hidden"));
+      const approveAllBtnHidden = Boolean(document.getElementById("btnApproveAllExternalSnapshots")?.classList.contains("hidden"));
+      return {
+        sessionId: ui.sessionId,
+        isShowcaseMode: ui.isShowcaseMode,
+        inspName,
+        approveBtnHidden,
+        approveAllBtnHidden,
+        pendingExternalCount: dep?.externalDependencies?.length ?? 0,
+        compStateText: document.getElementById("chipCompositionState")?.textContent ?? "",
+      };
+    })()`);
+    if (
+      showcaseGalleryState.sessionId &&
+      showcaseGalleryState.sessionId !== showcaseDefaultState.sessionId &&
+      showcaseGalleryState.isShowcaseMode &&
+      showcaseGalleryState.compStateText === "Preview Terisolasi"
+    ) {
+      break;
+    }
+  }
+  assert.notEqual(
+    showcaseGalleryState?.sessionId,
+    showcaseDefaultState.sessionId,
+    "Clicking contoh3.html must open a fresh showcase preview session"
+  );
+  assert.equal(showcaseGalleryState.isShowcaseMode, true);
+  assert.equal(showcaseGalleryState.compStateText, "Preview Terisolasi");
+  assert.equal(showcaseGalleryState.pendingExternalCount, 0, "contoh3.html must have zero pending external CDN dependencies");
+  assert.equal(showcaseGalleryState.approveBtnHidden, true, "contoh3.html must NOT require Approve & Snapshot Offline click");
+  assert.equal(showcaseGalleryState.approveAllBtnHidden, true);
+
   // 2. Paste HTML using bundled catalog dependency (animejs@3.2.2 CDN ref -> Resolve Offline)
   //    + window.__timelines.main / window.__hf so deterministic timeline & Export Parity run cleanly
   const pastedHtml = `<!doctype html>
@@ -468,6 +584,9 @@ export async function runElectronVerification({
         appPath,
         resourcesPath,
         depCatalogResolved: true,
+        showcaseDefaultAutoLoaded: Boolean(showcaseDefaultState?.isShowcaseMode),
+        showcaseGalleryItems: showcaseMenuDom.items,
+        showcaseContoh3AutoApproved: Boolean(showcaseGalleryState?.isShowcaseMode && showcaseGalleryState?.approveBtnHidden),
         parityGateStatus: parityRes.parityEvidence?.gateStatus,
         exportedMp4Bytes: fs.statSync(exportedMp4Path).size,
         mfprojBytes: fs.statSync(outMfproj).size,

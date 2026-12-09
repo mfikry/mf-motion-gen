@@ -165,6 +165,49 @@ export function resolveBundledCatalogDir(options: RuntimePathOptions = {}): stri
   return candidates[0];
 }
 
+export interface ShowcaseResourcePaths {
+  rawDir: string;
+  preMaterializedDir: string;
+}
+
+export function resolveShowcasePaths(options: RuntimePathOptions = {}): ShowcaseResourcePaths {
+  const env = options.env ?? process.env;
+  const repoRoot = options.repoRoot ?? defaultRepoRoot;
+  const procResources = options.resourcesPath ?? getProcessResourcesPath();
+
+  const rawCandidates = [
+    env.MF_SHOWCASE_DIR?.trim() ? path.resolve(env.MF_SHOWCASE_DIR.trim()) : "",
+    procResources ? path.join(procResources, "contoh-hasil") : "",
+    path.join(repoRoot, "contoh-hasil"),
+    path.resolve(process.cwd(), "contoh-hasil"),
+  ].filter(Boolean);
+
+  const preCandidates = [
+    env.MF_SHOWCASE_DIR?.trim() ? path.resolve(env.MF_SHOWCASE_DIR.trim()) : "",
+    procResources ? path.join(procResources, "contoh-hasil") : "",
+    path.join(repoRoot, "build-resources", "showcase"),
+    path.resolve(process.cwd(), "build-resources", "showcase"),
+  ].filter(Boolean);
+
+  const pickExistingDir = (list: string[]): string => {
+    for (const dir of list) {
+      try {
+        if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+          return dir;
+        }
+      } catch {
+        // Ignore unreadable dir
+      }
+    }
+    return list[0];
+  };
+
+  return {
+    rawDir: pickExistingDir(rawCandidates),
+    preMaterializedDir: pickExistingDir(preCandidates),
+  };
+}
+
 export function buildWorkerRuntimeEnv(
   baseEnv: NodeJS.ProcessEnv = process.env,
   options: RuntimePathOptions = {}

@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0" />
+  <title>Pure Visual Kinetic Symphony</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #04050a;
+    }
+
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #04050a;
+    }
+
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      display: block;
+    }
+
+    #main-canvas { z-index: 2; }
+
+    .layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    /* Act 2: Kinetic Glass Louvers */
+    #louvers-layer {
+      z-index: 8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .louver {
+      position: absolute;
+      width: 110px;
+      height: 520px;
+      border-radius: 999px;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.02));
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      backdrop-filter: blur(16px);
+    }
+
+    /* Act 3: Diamond Portal Bloom */
+    #bloom-layer {
+      z-index: 15;
+      background: radial-gradient(circle at 50% 50%, #100824 0%, #05050a 75%);
+    }
+
+    #bloom-canvas {
+      z-index: 16;
+    }
+
+    /* Subtle Cinematic Vignette */
+    .vignette {
+      z-index: 30;
+      background: radial-gradient(circle at 50% 50%, rgba(4, 5, 10, 0) 50%, rgba(2, 3, 6, 0.78) 100%);
+    }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="10" data-width="1920" data-height="1080" data-fps="60">
+    <canvas id="main-canvas" width="1920" height="1080"></canvas>
+
+    <!-- Symmetrical Glassmorphic Louver Blades (No Text) -->
+    <div id="louvers-layer" class="layer">
+      <div class="louver" id="lv-0"></div>
+      <div class="louver" id="lv-1"></div>
+      <div class="louver" id="lv-2"></div>
+      <div class="louver" id="lv-3"></div>
+      <div class="louver" id="lv-4"></div>
+      <div class="louver" id="lv-5"></div>
+    </div>
+
+    <!-- Diamond Portal Spirograph Bloom Layer -->
+    <div id="bloom-layer" class="layer">
+      <canvas id="bloom-canvas" width="1920" height="1080"></canvas>
+    </div>
+
+    <div class="layer vignette"></div>
+  </div>
+
+  <script>
+    (() => {
+      const DURATION_SEC = 10;
+      const W = 1920;
+      const H = 1080;
+      const CX = W * 0.5;
+      const CY = H * 0.5;
+
+      // ================= DETERMINISTIC MATH & EASING =================
+      const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const seg = (t, s, e) => clamp((t - s) / (e - s), 0, 1);
+
+      const easeOutExpo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
+      const easeInExpo = (x) => (x <= 0 ? 0 : Math.pow(2, 10 * x - 10));
+      const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+      const easeInOutQuart = (x) => (x < 0.5 ? 8 * x * x * x * x : 1 - Math.pow(-2 * x + 2, 4) / 2);
+      const springOut = (x, decay = 5.8, freq = 12) => {
+        if (x <= 0) return 0;
+        if (x >= 1) return 1;
+        return 1 - Math.exp(-decay * x) * Math.cos(freq * x);
+      };
+
+      // Seeded PRNG (Mulberry32)
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const rand = mulberry32(420691);
+
+      // Deterministic Star / Aurora Motes
+      const MOTES = Array.from({ length: 130 }, () => ({
+        angle: rand() * Math.PI * 2,
+        dist: 120 + rand() * 980,
+        size: 1 + rand() * 2.6,
+        speed: (rand() - 0.5) * 0.25,
+        phase: rand() * Math.PI * 2,
+        hue: Math.floor(lerp(165, 330, rand()))
+      }));
+
+      // 3D Twisted Torus Ribbon Points
+      const TORUS_COUNT = 260;
+
+      // ================= DOM REFS =================
+      const mainCanvas = document.getElementById('main-canvas');
+      const mCtx = mainCanvas.getContext('2d');
+
+      const bloomLayer = document.getElementById('bloom-layer');
+      const bloomCanvas = document.getElementById('bloom-canvas');
+      const bCtx = bloomCanvas.getContext('2d');
+
+      const louversLayer = document.getElementById('louvers-layer');
+      const louvers = [0, 1, 2, 3, 4, 5].map((i) => document.getElementById(`lv-${i}`));
+
+      // ================= ACT 1: OPTICAL APERTURE & PENDULUM WAVE =================
+      function drawPendulumAndAperture(ctx, t) {
+        const a1In = easeOutExpo(seg(t, 0.0, 0.85));
+        const a1Out = easeInExpo(seg(t, 2.05, 2.65));
+        const alpha = a1In * (1 - a1Out);
+        if (alpha <= 0.001) return;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.globalCompositeOperation = 'lighter';
+
+        // Concentric Optical Rings
+        for (let r = 0; r < 6; r++) {
+          const ringScale = lerp(0.2, 1, easeOutExpo(seg(t, r * 0.06, 0.9 + r * 0.08)));
+          const rad = (110 + r * 72) * ringScale * lerp(1, 1.45, a1Out);
+          const rot = t * (r % 2 === 0 ? 0.55 : -0.72) + r * 0.6;
+
+          ctx.save();
+          ctx.translate(CX, CY);
+          ctx.rotate(rot);
+          ctx.strokeStyle = r % 2 === 0 ? 'rgba(0, 245, 212, 0.42)' : 'rgba(157, 78, 221, 0.42)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([45 + r * 14, 24 + r * 8]);
+          ctx.beginPath();
+          ctx.arc(0, 0, rad, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 24 Harmonic Pendulum Wave Orbs
+        const orbCount = 24;
+        const span = 1280;
+        for (let i = 0; i < orbCount; i++) {
+          const u = i / (orbCount - 1);
+          const x = CX - span * 0.5 + u * span;
+          const freq = 2.4 + i * 0.24;
+          const amp = 240 * Math.sin(u * Math.PI * 0.85 + 0.24) * a1In;
+          const y = CY + Math.sin(t * freq * Math.PI * 0.5) * amp;
+
+          const hue = lerp(165, 325, u);
+          // Vertical tether filament
+          ctx.strokeStyle = `hsla(${hue}, 95%, 65%, 0.16)`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(x, CY);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+
+          // Glowing Orb
+          const orbR = 9 + 6 * Math.abs(Math.cos(t * freq * Math.PI * 0.5));
+          const grad = ctx.createRadialGradient(x, y, 0, x, y, orbR * 2.4);
+          grad.addColorStop(0, '#ffffff');
+          grad.addColorStop(0.35, `hsla(${hue}, 100%, 64%, 0.9)`);
+          grad.addColorStop(1, `hsla(${hue}, 100%, 50%, 0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(x, y, orbR * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      // ================= ACT 2: 3D TWISTED TORUS RIBBON =================
+      function draw3DTorus(ctx, t) {
+        const tIn = easeOutExpo(seg(t, 2.15, 2.95));
+        const tOut = easeInExpo(seg(t, 5.2, 5.75));
+        const alpha = tIn * (1 - tOut);
+        if (alpha <= 0.001) return;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.globalCompositeOperation = 'lighter';
+
+        const majorR = lerp(120, 235, tIn);
+        const minorR = lerp(35, 88, tIn);
+        const rotY = t * 0.9;
+        const rotX = t * 0.55 + 0.5;
+        const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+        const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+        const pts = [];
+        for (let i = 0; i < TORUS_COUNT; i++) {
+          const u = (i / TORUS_COUNT) * Math.PI * 2;
+          const v = u * 7 + t * 2.6;
+          const x0 = (majorR + minorR * Math.cos(v)) * Math.cos(u);
+          const y0 = (majorR + minorR * Math.cos(v)) * Math.sin(u);
+          const z0 = minorR * Math.sin(v);
+
+          // Rotate 3D
+          const x1 = x0 * cosY - z0 * sinY;
+          const z1 = x0 * sinY + z0 * cosY;
+          const y2 = y0 * cosX - z1 * sinX;
+          const z2 = y0 * sinX + z1 * cosX;
+
+          const fov = 760;
+          const depth = fov / (fov + z2 + 260);
+          pts.push({
+            x: CX + x1 * depth,
+            y: CY + y2 * depth,
+            depth,
+            u: i / TORUS_COUNT
+          });
+        }
+
+        for (let i = 0; i < TORUS_COUNT; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % TORUS_COUNT];
+          const c = pts[(i + 19) % TORUS_COUNT];
+          const hue = (a.u * 260 + t * 50) % 360;
+
+          ctx.strokeStyle = `hsla(${hue}, 95%, 64%, ${clamp(a.depth * 0.72, 0.15, 0.9)})`;
+          ctx.lineWidth = 2.6 * a.depth;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+
+          if (i % 3 === 0) {
+            ctx.strokeStyle = `hsla(${(hue + 60) % 360}, 90%, 70%, 0.14)`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(c.x, c.y);
+            ctx.stroke();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // ================= ACT 3: ADDITIVE SPIROGRAPH BLOOM =================
+      function drawSpirographBloom(ctx, t) {
+        ctx.clearRect(0, 0, W, H);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        const localT = t - 5.4;
+        const petalLayers = 18;
+        const steps = 160;
+
+        for (let l = 0; l < petalLayers; l++) {
+          const frac = l / (petalLayers - 1);
+          const hue = (175 + frac * 170 + localT * 45) % 360;
+          const baseR = lerp(80, 440, frac) * (0.88 + 0.12 * Math.sin(localT * 3 + frac * 4));
+          const twist = localT * (l % 2 === 0 ? 0.45 : -0.35) + l * 0.18;
+
+          ctx.beginPath();
+          for (let i = 0; i <= steps; i++) {
+            const theta = (i / steps) * Math.PI * 2;
+            const r =
+              baseR *
+              (1 +
+                0.28 * Math.cos(6 * theta + twist) +
+                0.14 * Math.sin(12 * theta - localT * 2.4));
+            const x = CX + Math.cos(theta) * r;
+            const y = CY + Math.sin(theta) * r;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+
+          ctx.strokeStyle = `hsla(${hue}, 96%, 64%, ${0.22 + (1 - frac) * 0.35})`;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        }
+
+        // Central Pulsing Star Core
+        const coreR = 95 + 18 * Math.sin(localT * 5);
+        const coreGrad = ctx.createRadialGradient(CX, CY, 0, CX, CY, coreR * 2.2);
+        coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+        coreGrad.addColorStop(0.28, 'rgba(0, 245, 212, 0.75)');
+        coreGrad.addColorStop(0.65, 'rgba(157, 78, 221, 0.35)');
+        coreGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(CX, CY, coreR * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // ================= ACT 4: ECLIPSE SINGULARITY & AURORA CORONA =================
+      function drawEclipseSingularity(ctx, t) {
+        const eIn = easeOutExpo(seg(t, 7.65, 8.6));
+        if (eIn <= 0.001) return;
+
+        ctx.save();
+        ctx.globalAlpha = eIn;
+
+        const coronaR = lerp(80, 235, eIn);
+
+        // Swirling Aurora Plasma Ribbons
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let w = 0; w < 9; w++) {
+          const hue = lerp(165, 340, w / 8);
+          const rot = t * (0.4 + w * 0.08) + w * 0.7;
+          ctx.save();
+          ctx.translate(CX, CY);
+          ctx.rotate(rot);
+
+          ctx.beginPath();
+          for (let i = 0; i <= 120; i++) {
+            const a = (i / 120) * Math.PI * 2;
+            const wave = Math.sin(a * 4 + t * 3.2 + w) * 18 + Math.cos(a * 7 - t * 2.1) * 9;
+            const rx = (coronaR + 36 + w * 14 + wave) * 1.12;
+            const ry = (coronaR + 24 + w * 12 + wave) * 0.92;
+            const x = Math.cos(a) * rx;
+            const y = Math.sin(a) * ry;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = `hsla(${hue}, 100%, 66%, 0.46)`;
+          ctx.lineWidth = 3.2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Orbiting Luminous Micro-Moons
+        for (let m = 0; m < 4; m++) {
+          const orbitR = coronaR + 125 + m * 48;
+          const ang = t * (0.9 - m * 0.16) + m * 1.57;
+          const mx = CX + Math.cos(ang) * orbitR * 1.18;
+          const my = CY + Math.sin(ang) * orbitR * 0.76;
+          const moonGrad = ctx.createRadialGradient(mx, my, 0, mx, my, 24);
+          moonGrad.addColorStop(0, '#ffffff');
+          moonGrad.addColorStop(0.4, m % 2 === 0 ? '#00f5d4' : '#ffb703');
+          moonGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = moonGrad;
+          ctx.beginPath();
+          ctx.arc(mx, my, 24, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Crisp Pitch-Black Eclipse Disc with Rim Light
+        const rimGrad = ctx.createRadialGradient(CX, CY, coronaR * 0.85, CX, CY, coronaR * 1.25);
+        rimGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+        rimGrad.addColorStop(0.78, 'rgba(0, 0, 0, 1)');
+        rimGrad.addColorStop(0.9, 'rgba(255, 255, 255, 0.92)');
+        rimGrad.addColorStop(0.96, 'rgba(0, 245, 212, 0.7)');
+        rimGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+        ctx.fillStyle = rimGrad;
+        ctx.beginPath();
+        ctx.arc(CX, CY, coronaR * 1.25, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(CX, CY, coronaR * 0.96, 0, Math.PI * 2);
+        ctx.fillStyle = '#030408';
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // ================= MASTER DETERMINISTIC RENDER =================
+      function renderAt(tSec) {
+        const t = clamp(Number(tSec) || 0, 0, DURATION_SEC);
+
+        // 1. Background & Ambient Motes on Main Canvas
+        mCtx.clearRect(0, 0, W, H);
+        const bg = mCtx.createRadialGradient(CX, CY, 40, CX, CY, 1180);
+        bg.addColorStop(0, '#12152b');
+        bg.addColorStop(0.55, '#070812');
+        bg.addColorStop(1, '#030307');
+        mCtx.fillStyle = bg;
+        mCtx.fillRect(0, 0, W, H);
+
+        // Ambient Rotating Star Motes
+        mCtx.save();
+        mCtx.globalCompositeOperation = 'lighter';
+        for (const mt of MOTES) {
+          const ang = mt.angle + t * mt.speed;
+          const x = CX + Math.cos(ang) * mt.dist;
+          const y = CY + Math.sin(ang) * mt.dist * 0.68;
+          const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 3 + mt.phase));
+          mCtx.fillStyle = `hsla(${mt.hue}, 95%, 70%, ${tw * 0.65})`;
+          mCtx.beginPath();
+          mCtx.arc(x, y, mt.size, 0, Math.PI * 2);
+          mCtx.fill();
+        }
+        mCtx.restore();
+
+        // Act 1
+        drawPendulumAndAperture(mCtx, t);
+
+        // Act 2: 3D Twisted Torus + Glass Louvers
+        draw3DTorus(mCtx, t);
+
+        const lIn = springOut(seg(t, 2.4, 3.35), 5.8, 11);
+        const lOut = easeInExpo(seg(t, 5.15, 5.7));
+        const lAlpha = clamp(seg(t, 2.4, 2.75) * (1 - lOut), 0, 1);
+        louversLayer.style.opacity = lAlpha;
+
+        if (lAlpha > 0.001) {
+          const offsets = [-680, -490, -320, 320, 490, 680];
+          const tilts = [-14, -8, -4, 4, 8, 14];
+          for (let i = 0; i < 6; i++) {
+            const x = offsets[i] * lIn * (1 + lOut * 0.45);
+            const y = Math.sin(t * 2.2 + i * 0.9) * 26;
+            const sc = lerp(0.55, 1 - Math.abs(offsets[i]) / 2400, lIn);
+            louvers[i].style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${(tilts[i] * lIn).toFixed(2)}deg) scale(${sc.toFixed(4)})`;
+          }
+        }
+
+        // Act 3: Diamond Portal Clip-Path & Spirograph Bloom (5.40s - 8.15s)
+        const portalOpen = easeInOutQuart(seg(t, 5.4, 6.15));
+        const portalClose = easeInExpo(seg(t, 7.65, 8.15));
+        const bVis = t >= 5.4 && t <= 8.18;
+
+        if (bVis) {
+          bloomLayer.style.opacity = 1 - portalClose;
+          const d = portalOpen * 110;
+          bloomLayer.style.clipPath = `polygon(50% ${(50 - d).toFixed(2)}%, ${(50 + d).toFixed(2)}% 50%, 50% ${(50 + d).toFixed(2)}%, ${(50 - d).toFixed(2)}% 50%)`;
+          drawSpirographBloom(bCtx, t);
+        } else {
+          bloomLayer.style.opacity = 0;
+          bloomLayer.style.clipPath = 'polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%)';
+        }
+
+        // Act 4: Eclipse Singularity (7.65s - 10.00s)
+        drawEclipseSingularity(mCtx, t);
+      }
+
+      // ================= MF MOTION GEN 2.0 CONTRACT =================
+      window.__hf = {
+        duration: DURATION_SEC,
+        seek: (tSec) => renderAt(tSec)
+      };
+
+      window.__timelines = {
+        main: {
+          duration: () => DURATION_SEC,
+          seek: (tSec) => renderAt(tSec)
+        }
+      };
+
+      renderAt(0);
+    })();
+  </script>
+</body>
+</html>

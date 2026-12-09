@@ -67,6 +67,8 @@ const CHANNELS = {
   copyMachineCode: "studio:licensing:copyMachineCode",
   copyAdminWhatsapp: "studio:licensing:copyAdminWhatsapp",
   openAdminWhatsapp: "studio:licensing:openAdminWhatsapp",
+  listShowcaseItems: "studio:showcase:list",
+  openShowcaseItem: "studio:showcase:open",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
   eventRenderComplete: "studio:eventRenderComplete",
@@ -281,6 +283,10 @@ contextBridge.exposeInMainWorld("mfStudio", {
     ipcRenderer.invoke(CHANNELS.copyAdminWhatsapp),
   openAdminWhatsapp: () =>
     ipcRenderer.invoke(CHANNELS.openAdminWhatsapp),
+  listShowcaseItems: () =>
+    ipcRenderer.invoke(CHANNELS.listShowcaseItems),
+  openShowcaseItem: (fileName?: string) =>
+    ipcRenderer.invoke(CHANNELS.openShowcaseItem, { fileName }),
   onWorkspaceUpdated: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventWorkspaceUpdated, cb),
   onBatchImportProgress: (cb: (ev: unknown) => void) =>

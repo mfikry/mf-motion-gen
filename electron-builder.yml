@@ -33,6 +33,8 @@ extraResources:
     to: GEMINI_AI_STUDIO_PROMPT_V2.md
   - from: icon.ico
     to: icon.ico
+  - from: build-resources/showcase
+    to: contoh-hasil
 win:
   icon: icon.ico
   target:

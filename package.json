@@ -1,6 +1,6 @@
 {
   "name": "mf-motion-gen-v2",
-  "version": "2.1.3",
+  "version": "2.1.4",
   "author": "MF Motion Gen Contributors",
   "private": true,
   "description": "MF Motion Gen 2.0 — Isolated HTML-to-video rendering studio",
@@ -10,7 +10,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node scripts/start-electron.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "package:prepare": "npm run build && node scripts/prepare-release-resources.mjs",
+    "prepare:showcase": "node scripts/prepare-showcase-snapshots.mjs",
+    "package:prepare": "npm run build && node scripts/prepare-release-resources.mjs && node scripts/prepare-showcase-snapshots.mjs",
     "package:dir": "npm run package:prepare && electron-builder --win dir --x64",
     "package:win": "npm run package:prepare && electron-builder --win --x64",
     "package:admin": "node scripts/package-license-admin.mjs",

@@ -11,7 +11,7 @@
  */
 
 export const UI_STRINGS = {
-  appName: "MF MOTION GEN 2.1.3",
+  appName: "MF MOTION GEN 2.1.4",
 
   // 1. TopBar & Status Project
   topBar: {
@@ -58,9 +58,17 @@ export const UI_STRINGS = {
     copyPromptCopiedBtn: "✓ Prompt Tersalin",
     copyPromptTooltip:
       "Salin instruksi prompt Gemini AI Studio V2.0 (khusus motion visual tanpa audio) ke clipboard",
-    tutorialBtn: "? Tutorial",
+    tutorialBtn: "?",
     tutorialTooltip: "Jalankan ulang panduan interaktif fitur MF Motion Gen",
     closeSessionBtn: "Tutup Sesi",
+    statusShowcaseDemo: "✨ Contoh Animasi",
+    showcaseMenuBtn: "Contoh Animasi ▾",
+    showcaseMenuTooltip: "Lihat daftar contoh animasi bawaan aplikasi (selain showcase utama)",
+    showcaseMenuHeader: "Contoh Animasi",
+    showcaseMenuSub: "Klik item untuk langsung preview tanpa setup manual",
+    showcaseDefaultBtn: "↺ Putar Showcase Utama",
+    showcaseEmptyList: "Belum ada file tambahan di folder contoh-hasil",
+    showcaseNotFound: "File contoh animasi tidak ditemukan.",
   },
 
   onboarding: {
@@ -96,7 +104,7 @@ export const UI_STRINGS = {
       },
       {
         title: "7. Simpan .mfproj & Ulangi Panduan Kapan Saja",
-        body: "Simpan seluruh komposisi dan aset snapshot ke 1 file project .mfproj portabel. Kapan pun ingin melihat ulang panduan ini, tinggal klik tombol '? Tutorial' di menu atas.",
+        body: "Simpan seluruh komposisi dan aset snapshot ke 1 file project .mfproj portabel. Kapan pun ingin melihat ulang panduan ini, tinggal klik tombol ikon tanda tanya (?) di menu atas.",
       },
     ],
   },

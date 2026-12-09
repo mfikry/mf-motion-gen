@@ -57,6 +57,8 @@ import type {
   RemoveCompositionResult,
   RuntimeInfoSnapshot,
   SaveProjectResult,
+  ShowcaseCatalogResult,
+  ShowcaseItemDto,
   SwitchCompositionResult,
   ViewportScaleMode,
 } from "../shared/previewContracts.js";
@@ -212,6 +214,8 @@ interface StudioBridge {
   onRuntimeTelemetry(cb: (snapshot: RuntimeTelemetrySnapshot) => void): () => void;
   onRenderLogUpdated(cb: (payload: { jobId: string; entry: RenderLogEntry }) => void): () => void;
   onLicenseStatusChanged(cb: (status: LicenseStatusSnapshot) => void): () => void;
+  listShowcaseItems(): Promise<ShowcaseCatalogResult>;
+  openShowcaseItem(fileName?: string): Promise<ImportProjectPromptResult>;
 }
 
 declare global {
@@ -239,6 +243,10 @@ const btnAddFolder = el<HTMLButtonElement>("btnAddFolder");
 const btnAddZip = el<HTMLButtonElement>("btnAddZip");
 const btnTogglePaste = el<HTMLButtonElement>("btnTogglePaste");
 const btnCopyPrompt = el<HTMLButtonElement>("btnCopyPrompt");
+const btnShowcaseMenu = el<HTMLButtonElement>("btnShowcaseMenu");
+const showcaseMenuPop = el("showcaseMenuPop");
+const listShowcaseItemsEl = el("listShowcaseItems");
+const btnOpenDefaultShowcase = el<HTMLButtonElement>("btnOpenDefaultShowcase");
 const btnTutorial = el<HTMLButtonElement>("btnTutorial");
 const btnCloseSession = el<HTMLButtonElement>("btnCloseSession");
 
@@ -523,6 +531,9 @@ interface WorkbenchState {
   pendingCandidates: HtmlCandidateEntry[];
   project: ProjectSessionSummary | null;
   runtimeInfo: RuntimeInfoSnapshot | null;
+  isShowcaseMode: boolean;
+  showcaseItems: ShowcaseItemDto[];
+  showcaseDefaultAvailable: boolean;
   isDirty: boolean;
   isDisposed: boolean;
 }
@@ -574,6 +585,9 @@ const state: WorkbenchState = {
   pendingCandidates: [],
   project: null,
   runtimeInfo: null,
+  isShowcaseMode: false,
+  showcaseItems: [],
+  showcaseDefaultAvailable: false,
   isDirty: false,
   isDisposed: false,
 };
@@ -600,7 +614,9 @@ function setFieldValue(target: HTMLElement, text: string, isUnknown = false): vo
 }
 
 let addProjectMenuOpen = false;
+let showcaseMenuOpen = false;
 let menuOverlaySeq = 0;
+let sessionClaimEpoch = 0;
 
 function positionMenuBackdrop(bounds: PreviewBounds | null): void {
   if (!bounds) {
@@ -732,6 +748,7 @@ function applyLicenseStatusToUi(status: LicenseStatusSnapshot): void {
   } else {
     closeGuidedTour(false);
     setAddProjectMenuOpen(false);
+    setShowcaseMenuOpen(false);
     licenseLockOverlay.classList.remove("hidden");
     if (status.expired) {
       lblLicenseLockBadge.textContent = "KADALUWARSA";
@@ -771,7 +788,7 @@ let tutorialActive = false;
 let tutorialStepIndex = 0;
 
 function syncPreviewOverlaySuspension(): void {
-  const shouldSuspend = addProjectMenuOpen || tutorialActive || !licenseUnlocked;
+  const shouldSuspend = addProjectMenuOpen || showcaseMenuOpen || tutorialActive || !licenseUnlocked;
   const seq = ++menuOverlaySeq;
 
   if (!shouldSuspend) {
@@ -787,7 +804,7 @@ function syncPreviewOverlaySuspension(): void {
       if (
         state.isDisposed ||
         seq !== menuOverlaySeq ||
-        !(addProjectMenuOpen || tutorialActive || !licenseUnlocked)
+        !(addProjectMenuOpen || showcaseMenuOpen || tutorialActive || !licenseUnlocked)
       ) {
         return;
       }
@@ -806,7 +823,7 @@ function syncPreviewOverlaySuspension(): void {
       if (
         state.isDisposed ||
         seq !== menuOverlaySeq ||
-        !(addProjectMenuOpen || tutorialActive || !licenseUnlocked)
+        !(addProjectMenuOpen || showcaseMenuOpen || tutorialActive || !licenseUnlocked)
       ) {
         viewportMenuBackdrop.classList.add("hidden");
         viewportMenuBackdrop.removeAttribute("src");
@@ -819,14 +836,154 @@ function syncPreviewOverlaySuspension(): void {
     });
 }
 
+function positionToolbarPopover(
+  triggerEl: HTMLElement,
+  popEl: HTMLElement,
+  preferAlign: "left" | "right"
+): void {
+  const wrapRect = (triggerEl.parentElement ?? triggerEl).getBoundingClientRect();
+  popEl.style.left = "auto";
+  popEl.style.right = "0px";
+  const popWidth = Math.max(popEl.offsetWidth, popEl.getBoundingClientRect().width);
+  const margin = 8;
+  const maxRight = Math.max(margin + popWidth, window.innerWidth - margin);
+
+  if (preferAlign === "right") {
+    const rightAlignedLeft = wrapRect.right - popWidth;
+    if (rightAlignedLeft >= margin && wrapRect.right <= window.innerWidth - margin) {
+      return;
+    }
+    const clampedLeft = Math.max(margin, Math.min(rightAlignedLeft, maxRight - popWidth));
+    popEl.style.left = `${Math.round(clampedLeft - wrapRect.left)}px`;
+    popEl.style.right = "auto";
+    return;
+  }
+
+  const desiredLeft = wrapRect.left;
+  const clampedLeft = Math.max(margin, Math.min(desiredLeft, window.innerWidth - margin - popWidth));
+  popEl.style.left = `${Math.round(clampedLeft - wrapRect.left)}px`;
+  popEl.style.right = "auto";
+}
+
 function setAddProjectMenuOpen(open: boolean): void {
+  if (open && showcaseMenuOpen) {
+    showcaseMenuOpen = false;
+    showcaseMenuPop.classList.add("hidden");
+    btnShowcaseMenu.setAttribute("aria-expanded", "false");
+  }
   if (addProjectMenuOpen === open && addProjectMenu.classList.contains("hidden") === !open) {
     return;
   }
   addProjectMenuOpen = open;
   addProjectMenu.classList.toggle("hidden", !open);
   btnAddToProject.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) {
+    positionToolbarPopover(btnAddToProject, addProjectMenu, "right");
+  }
   syncPreviewOverlaySuspension();
+}
+
+function setShowcaseMenuOpen(open: boolean): void {
+  if (open && addProjectMenuOpen) {
+    addProjectMenuOpen = false;
+    addProjectMenu.classList.add("hidden");
+    btnAddToProject.setAttribute("aria-expanded", "false");
+  }
+  if (showcaseMenuOpen === open && showcaseMenuPop.classList.contains("hidden") === !open) {
+    return;
+  }
+  showcaseMenuOpen = open;
+  showcaseMenuPop.classList.toggle("hidden", !open);
+  btnShowcaseMenu.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) {
+    positionToolbarPopover(btnShowcaseMenu, showcaseMenuPop, "left");
+  }
+  syncPreviewOverlaySuspension();
+}
+
+function renderShowcaseMenu(): void {
+  listShowcaseItemsEl.innerHTML = "";
+  btnOpenDefaultShowcase.disabled = !state.showcaseDefaultAvailable;
+  if (state.showcaseItems.length === 0) {
+    const emptyEl = document.createElement("div");
+    emptyEl.style.fontSize = "11px";
+    emptyEl.style.color = "var(--text-dim)";
+    emptyEl.style.padding = "4px 6px";
+    emptyEl.textContent = UI_STRINGS.topBar.showcaseEmptyList;
+    listShowcaseItemsEl.appendChild(emptyEl);
+    return;
+  }
+  for (const item of state.showcaseItems) {
+    const btn = document.createElement("button");
+    btn.className = "showcase-item-btn";
+    btn.type = "button";
+    btn.dataset.showcaseFile = item.fileName;
+    const titleEl = document.createElement("span");
+    titleEl.textContent = item.title;
+    const metaEl = document.createElement("span");
+    metaEl.className = "showcase-item-meta mono";
+    const durPart = item.durationSec !== null ? `${item.durationSec}s · ` : "";
+    metaEl.textContent = `${durPart}${item.fileName}`;
+    btn.appendChild(titleEl);
+    btn.appendChild(metaEl);
+    btn.addEventListener("click", () => {
+      setShowcaseMenuOpen(false);
+      void loadShowcaseItem(item.fileName);
+    });
+    listShowcaseItemsEl.appendChild(btn);
+  }
+}
+
+async function loadShowcaseCatalog(): Promise<void> {
+  try {
+    const cat = await window.mfStudio.listShowcaseItems();
+    if (state.isDisposed) return;
+    state.showcaseItems = cat.galleryItems ?? [];
+    state.showcaseDefaultAvailable = Boolean(cat.defaultItem);
+    renderShowcaseMenu();
+  } catch {
+    // Non-fatal if showcase folder missing in minimal test env
+  }
+}
+
+async function loadShowcaseItem(fileName?: string, isAutoStartup = false): Promise<boolean> {
+  const epoch = ++sessionClaimEpoch;
+  if (!isAutoStartup && (state.queueSnapshot?.activeCount ?? 0) + (state.queueSnapshot?.queuedCount ?? 0) > 0) {
+    if (!(await confirmReplaceCurrentSession("Memuat Contoh Animasi"))) {
+      return false;
+    }
+  }
+  try {
+    const res = await window.mfStudio.openShowcaseItem(fileName);
+    if (state.isDisposed || epoch !== sessionClaimEpoch) {
+      return false;
+    }
+    if (!res.ok || !res.session) {
+      if (!isAutoStartup) {
+        showToast(res.error ?? UI_STRINGS.topBar.showcaseNotFound, "err");
+      }
+      return false;
+    }
+    applySessionToUi(res.session, null, undefined, undefined, {
+      project: null,
+      workspace: res.workspace ?? null,
+      isDirty: false,
+      dependencyStatus: res.dependencyStatus ?? null,
+      isShowcase: true,
+    });
+    if (!state.playing && state.totalFrames > 1) {
+      togglePlayback();
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function maybeAutoStartDefaultShowcase(licStatus: LicenseStatusSnapshot): void {
+  if (!licStatus.licensed || licStatus.devBypassedForTest) return;
+  if (state.session || sessionClaimEpoch !== 0) return;
+  void loadShowcaseItem(undefined, true);
 }
 
 function resolveTutorialStepElements(stepIndex: number): HTMLElement[] {
@@ -1176,6 +1333,17 @@ function populateExportFpsSelector(sourceFps: FpsFraction | null): void {
 }
 
 function updateProjectChipAndButtons(): void {
+  if (state.isShowcaseMode && state.session) {
+    setAddProjectMenuOpen(false);
+    btnAddToProject.disabled = true;
+    btnSaveProject.disabled = true;
+    btnSaveProjectAs.disabled = true;
+    chipProjectStatus.textContent = UI_STRINGS.topBar.statusShowcaseDemo;
+    chipProjectStatus.className = "chip info";
+    chipProjectStatus.title = `${state.session.title} — ${UI_STRINGS.topBar.statusShowcaseDemo}`;
+    void window.mfStudio.syncProjectUiState({ isDirty: false, exportSettings: null });
+    return;
+  }
   const compCount = state.workspace?.compositions.length ?? (state.session ? 1 : 0);
   btnAddToProject.disabled = !state.session && compCount === 0;
   if (!state.session && compCount === 0) {
@@ -1323,6 +1491,9 @@ async function confirmReplaceCurrentSession(actionLabel: string): Promise<boolea
   const activeOrQueuedCount =
     (state.queueSnapshot?.activeCount ?? 0) + (state.queueSnapshot?.queuedCount ?? 0);
   if (!state.session && activeOrQueuedCount === 0) {
+    return true;
+  }
+  if (state.isShowcaseMode && activeOrQueuedCount === 0) {
     return true;
   }
   if (!state.isDirty && activeOrQueuedCount === 0) {
@@ -2559,6 +2730,7 @@ function renderCompositionList(): void {
 
 function handleImportPromptResponse(res: ImportProjectPromptResult): void {
   if (res.canceled) return;
+  sessionClaimEpoch += 1;
 
   if (res.needsEntrySelection && res.pendingImportId && res.candidates) {
     pendingImportIdState = res.pendingImportId;
@@ -2645,12 +2817,14 @@ function applySessionToUi(
     isDirty?: boolean;
     restoredExportSettings?: ProjectExportSettings;
     dependencyStatus?: CompositionDependencyStatus | null;
+    isShowcase?: boolean;
   }
 ): void {
   stopPlayback();
   const prevSessionId = state.session?.sessionId ?? null;
   const nextSessionId = session?.sessionId ?? null;
   state.session = session;
+  state.isShowcaseMode = Boolean(session && projectOptions?.isShowcase);
   if (!session || prevSessionId !== nextSessionId) {
     state.selectedLogJobId = null;
     state.selectedJobLog = null;
@@ -2909,6 +3083,7 @@ function applySessionToUi(
 // Event Wiring
 btnOpenProject.addEventListener("click", async () => {
   if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionOpenProject))) return;
+  sessionClaimEpoch += 1;
   const res = await window.mfStudio.openProjectDialog();
   if (res.canceled) return;
   if (!res.ok || !res.session) {
@@ -3549,6 +3724,7 @@ btnLoadPaste.addEventListener("click", async () => {
   const html = txtPasteHtml.value;
   if (!html.trim()) return;
   if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionLoadPaste))) return;
+  sessionClaimEpoch += 1;
   const res = await window.mfStudio.loadPastedHtml(html, UI_STRINGS.statusBar.pastedCompDefaultTitle);
   if (res.ok && res.session) {
     pasteDrawer.classList.add("hidden");
@@ -3570,6 +3746,7 @@ btnLoadPaste.addEventListener("click", async () => {
 btnCloseSession.addEventListener("click", async () => {
   if (!state.session) return;
   if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionCloseSession))) return;
+  sessionClaimEpoch += 1;
   await window.mfStudio.closeSession(state.session.sessionId);
   applySessionToUi(null);
 });
@@ -5054,7 +5231,12 @@ function bindStudioListeners(): void {
     }),
     window.mfStudio.onLicenseStatusChanged((licStatus: unknown) => {
       if (state.isDisposed || !licStatus) return;
-      applyLicenseStatusToUi(licStatus as LicenseStatusSnapshot);
+      const typedStatus = licStatus as LicenseStatusSnapshot;
+      applyLicenseStatusToUi(typedStatus);
+      if (typedStatus.licensed) {
+        void loadShowcaseCatalog();
+        maybeAutoStartDefaultShowcase(typedStatus);
+      }
     })
   );
 
@@ -5065,6 +5247,8 @@ function bindStudioListeners(): void {
   ro.observe(viewportStage);
   const onResize = () => {
     syncViewportToMain();
+    if (addProjectMenuOpen) positionToolbarPopover(btnAddToProject, addProjectMenu, "right");
+    if (showcaseMenuOpen) positionToolbarPopover(btnShowcaseMenu, showcaseMenuPop, "left");
     if (tutorialActive) positionTutorialCard();
   };
   window.addEventListener("resize", onResize);
@@ -5072,6 +5256,9 @@ function bindStudioListeners(): void {
     const target = ev.target as Node | null;
     if (target && !btnAddToProject.contains(target) && !addProjectMenu.contains(target)) {
       setAddProjectMenuOpen(false);
+    }
+    if (target && !btnShowcaseMenu.contains(target) && !showcaseMenuPop.contains(target)) {
+      setShowcaseMenuOpen(false);
     }
   };
   const onDocumentKeyDown = (ev: KeyboardEvent) => {
@@ -5095,9 +5282,21 @@ function bindStudioListeners(): void {
         return;
       }
     }
-    if (ev.key === "Escape" && addProjectMenuOpen) {
-      setAddProjectMenuOpen(false);
+    if (ev.key === "Escape") {
+      if (addProjectMenuOpen) setAddProjectMenuOpen(false);
+      if (showcaseMenuOpen) setShowcaseMenuOpen(false);
     }
+  };
+  const onShowcaseBtnClick = () => {
+    const next = !showcaseMenuOpen;
+    setShowcaseMenuOpen(next);
+    if (next && state.showcaseItems.length === 0) {
+      void loadShowcaseCatalog();
+    }
+  };
+  const onOpenDefaultShowcaseClick = () => {
+    setShowcaseMenuOpen(false);
+    void loadShowcaseItem();
   };
   const onTutorialBtnClick = () => openGuidedTour(0);
   const onTutorialPrevClick = () => {
@@ -5149,6 +5348,8 @@ function bindStudioListeners(): void {
       if (res.ok) {
         txtLicenseCodeInput.value = "";
         applyLicenseStatusToUi(res.status);
+        void loadShowcaseCatalog();
+        maybeAutoStartDefaultShowcase(res.status);
         checkAndLaunchFirstRunTour();
       } else {
         lblLicenseError.textContent = res.error ?? "Kode lisensi tidak valid.";
@@ -5197,6 +5398,7 @@ function bindStudioListeners(): void {
     }
     try {
       if (!(await confirmReplaceCurrentSession(UI_STRINGS.dialogs.actionOpenHtml))) return;
+      sessionClaimEpoch += 1;
       const htmlText = await htmlFile.text();
       const res = await window.mfStudio.loadPastedHtml(htmlText, htmlFile.name);
       if (res.ok && res.session) {
@@ -5284,6 +5486,8 @@ function bindStudioListeners(): void {
   btnOpenAdminWa.addEventListener("click", onOpenWaClick);
   btnActivateLicense.addEventListener("click", onActivateLicenseClick);
   btnTutorial.addEventListener("click", onTutorialBtnClick);
+  btnShowcaseMenu.addEventListener("click", onShowcaseBtnClick);
+  btnOpenDefaultShowcase.addEventListener("click", onOpenDefaultShowcaseClick);
   btnTutorialPrev.addEventListener("click", onTutorialPrevClick);
   btnTutorialNext.addEventListener("click", onTutorialNextClick);
   btnTutorialSkip.addEventListener("click", onTutorialSkipClick);
@@ -5318,6 +5522,8 @@ function bindStudioListeners(): void {
     () => btnOpenAdminWa.removeEventListener("click", onOpenWaClick),
     () => btnActivateLicense.removeEventListener("click", onActivateLicenseClick),
     () => btnTutorial.removeEventListener("click", onTutorialBtnClick),
+    () => btnShowcaseMenu.removeEventListener("click", onShowcaseBtnClick),
+    () => btnOpenDefaultShowcase.removeEventListener("click", onOpenDefaultShowcaseClick),
     () => btnTutorialPrev.removeEventListener("click", onTutorialPrevClick),
     () => btnTutorialNext.removeEventListener("click", onTutorialNextClick),
     () => btnTutorialSkip.removeEventListener("click", onTutorialSkipClick),
@@ -5334,6 +5540,8 @@ void window.mfStudio.getLicenseStatus().then((licStatus) => {
   if (state.isDisposed) return;
   applyLicenseStatusToUi(licStatus);
   if (licStatus.licensed) {
+    void loadShowcaseCatalog();
+    maybeAutoStartDefaultShowcase(licStatus);
     checkAndLaunchFirstRunTour();
   }
 }).catch(() => {});
@@ -5393,6 +5601,8 @@ void window.mfStudio.getRuntimeTelemetry().then((snap) => {
     workspace: state.workspace,
     dependencyStatus: state.dependencyStatus,
     isDirty: state.isDirty,
+    isShowcaseMode: state.isShowcaseMode,
+    showcaseItemsCount: state.showcaseItems.length,
     chipProjectStatusText: chipProjectStatus.textContent,
     activeListenerCount: activeCleanupFns.length,
     isDisposed: state.isDisposed,
@@ -5404,6 +5614,7 @@ void window.mfStudio.getRuntimeTelemetry().then((snap) => {
     isDirty?: boolean;
     restoredExportSettings?: ProjectExportSettings;
   }) => {
+    sessionClaimEpoch += 1;
     applySessionToUi(payload.session, null, undefined, undefined, {
       project: payload.project ?? null,
       workspace: payload.workspace ?? null,

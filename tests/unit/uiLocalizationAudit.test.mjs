@@ -10,6 +10,12 @@ import {
   writeOnboardingCompleted,
 } from "../../dist/main/onboarding/onboardingStateStore.js";
 import { UI_STRINGS } from "../../dist/shared/uiStrings.js";
+import { resolveShowcasePaths } from "../../dist/shared/runtimePaths.js";
+import {
+  DEFAULT_SHOWCASE_FILENAME,
+  extractHtmlShowcaseMeta,
+  listShowcaseItems,
+} from "../../dist/main/showcase/showcaseService.js";
 
 const REPO_ROOT = process.cwd();
 
@@ -229,9 +235,10 @@ test("Copy Prompt AI Studio UI button and V2 doc match exact no-audio prompt con
 test("Onboarding guided tour UI controls, 7 steps, and persistent userData store work cleanly", () => {
   const html = fs.readFileSync(path.join(REPO_ROOT, "src", "renderer", "index.html"), "utf8");
   assert.ok(html.includes('id="btnTutorial"'), "index.html must include #btnTutorial TopBar button");
-  assert.ok(html.includes("? Tutorial"), "index.html must render ? Tutorial button label");
+  assert.ok(html.includes('aria-label="Panduan Tutorial"'), "index.html must expose icon-only tutorial aria-label");
+  assert.equal(html.includes("? Tutorial"), false, "index.html #btnTutorial must be icon-only without '? Tutorial' text");
   assert.ok(html.includes('id="tutorialOverlay"'), "index.html must include #tutorialOverlay");
-  assert.equal(UI_STRINGS.topBar.tutorialBtn, "? Tutorial");
+  assert.equal(UI_STRINGS.topBar.tutorialBtn, "?");
   assert.equal(UI_STRINGS.onboarding.steps.length, 7);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-onboarding-unit-"));
@@ -286,4 +293,40 @@ test("Responsive tabbed workspace controls, collapsible toggles, splitters, and 
   assert.equal(UI_STRINGS.workspaceUi.tabRightExport, "Export");
   assert.equal(UI_STRINGS.workspaceUi.tabRightQueue, "Antrean");
   assert.equal(UI_STRINGS.workspaceUi.tabRightLogs, "Log");
+});
+
+test("Showcase menu UI and showcaseService list default_preview separately from gallery items", () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, "src", "renderer", "index.html"), "utf8");
+  assert.ok(html.includes('id="btnShowcaseMenu"'), "index.html must include #btnShowcaseMenu button");
+  assert.ok(html.includes('id="showcaseMenuPop"'), "index.html must include #showcaseMenuPop popover");
+  assert.ok(html.includes('id="listShowcaseItems"'), "index.html must include #listShowcaseItems list");
+  assert.ok(html.includes('id="btnOpenDefaultShowcase"'), "index.html must include #btnOpenDefaultShowcase");
+  assert.equal(UI_STRINGS.topBar.showcaseMenuBtn, "Contoh Animasi ▾");
+  assert.equal(UI_STRINGS.topBar.statusShowcaseDemo, "✨ Contoh Animasi");
+  assert.ok(html.includes("Contoh Animasi ▾"), "index.html must render Contoh Animasi ▾ button label");
+
+  const meta = extractHtmlShowcaseMeta(
+    '<title>Showcase Title</title><div data-width="1920" data-height="1080" data-duration="10" data-fps="60"></div>',
+    "default_preview.html"
+  );
+  assert.equal(meta.title, "Showcase Title");
+  assert.equal(meta.isDefault, true);
+  assert.equal(meta.width, 1920);
+  assert.equal(meta.durationSec, 10);
+
+  const paths = resolveShowcasePaths({ repoRoot: REPO_ROOT, isPackaged: false });
+  assert.equal(paths.rawDir, path.join(REPO_ROOT, "contoh-hasil"));
+
+  const listed = listShowcaseItems({ repoRoot: REPO_ROOT, isPackaged: false });
+  assert.ok(listed.defaultItem, "default_preview.html must be discovered as default showcase item");
+  assert.equal(listed.defaultItem.fileName.toLowerCase(), DEFAULT_SHOWCASE_FILENAME);
+  assert.equal(
+    listed.galleryItems.some((item) => item.fileName.toLowerCase() === DEFAULT_SHOWCASE_FILENAME),
+    false,
+    "galleryItems must exclude default_preview.html"
+  );
+  assert.ok(
+    listed.galleryItems.length >= 4,
+    `Expected at least 4 contoh hasil gallery items, got ${listed.galleryItems.length}`
+  );
 });
