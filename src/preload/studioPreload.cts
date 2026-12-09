@@ -69,6 +69,10 @@ const CHANNELS = {
   openAdminWhatsapp: "studio:licensing:openAdminWhatsapp",
   listShowcaseItems: "studio:showcase:list",
   openShowcaseItem: "studio:showcase:open",
+  windowMinimize: "studio:window:minimize",
+  windowToggleMaximize: "studio:window:toggleMaximize",
+  windowClose: "studio:window:close",
+  getWindowState: "studio:window:getState",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
   eventRenderComplete: "studio:eventRenderComplete",
@@ -81,6 +85,7 @@ const CHANNELS = {
   eventParityProgress: "studio:eventParityProgress",
   eventExternalSnapshotBatchProgress: "studio:external:batchProgress",
   eventLicenseStatusChanged: "studio:eventLicenseStatusChanged",
+  eventWindowStateChanged: "studio:window:stateChanged",
 };
 
 function subscribe(channel: string, listener: (payload: unknown) => void): () => void {
@@ -287,6 +292,14 @@ contextBridge.exposeInMainWorld("mfStudio", {
     ipcRenderer.invoke(CHANNELS.listShowcaseItems),
   openShowcaseItem: (fileName?: string) =>
     ipcRenderer.invoke(CHANNELS.openShowcaseItem, { fileName }),
+  windowMinimize: () =>
+    ipcRenderer.invoke(CHANNELS.windowMinimize),
+  windowToggleMaximize: () =>
+    ipcRenderer.invoke(CHANNELS.windowToggleMaximize),
+  windowClose: () =>
+    ipcRenderer.invoke(CHANNELS.windowClose),
+  getWindowState: () =>
+    ipcRenderer.invoke(CHANNELS.getWindowState),
   onWorkspaceUpdated: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventWorkspaceUpdated, cb),
   onBatchImportProgress: (cb: (ev: unknown) => void) =>
@@ -311,4 +324,6 @@ contextBridge.exposeInMainWorld("mfStudio", {
     subscribe(CHANNELS.eventRenderLogUpdated, cb),
   onLicenseStatusChanged: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventLicenseStatusChanged, cb),
+  onWindowStateChanged: (cb: (ev: unknown) => void) =>
+    subscribe(CHANNELS.eventWindowStateChanged, cb),
 });

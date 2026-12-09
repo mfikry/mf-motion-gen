@@ -75,6 +75,8 @@ export async function createStudioWindow(
     height: 780,
     minWidth: 820,
     minHeight: 580,
+    frame: false,
+    autoHideMenuBar: true,
     icon: resolveAppIconPath() ?? undefined,
     backgroundColor: "#060911",
     show: process.env.MF_HEADLESS_WINDOW !== "1",
@@ -87,6 +89,8 @@ export async function createStudioWindow(
       allowRunningInsecureContent: false,
     },
   });
+  win.setMenuBarVisibility(false);
+  win.removeMenu();
 
   previewManager.attachHostWindow(win);
   const ipcCtrl = registerStudioIpcHandlers(win, studioOrigin, previewManager, coordinator, {

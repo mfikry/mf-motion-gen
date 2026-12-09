@@ -330,3 +330,28 @@ test("Showcase menu UI and showcaseService list default_preview separately from 
     `Expected at least 4 contoh hasil gallery items, got ${listed.galleryItems.length}`
   );
 });
+
+test("Custom frameless titlebar displays V2.1.5 branding without menubar or duplicate TopBar brand", () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, "src", "renderer", "index.html"), "utf8");
+  const mainTs = fs.readFileSync(path.join(REPO_ROOT, "src", "main", "index.ts"), "utf8");
+
+  assert.ok(html.includes('id="titleBar"'), "index.html must include custom #titleBar");
+  assert.ok(html.includes("MF Motion Gen"), "index.html titlebar must render MF Motion Gen");
+  assert.ok(html.includes("V2.1.5"), "index.html titlebar must render V2.1.5 badge");
+  assert.ok(html.includes("Motion Graphics Studio"), "index.html titlebar must render Motion Graphics Studio");
+  assert.ok(html.includes('id="btnWinMinimize"'), "index.html must include #btnWinMinimize");
+  assert.ok(html.includes('id="btnWinMaximize"'), "index.html must include #btnWinMaximize");
+  assert.ok(html.includes('id="btnWinClose"'), "index.html must include #btnWinClose");
+
+  const topBarMatch = html.match(/<header id="topBar">([\s\S]*?)<\/header>/i);
+  assert.ok(topBarMatch, "index.html must include #topBar");
+  assert.equal(
+    topBarMatch[1].includes("MF MOTION GEN"),
+    false,
+    "#topBar must not duplicate MF MOTION GEN brand label now hosted in #titleBar"
+  );
+
+  assert.match(mainTs, /frame:\s*false/, "Main BrowserWindow must use frameless mode");
+  assert.match(mainTs, /autoHideMenuBar:\s*true/, "Main BrowserWindow must hide Electron menu bar");
+  assert.match(mainTs, /removeMenu\(\)/, "Main BrowserWindow must remove default File/Edit/View/Window menu");
+});

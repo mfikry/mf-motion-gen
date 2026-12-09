@@ -75,6 +75,8 @@ export async function runElectronVerification({
     width: 1360,
     height: 860,
     useContentSize: true,
+    frame: false,
+    autoHideMenuBar: true,
     show: false,
     paintWhenInitiallyHidden: true,
     backgroundColor: "#0b0f19",
@@ -88,6 +90,8 @@ export async function runElectronVerification({
       backgroundThrottling: false,
     },
   });
+  studioWindow.setMenuBarVisibility(false);
+  studioWindow.removeMenu();
 
   studioWindow.webContents.on("console-message", (d) => {
     if (d && d.level >= 3) {
@@ -117,6 +121,14 @@ export async function runElectronVerification({
     const ov = document.getElementById("licenseLockOverlay");
     const mCode = document.getElementById("lblLicenseMachineCode")?.textContent?.trim() ?? "";
     const status = await window.mfStudio.getLicenseStatus();
+    const winState = await window.mfStudio.getWindowState();
+    const tb = document.getElementById("titleBar");
+    const tbRect = tb?.getBoundingClientRect();
+    const closeBtn = document.getElementById("btnWinClose");
+    const closeRect = closeBtn?.getBoundingClientRect();
+    const hitClose = closeRect
+      ? document.elementFromPoint(closeRect.left + closeRect.width / 2, closeRect.top + closeRect.height / 2)
+      : null;
     let pasteBlockedCode = "";
     try {
       await window.mfStudio.loadPastedHtml("<html></html>", "Blocked");
@@ -126,6 +138,11 @@ export async function runElectronVerification({
     return {
       lockedOverlayOpen: Boolean(ov && !ov.classList.contains("hidden")),
       tourHiddenWhileLocked: Boolean(document.getElementById("tutorialOverlay")?.classList.contains("hidden")),
+      titleBarHeight: tbRect?.height ?? 0,
+      titleBarText: (tb?.textContent ?? "").replace(/\\s+/g, " ").trim(),
+      closeButtonClickableOverLock: Boolean(hitClose && (hitClose === closeBtn || closeBtn?.contains(hitClose))),
+      hasTopBarBrandDup: Boolean(document.querySelector("#topBar .brand")),
+      windowMaximizedInitial: winState?.isMaximized ?? null,
       mCode,
       licensed: status.licensed,
       adminWa: status.adminWhatsapp,
@@ -134,6 +151,13 @@ export async function runElectronVerification({
   })()`);
   assert.equal(lockUiStart.lockedOverlayOpen, true, "Packaged app must start locked on fresh machine");
   assert.equal(lockUiStart.tourHiddenWhileLocked, true, "Onboarding tour must wait until license unlocked");
+  assert.ok(lockUiStart.titleBarHeight >= 32, "Custom frameless #titleBar must render at top");
+  assert.match(lockUiStart.titleBarText, /MF Motion Gen/);
+  assert.match(lockUiStart.titleBarText, /V2\.1\.5/);
+  assert.match(lockUiStart.titleBarText, /Motion Graphics Studio/);
+  assert.equal(lockUiStart.closeButtonClickableOverLock, true, "Custom titlebar controls must remain clickable while locked");
+  assert.equal(lockUiStart.hasTopBarBrandDup, false, "#topBar must not duplicate brand label");
+  assert.equal(lockUiStart.windowMaximizedInitial, false);
   assert.equal(lockUiStart.licensed, false);
   assert.equal(lockUiStart.adminWa, "085157522768");
   assert.match(lockUiStart.mCode, /^MF2-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);

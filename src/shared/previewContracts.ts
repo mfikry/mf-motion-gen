@@ -95,6 +95,10 @@ export const IPC_CHANNELS = {
   openAdminWhatsapp: "studio:licensing:openAdminWhatsapp",
   listShowcaseItems: "studio:showcase:list",
   openShowcaseItem: "studio:showcase:open",
+  windowMinimize: "studio:window:minimize",
+  windowToggleMaximize: "studio:window:toggleMaximize",
+  windowClose: "studio:window:close",
+  getWindowState: "studio:window:getState",
   eventPreviewStatus: "studio:eventPreviewStatus",
   eventSecurityViolation: "studio:eventSecurityViolation",
   eventRenderProgress: "studio:eventRenderProgress",
@@ -108,7 +112,13 @@ export const IPC_CHANNELS = {
   eventParityProgress: "studio:eventParityProgress",
   eventExternalSnapshotBatchProgress: "studio:external:batchProgress",
   eventLicenseStatusChanged: "studio:eventLicenseStatusChanged",
+  eventWindowStateChanged: "studio:window:stateChanged",
 } as const;
+
+export interface WindowStateSnapshot {
+  isMaximized: boolean;
+  isFullScreen: boolean;
+}
 
 export type ParityVerificationStage =
   | "preparing"

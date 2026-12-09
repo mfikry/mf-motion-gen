@@ -61,6 +61,7 @@ import type {
   ShowcaseItemDto,
   SwitchCompositionResult,
   ViewportScaleMode,
+  WindowStateSnapshot,
 } from "../shared/previewContracts.js";
 import {
   MAX_COMPOSITIONS_PER_PROJECT,
@@ -216,6 +217,11 @@ interface StudioBridge {
   onLicenseStatusChanged(cb: (status: LicenseStatusSnapshot) => void): () => void;
   listShowcaseItems(): Promise<ShowcaseCatalogResult>;
   openShowcaseItem(fileName?: string): Promise<ImportProjectPromptResult>;
+  windowMinimize(): Promise<{ ok: boolean }>;
+  windowToggleMaximize(): Promise<WindowStateSnapshot>;
+  windowClose(): Promise<{ ok: boolean }>;
+  getWindowState(): Promise<WindowStateSnapshot>;
+  onWindowStateChanged(cb: (winState: WindowStateSnapshot) => void): () => void;
 }
 
 declare global {
@@ -225,6 +231,13 @@ declare global {
 }
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+// Custom Titlebar
+const titleBar = el("titleBar");
+const btnWinMinimize = el<HTMLButtonElement>("btnWinMinimize");
+const btnWinMaximize = el<HTMLButtonElement>("btnWinMaximize");
+const iconWinMaximize = document.getElementById("iconWinMaximize") as Element;
+const btnWinClose = el<HTMLButtonElement>("btnWinClose");
 
 // TopBar
 const chipProjectStatus = el("chipProjectStatus");
@@ -611,6 +624,17 @@ function formatUnknown(val: string | number | null | undefined, suffix = ""): { 
 function setFieldValue(target: HTMLElement, text: string, isUnknown = false): void {
   target.textContent = text;
   target.className = isUnknown ? "kv-val unknown" : "kv-val";
+}
+
+let windowMaximized = false;
+
+function applyWindowStateToUi(winState: WindowStateSnapshot): void {
+  windowMaximized = Boolean(winState.isMaximized);
+  btnWinMaximize.title = windowMaximized ? "Restore" : "Maximize";
+  btnWinMaximize.setAttribute("aria-label", windowMaximized ? "Restore window" : "Maximize window");
+  iconWinMaximize.innerHTML = windowMaximized
+    ? '<rect x="5" y="2.5" width="8.5" height="8.5" rx="1"/><path d="M3 5.5v7.5a1 1 0 0 0 1 1h7.5"/>'
+    : '<rect x="3" y="3" width="10" height="10" rx="1"/>';
 }
 
 let addProjectMenuOpen = false;
@@ -5237,6 +5261,10 @@ function bindStudioListeners(): void {
         void loadShowcaseCatalog();
         maybeAutoStartDefaultShowcase(typedStatus);
       }
+    }),
+    window.mfStudio.onWindowStateChanged((winState: unknown) => {
+      if (state.isDisposed || !winState) return;
+      applyWindowStateToUi(winState as WindowStateSnapshot);
     })
   );
 
@@ -5459,6 +5487,21 @@ function bindStudioListeners(): void {
     syncViewportToMain();
   };
 
+  const onWinMinimizeClick = () => {
+    void window.mfStudio.windowMinimize();
+  };
+  const onWinMaximizeClick = () => {
+    void window.mfStudio.windowToggleMaximize().then((ws) => {
+      if (!state.isDisposed && ws) applyWindowStateToUi(ws);
+    });
+  };
+  const onWinCloseClick = () => {
+    void window.mfStudio.windowClose();
+  };
+
+  btnWinMinimize.addEventListener("click", onWinMinimizeClick);
+  btnWinMaximize.addEventListener("click", onWinMaximizeClick);
+  btnWinClose.addEventListener("click", onWinCloseClick);
   btnToggleLeftPanel.addEventListener("click", onToggleLeftClick);
   btnToggleRightPanel.addEventListener("click", onToggleRightClick);
   btnTabLeftProject.addEventListener("click", onLeftTabProjectClick);
@@ -5496,6 +5539,9 @@ function bindStudioListeners(): void {
   activeCleanupFns.push(
     () => ro.disconnect(),
     () => window.removeEventListener("resize", onResize),
+    () => btnWinMinimize.removeEventListener("click", onWinMinimizeClick),
+    () => btnWinMaximize.removeEventListener("click", onWinMaximizeClick),
+    () => btnWinClose.removeEventListener("click", onWinCloseClick),
     () => btnToggleLeftPanel.removeEventListener("click", onToggleLeftClick),
     () => btnToggleRightPanel.removeEventListener("click", onToggleRightClick),
     () => btnTabLeftProject.removeEventListener("click", onLeftTabProjectClick),
@@ -5535,6 +5581,10 @@ function bindStudioListeners(): void {
 bindStudioListeners();
 window.addEventListener("beforeunload", disposeUiListeners);
 updateExportInspectorVisibility();
+
+void window.mfStudio.getWindowState().then((ws) => {
+  if (!state.isDisposed && ws) applyWindowStateToUi(ws);
+}).catch(() => {});
 
 void window.mfStudio.getLicenseStatus().then((licStatus) => {
   if (state.isDisposed) return;
@@ -5604,6 +5654,8 @@ void window.mfStudio.getRuntimeTelemetry().then((snap) => {
     isShowcaseMode: state.isShowcaseMode,
     showcaseItemsCount: state.showcaseItems.length,
     chipProjectStatusText: chipProjectStatus.textContent,
+    windowMaximized,
+    titleBarVisible: Boolean(titleBar && titleBar.getBoundingClientRect().height > 0),
     activeListenerCount: activeCleanupFns.length,
     isDisposed: state.isDisposed,
   }),

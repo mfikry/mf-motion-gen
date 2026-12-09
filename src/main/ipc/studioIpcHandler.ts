@@ -37,6 +37,7 @@ import {
   type ShowcaseCatalogResult,
   type SwitchCompositionResult,
   type ViewportScaleMode,
+  type WindowStateSnapshot,
 } from "../../shared/previewContracts.js";
 import {
   MFPROJ_EXTENSION,
@@ -441,6 +442,28 @@ export function registerStudioIpcHandlers(
     }
     lastObservedLicensedState = true;
   }
+
+  function readWindowState(): WindowStateSnapshot {
+    if (studioWindow.isDestroyed()) {
+      return { isMaximized: false, isFullScreen: false };
+    }
+    return {
+      isMaximized: studioWindow.isMaximized(),
+      isFullScreen: studioWindow.isFullScreen(),
+    };
+  }
+
+  function emitWindowStateChanged(): void {
+    if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
+      studioContents.send(IPC_CHANNELS.eventWindowStateChanged, readWindowState());
+    }
+  }
+
+  const onWindowStateEvent = () => emitWindowStateChanged();
+  studioWindow.on("maximize", onWindowStateEvent);
+  studioWindow.on("unmaximize", onWindowStateEvent);
+  studioWindow.on("enter-full-screen", onWindowStateEvent);
+  studioWindow.on("leave-full-screen", onWindowStateEvent);
 
   const licenseWatchTimer = devE2eAutoLicensed
     ? null
@@ -2415,6 +2438,39 @@ export function registerStudioIpcHandlers(
     }
   );
 
+  ipcMain.handle(IPC_CHANNELS.getWindowState, async (event): Promise<WindowStateSnapshot> => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    return readWindowState();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.windowMinimize, async (event) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!studioWindow.isDestroyed()) {
+      studioWindow.minimize();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.windowToggleMaximize, async (event): Promise<WindowStateSnapshot> => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!studioWindow.isDestroyed()) {
+      if (studioWindow.isMaximized()) {
+        studioWindow.unmaximize();
+      } else {
+        studioWindow.maximize();
+      }
+    }
+    return readWindowState();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.windowClose, async (event) => {
+    assertAuthorizedStudioSender(event, studioContents, studioOrigin);
+    if (!studioWindow.isDestroyed()) {
+      studioWindow.close();
+    }
+    return { ok: true };
+  });
+
   return {
     createPastedHtmlSession,
     importProjectFromFolder,
@@ -2455,6 +2511,12 @@ export function registerStudioIpcHandlers(
     async dispose() {
       if (licenseWatchTimer) {
         clearInterval(licenseWatchTimer);
+      }
+      if (!studioWindow.isDestroyed()) {
+        studioWindow.removeListener("maximize", onWindowStateEvent);
+        studioWindow.removeListener("unmaximize", onWindowStateEvent);
+        studioWindow.removeListener("enter-full-screen", onWindowStateEvent);
+        studioWindow.removeListener("leave-full-screen", onWindowStateEvent);
       }
       batchOrchestrator.cancelBatch(undefined, "controller_disposed");
       telemetryService.dispose();

@@ -11,7 +11,7 @@
  */
 
 export const UI_STRINGS = {
-  appName: "MF MOTION GEN 2.1.4",
+  appName: "MF MOTION GEN 2.1.5",
 
   // 1. TopBar & Status Project
   topBar: {
