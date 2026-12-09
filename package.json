@@ -1,6 +1,6 @@
 {
   "name": "mf-motion-gen-v2",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "author": "MF Motion Gen Contributors",
   "private": true,
   "description": "MF Motion Gen 2.0 — Isolated HTML-to-video rendering studio",

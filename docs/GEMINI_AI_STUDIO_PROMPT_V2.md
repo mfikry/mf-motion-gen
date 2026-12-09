@@ -22,8 +22,8 @@ Generate a self-contained HTML motion graphics composition compatible with MF Mo
 
 2. **Root Container & Metadata Attributes:**
    - Declare exact dimensions, duration, start time, and framerate on the composition root element:
-     `<div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1920" data-height="1080" data-fps="60">`
-   - Default to `data-fps="60"` (60 FPS) unless the user explicitly specifies another framerate.
+     `<div id="root" data-composition-id="main" data-start="0" data-duration="10" data-width="1920" data-height="1080" data-fps="60">`
+   - Default to `data-duration="10"` (10 seconds) and `data-fps="60"` (60 FPS) unless the user explicitly specifies another duration or framerate.
    - Match viewport/root CSS `width` and `height` cleanly with `overflow: hidden;` and zero responsive layout drift.
 
 3. **Deterministic Frame-Seeking Contract (MANDATORY):**

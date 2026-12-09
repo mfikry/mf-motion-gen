@@ -219,7 +219,8 @@ test("Copy Prompt AI Studio UI button and V2 doc match exact no-audio prompt con
     promptDoc.includes(AI_STUDIO_COMPATIBILITY_PROMPT_V2),
     "docs/GEMINI_AI_STUDIO_PROMPT_V2.md must match AI_STUDIO_COMPATIBILITY_PROMPT_V2 verbatim"
   );
-  assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /NO AUDIO/i);
+  assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /Silent Visual Output Only \(NO AUDIO\)/i);
+  assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /data-duration="10"/);
   assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /data-fps="60"/);
   assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /window\.__hf/);
   assert.match(AI_STUDIO_COMPATIBILITY_PROMPT_V2, /window\.__timelines/);

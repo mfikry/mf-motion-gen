@@ -6,11 +6,12 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none';"
   />
-  <title>MF License Admin — Penerbit Lisensi Offline (ADMIN ONLY)</title>
+  <title>MF License Admin 1.1.0 — Penerbit Lisensi Offline (ADMIN ONLY)</title>
   <style>
     :root {
       --bg: #080c15;
       --panel: #0f1626;
+      --surface: #141f35;
       --border: #1e2d4a;
       --accent: #38bdf8;
       --ok: #34d399;
@@ -31,7 +32,7 @@
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 9px;
       padding: 14px 16px;
       margin-bottom: 12px;
     }
@@ -48,7 +49,7 @@
       padding: 9px 10px;
       font-size: 13px;
     }
-    textarea { min-height: 86px; font-size: 11px; line-height: 1.45; resize: vertical; }
+    textarea { min-height: 92px; font-size: 11px; line-height: 1.45; resize: vertical; }
     button {
       background: #17233b;
       color: var(--text);
@@ -58,22 +59,53 @@
       font-size: 12px;
       cursor: pointer;
     }
+    button:hover:not(:disabled) { border-color: var(--accent); }
     button.primary {
       background: #0284c7;
       border-color: #38bdf8;
       color: #fff;
       font-weight: 600;
     }
+    button.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: #e0f2fe;
+      font-weight: 600;
+    }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .mode-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .mode-btn {
+      padding: 9px 12px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .mode-sub { font-size: 10px; color: var(--dim); font-weight: 400; }
+    .custom-days-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .preset-btn { padding: 3px 9px; font-size: 11px; }
+    .hidden { display: none !important; }
     .ok { color: var(--ok); }
     .warn { color: var(--warn); }
     .err { color: var(--err); }
   </style>
 </head>
 <body>
-  <h1>MF License Admin (Khusus Pemilik)</h1>
-  <div class="sub">Generator Kode Lisensi Offline Ed25519 Lifetime untuk MF Motion Gen 2.1.1 — Jangan bagikan file `.exe` atau Private Key ini ke user.</div>
+  <h1>MF License Admin 1.1.0 (Khusus Pemilik)</h1>
+  <div class="sub">Generator Kode Lisensi Offline Ed25519 (Lifetime &amp; Custom Hari) untuk MF Motion Gen 2.1.3 — Jangan bagikan `.exe` atau Private Key ini ke user.</div>
 
   <div class="card">
     <div class="row">
@@ -89,6 +121,38 @@
   </div>
 
   <div class="card">
+    <label>Masa Aktif Lisensi:</label>
+    <div class="mode-grid">
+      <button id="btnModeLifetime" class="mode-btn active" type="button">
+        <span>Lifetime (Selamanya)</span>
+        <span class="mode-sub">Tidak pernah kedaluwarsa di perangkat user</span>
+      </button>
+      <button id="btnModeCustomDays" class="mode-btn" type="button">
+        <span>Custom Jumlah Hari</span>
+        <span class="mode-sub">Tepat N × 24 jam sejak dibuat Admin</span>
+      </button>
+    </div>
+
+    <div id="customDaysPanel" class="custom-days-panel hidden">
+      <div class="row" style="align-items:flex-end;">
+        <div style="flex:1;min-width:160px;">
+          <label for="inpCustomDays">Jumlah Hari Aktif (1 – 65.535 hari):</label>
+          <input id="inpCustomDays" type="number" min="1" max="65535" step="1" value="1" class="mono" />
+        </div>
+        <div id="lblExpiryPreview" class="mono" style="font-size:11px;color:var(--accent);padding-bottom:8px;">
+          Berlaku ~24 jam (1 hari)
+        </div>
+      </div>
+      <div class="preset-row">
+        <button type="button" class="preset-btn" data-days="1">1 Hari</button>
+        <button type="button" class="preset-btn" data-days="3">3 Hari</button>
+        <button type="button" class="preset-btn" data-days="7">7 Hari</button>
+        <button type="button" class="preset-btn" data-days="14">14 Hari</button>
+        <button type="button" class="preset-btn" data-days="30">30 Hari</button>
+        <button type="button" class="preset-btn" data-days="365">365 Hari</button>
+      </div>
+    </div>
+
     <label for="txtMachineInput">Kode Perangkat / Mesin User dari WhatsApp (contoh: MF2-XXXX-XXXX-XXXX-XXXX):</label>
     <div style="display:flex;gap:8px;margin-bottom:10px;">
       <input id="txtMachineInput" class="mono" placeholder="Tempel Kode Mesin user di sini..." style="text-transform:uppercase;" />
@@ -97,7 +161,8 @@
 
     <label for="txtLicenseOutput">Hasil Kode Lisensi (otomatis disalin ke clipboard):</label>
     <textarea id="txtLicenseOutput" class="mono" readonly placeholder="Kode lisensi MF2L-... akan muncul di sini"></textarea>
-    <div class="row" style="margin-top:8px;">
+    <div id="lblIssuedMeta" class="mono" style="font-size:11px;color:var(--dim);margin-top:6px;min-height:16px;"></div>
+    <div class="row" style="margin-top:6px;">
       <span id="lblAdminFeedback" style="font-size:11px;min-height:16px;"></span>
       <button id="btnCopyLicense" disabled>Salin Ulang Kode Lisensi</button>
     </div>

@@ -211,6 +211,7 @@ interface StudioBridge {
   onQueueUpdated(cb: (snapshot: RenderQueueSnapshot) => void): () => void;
   onRuntimeTelemetry(cb: (snapshot: RuntimeTelemetrySnapshot) => void): () => void;
   onRenderLogUpdated(cb: (payload: { jobId: string; entry: RenderLogEntry }) => void): () => void;
+  onLicenseStatusChanged(cb: (status: LicenseStatusSnapshot) => void): () => void;
 }
 
 declare global {
@@ -283,6 +284,8 @@ const btnTutorialNext = el<HTMLButtonElement>("btnTutorialNext");
 
 // License Lock Gate Elements
 const licenseLockOverlay = el("licenseLockOverlay");
+const lblLicenseLockBadge = el("lblLicenseLockBadge");
+const lblLicenseExpiredBanner = el("lblLicenseExpiredBanner");
 const lblLicenseStatusBadge = el("lblLicenseStatusBadge");
 const btnCopyMachineCode = el("btnCopyMachineCode");
 const lblLicenseMachineCode = el("lblLicenseMachineCode");
@@ -689,20 +692,66 @@ function setRightTab(tab: RightTabId): void {
 
 let licenseUnlocked = true;
 
+function formatLicenseRemainingLabel(remainingMs: number | null | undefined): string {
+  if (typeof remainingMs !== "number" || !Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return "Habis";
+  }
+  const totalMinutes = Math.max(1, Math.ceil(remainingMs / 60_000));
+  const totalHours = Math.floor(totalMinutes / 60);
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  if (days >= 1) {
+    return remHours > 0 ? `Sisa ${days} hr ${remHours} jam` : `Sisa ${days} hari`;
+  }
+  if (totalHours >= 1) {
+    return `Sisa ${totalHours} jam`;
+  }
+  return `Sisa ${totalMinutes} menit`;
+}
+
 function applyLicenseStatusToUi(status: LicenseStatusSnapshot): void {
   lblLicenseMachineCode.textContent = status.machineCode;
   licenseUnlocked = status.licensed;
   if (status.licensed) {
     licenseLockOverlay.classList.add("hidden");
-    lblLicenseStatusBadge.textContent = UI_STRINGS.licensing.statusBarLicensed;
+    lblLicenseExpiredBanner.classList.add("hidden");
+    lblLicenseExpiredBanner.textContent = "";
+    lblLicenseLockBadge.textContent = "TERKUNCI";
+    if (status.licenseKind === "timed_days") {
+      const remLabel = formatLicenseRemainingLabel(status.remainingMs);
+      lblLicenseStatusBadge.textContent = UI_STRINGS.licensing.statusBarTimed(remLabel);
+      lblLicenseStatusBadge.title = status.expiresAtIso
+        ? `Aktif (${status.validDays ?? 1} hari) · Berlaku s.d. ${new Date(status.expiresAtIso).toLocaleString("id-ID")}`
+        : "";
+    } else {
+      lblLicenseStatusBadge.textContent = UI_STRINGS.licensing.statusBarLicensed;
+      lblLicenseStatusBadge.title = "Lisensi Lifetime Aktif";
+    }
     lblLicenseStatusBadge.style.color = "var(--ok)";
     syncPreviewOverlaySuspension();
   } else {
     closeGuidedTour(false);
     setAddProjectMenuOpen(false);
     licenseLockOverlay.classList.remove("hidden");
-    lblLicenseStatusBadge.textContent = UI_STRINGS.licensing.statusBarLocked;
-    lblLicenseStatusBadge.style.color = "var(--warn)";
+    if (status.expired) {
+      lblLicenseLockBadge.textContent = "KADALUWARSA";
+      lblLicenseStatusBadge.textContent = UI_STRINGS.licensing.statusBarExpired;
+      lblLicenseStatusBadge.style.color = "var(--err)";
+      lblLicenseExpiredBanner.classList.remove("hidden");
+      lblLicenseExpiredBanner.textContent =
+        status.expiredReason === "clock_rollback"
+          ? UI_STRINGS.licensing.rollbackBanner
+          : UI_STRINGS.licensing.expiredBanner(
+              status.validDays,
+              status.expiresAtIso ? new Date(status.expiresAtIso).toLocaleString("id-ID") : null
+            );
+    } else {
+      lblLicenseLockBadge.textContent = "TERKUNCI";
+      lblLicenseStatusBadge.textContent = UI_STRINGS.licensing.statusBarLocked;
+      lblLicenseStatusBadge.style.color = "var(--warn)";
+      lblLicenseExpiredBanner.classList.add("hidden");
+      lblLicenseExpiredBanner.textContent = "";
+    }
     syncPreviewOverlaySuspension();
     txtLicenseCodeInput.focus({ preventScroll: true });
   }
@@ -5002,6 +5051,10 @@ function bindStudioListeners(): void {
       showToast(`[Keamanan] ${ev?.reason ?? "Permintaan diblokir"}`, "warn", 3200);
       setRightCollapsed(false);
       setRightTab("logs");
+    }),
+    window.mfStudio.onLicenseStatusChanged((licStatus: unknown) => {
+      if (state.isDisposed || !licStatus) return;
+      applyLicenseStatusToUi(licStatus as LicenseStatusSnapshot);
     })
   );
 

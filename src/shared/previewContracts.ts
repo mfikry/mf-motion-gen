@@ -105,6 +105,7 @@ export const IPC_CHANNELS = {
   eventBatchRenderUpdated: "studio:eventBatchRenderUpdated",
   eventParityProgress: "studio:eventParityProgress",
   eventExternalSnapshotBatchProgress: "studio:external:batchProgress",
+  eventLicenseStatusChanged: "studio:eventLicenseStatusChanged",
 } as const;
 
 export type ParityVerificationStage =
@@ -538,6 +539,12 @@ export interface LicenseStatusSnapshot {
   machineCode: string;
   activatedAtIso: string | null;
   adminWhatsapp: string;
+  licenseKind?: "lifetime" | "timed_days" | null;
+  validDays?: number | null;
+  expiresAtIso?: string | null;
+  remainingMs?: number | null;
+  expired?: boolean;
+  expiredReason?: "expired" | "clock_rollback" | null;
   devBypassedForTest?: boolean;
 }
 

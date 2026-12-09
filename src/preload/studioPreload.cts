@@ -78,6 +78,7 @@ const CHANNELS = {
   eventBatchRenderUpdated: "studio:eventBatchRenderUpdated",
   eventParityProgress: "studio:eventParityProgress",
   eventExternalSnapshotBatchProgress: "studio:external:batchProgress",
+  eventLicenseStatusChanged: "studio:eventLicenseStatusChanged",
 };
 
 function subscribe(channel: string, listener: (payload: unknown) => void): () => void {
@@ -302,4 +303,6 @@ contextBridge.exposeInMainWorld("mfStudio", {
     subscribe(CHANNELS.eventRuntimeTelemetry, cb),
   onRenderLogUpdated: (cb: (ev: unknown) => void) =>
     subscribe(CHANNELS.eventRenderLogUpdated, cb),
+  onLicenseStatusChanged: (cb: (ev: unknown) => void) =>
+    subscribe(CHANNELS.eventLicenseStatusChanged, cb),
 });

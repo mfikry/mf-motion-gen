@@ -1,14 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
   ADMIN_WHATSAPP_DISPLAY,
+  issueLicenseCode,
   issueLifetimeLicenseCode,
+  issueTimedLicenseCode,
+  MS_PER_DAY,
   normalizeMachineCodeDisplay,
   parseMachineCodeToDigest,
+  verifyLicenseCode,
   verifyLifetimeLicenseCode,
 } from "../../dist/shared/licenseCodec.js";
 import {
@@ -142,5 +147,137 @@ test("Offline licensing codec, machine code binding, and DPAPI store enforce Ed2
     assert.equal(storeOnM2.getStatus().licensed, false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Custom N-day timed licenses expire deterministically and dual-anchor DPAPI blocks clock rollback", () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519", {
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  const m1 = computeMachineCodeFromSeed("pc-timed-guid-999");
+
+  const t0 = Date.UTC(2026, 11, 8, 6, 0, 0); // 2026-12-08T06:00:00Z
+  const issued1Day = issueTimedLicenseCode({
+    machineCode: m1,
+    privateKeyPem: privateKey,
+    validDays: 1,
+    issuedAtMs: t0,
+  });
+  assert.ok(issued1Day.licenseCode.startsWith("MF2L-"));
+  assert.equal(issued1Day.validDays, 1);
+
+  const validEarly = verifyLicenseCode({
+    licenseCode: issued1Day.licenseCode,
+    expectedMachineCode: m1,
+    publicKeyPem: publicKey,
+    nowMs: t0 + 12 * 3600 * 1000, // +12 hours
+  });
+  assert.equal(validEarly.valid, true);
+  assert.equal(validEarly.licenseKind, "timed_days");
+  assert.equal(validEarly.validDays, 1);
+
+  const expiredLater = verifyLicenseCode({
+    licenseCode: issued1Day.licenseCode,
+    expectedMachineCode: m1,
+    publicKeyPem: publicKey,
+    nowMs: t0 + MS_PER_DAY + 60_000, // +24h 1m
+  });
+  assert.equal(expiredLater.valid, false);
+  assert.equal(expiredLater.reasonCode, "EXPIRED");
+
+  // Unified issuer helper supports custom multi-day (e.g. 30 days)
+  const issued30 = issueLicenseCode({
+    machineCode: m1,
+    privateKeyPem: privateKey,
+    mode: "timed_days",
+    validDays: 30,
+    issuedAtMs: t0,
+  });
+  assert.equal(issued30.kind, "timed_days");
+  assert.equal(issued30.validDays, 30);
+  const okAtDay29 = verifyLicenseCode({
+    licenseCode: issued30.licenseCode,
+    expectedMachineCode: m1,
+    publicKeyPem: publicKey,
+    nowMs: t0 + 29 * MS_PER_DAY,
+  });
+  assert.equal(okAtDay29.valid, true);
+
+  // Tampering a timed token breaks Ed25519 signature cleanly
+  const tamperedChars = issued1Day.licenseCode.split("");
+  tamperedChars[25] = tamperedChars[25] === "A" ? "B" : "A";
+  const badSig = verifyLicenseCode({
+    licenseCode: tamperedChars.join(""),
+    expectedMachineCode: m1,
+    publicKeyPem: publicKey,
+    nowMs: t0 + 1000,
+  });
+  assert.equal(badSig.valid, false);
+  assert.equal(badSig.reasonCode, "INVALID_SIGNATURE");
+
+  // Dual-Anchor DPAPI Store: expiry + rollback defense
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-timed-base-"));
+  const anchorDir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-timed-anchor-"));
+  const fakeDpapi = {
+    isEncryptionAvailable: () => true,
+    encryptString: (s) => Buffer.from(Buffer.from(s, "utf8").toString("base64"), "utf8"),
+    decryptString: (b) => Buffer.from(b.toString("utf8"), "base64").toString("utf8"),
+  };
+  let mockNowMs = t0;
+
+  try {
+    const store = new OfflineLicenseStore({
+      baseDir,
+      anchorDir,
+      dpapi: fakeDpapi,
+      publicKeyPem: publicKey,
+      machineCodeOverride: m1,
+      nowMsProvider: () => mockNowMs,
+    });
+
+    const act = store.activateLicense(issued1Day.licenseCode);
+    assert.equal(act.valid, true);
+    assert.equal(store.getStatus().licensed, true);
+    assert.equal(store.getStatus().licenseKind, "timed_days");
+
+    // Advance clock +25h -> automatically locks again!
+    mockNowMs = t0 + 25 * 3600 * 1000;
+    const stExpired = store.getStatus();
+    assert.equal(stExpired.licensed, false);
+    assert.equal(stExpired.expired, true);
+    assert.equal(stExpired.expiredReason, "expired");
+
+    // Attempt clock rollback back to t0 + 2h -> secondary & primary HWM block unlock!
+    mockNowMs = t0 + 2 * 3600 * 1000;
+    const stRollback = store.getStatus();
+    assert.equal(stRollback.licensed, false);
+    assert.equal(stRollback.expired, true);
+
+    // Even if user deletes primary studio-license-v2.dat and tries to re-enter old token while clock rewound:
+    // anchorDir HWM catches rollback and rejects activation!
+    fs.rmSync(baseDir, { recursive: true, force: true });
+    fs.mkdirSync(baseDir, { recursive: true });
+    const reStore = new OfflineLicenseStore({
+      baseDir,
+      anchorDir,
+      dpapi: fakeDpapi,
+      publicKeyPem: publicKey,
+      machineCodeOverride: m1,
+      nowMsProvider: () => mockNowMs,
+    });
+    const replayAttempt = reStore.activateLicense(issued1Day.licenseCode);
+    assert.equal(replayAttempt.valid, false);
+    assert.equal(reStore.getStatus().licensed, false);
+  } finally {
+    fs.rmSync(baseDir, { recursive: true, force: true });
+    fs.rmSync(anchorDir, { recursive: true, force: true });
+  }
+});
+
+test("Standalone Admin Keygen JS sources pass Node syntax check cleanly", () => {
+  const adminDir = path.join(process.cwd(), "tools", "license-admin");
+  for (const rel of ["main.mjs", "preload.cjs", "renderer.js"]) {
+    execFileSync(process.execPath, ["--check", path.join(adminDir, rel)], { stdio: "pipe" });
   }
 });

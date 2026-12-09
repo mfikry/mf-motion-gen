@@ -377,17 +377,25 @@ export function registerStudioIpcHandlers(
     queueCapacityDecision?: QueueCapacityDecision;
     onboardingStateDir?: string;
     licenseStateDir?: string;
+    licenseAnchorDir?: string;
     licensePublicKeyPem?: string;
+    licenseNowMsProvider?: () => number;
   } = {}
 ): StudioIpcController {
   const startupQueueCapacity: QueueCapacityDecision =
     options.queueCapacityDecision ?? resolveStartupQueueCapacityFromOs();
   const onboardingBaseDir = options.onboardingStateDir ?? app.getPath("userData");
   const licenseBaseDir = options.licenseStateDir ?? app.getPath("userData");
+  const localAppData =
+    process.env.LOCALAPPDATA ||
+    path.join(os.homedir(), "AppData", "Local");
+  const defaultAnchorDir = path.join(localAppData, "MFMotionGenCache");
   const licenseStore = new OfflineLicenseStore({
     baseDir: licenseBaseDir,
+    anchorDir: options.licenseAnchorDir ?? defaultAnchorDir,
     dpapi: safeStorage,
     publicKeyPem: options.licensePublicKeyPem,
+    nowMsProvider: options.licenseNowMsProvider,
   });
   // Legacy dev E2E scripts (when NOT packaged and NOT explicitly testing license lock) auto-unlock;
   // packaged production builds ALWAYS enforce cryptographic license verification cleanly.
@@ -396,15 +404,52 @@ export function registerStudioIpcHandlers(
     Boolean(process.env.MF_E2E_SCRIPT) &&
     process.env.MF_E2E_FORCE_LICENSE_LOCK !== "1";
 
+  const studioContents = studioWindow.webContents;
+  let lastObservedLicensedState = devE2eAutoLicensed ? true : licenseStore.getStatus().licensed;
+
+  function emitLicenseStatusChanged(status: LicenseStatusSnapshot): void {
+    if (!studioWindow.isDestroyed() && !studioContents.isDestroyed()) {
+      studioContents.send(IPC_CHANNELS.eventLicenseStatusChanged, status);
+    }
+  }
+
   function assertLicenseUnlocked(): void {
     if (devE2eAutoLicensed) return;
-    if (!licenseStore.getStatus().licensed) {
+    const st = licenseStore.getStatus();
+    if (!st.licensed) {
+      if (lastObservedLicensedState) {
+        lastObservedLicensedState = false;
+        void previewManager.disposeActiveSession().catch(() => {});
+        emitLicenseStatusChanged(st);
+      }
+      if (st.expired) {
+        throw new Error(
+          st.expiredReason === "clock_rollback"
+            ? "LICENSE_EXPIRED: Perubahan mundur pada jam sistem terdeteksi. Aktivasi ulang lisensi diperlukan."
+            : "LICENSE_EXPIRED: Masa aktif lisensi perangkat telah berakhir. Hubungi Admin untuk kode baru."
+        );
+      }
       throw new Error(
         "LICENSE_REQUIRED: Aktivasi lisensi perangkat diperlukan sebelum menggunakan studio."
       );
     }
+    lastObservedLicensedState = true;
   }
-  const studioContents = studioWindow.webContents;
+
+  const licenseWatchTimer = devE2eAutoLicensed
+    ? null
+    : setInterval(() => {
+        if (studioWindow.isDestroyed() || studioContents.isDestroyed()) return;
+        const st = licenseStore.getStatus();
+        if (!st.licensed && lastObservedLicensedState) {
+          lastObservedLicensedState = false;
+          void previewManager.disposeActiveSession().catch(() => {});
+          emitLicenseStatusChanged(st);
+        } else if (st.licensed && st.licenseKind === "timed_days") {
+          emitLicenseStatusChanged(st);
+        }
+      }, 30_000);
+  licenseWatchTimer?.unref?.();
   const projectsTempBase = path.join(os.tmpdir(), "mf-motion-gen", "projects");
   const renderOutputBase = path.join(os.tmpdir(), "mf-motion-gen", "renders");
   fs.mkdirSync(projectsTempBase, { recursive: true });
@@ -2232,6 +2277,9 @@ export function registerStudioIpcHandlers(
           ? ((payload as Record<string, unknown>).licenseCode as string)
           : "";
       const res = licenseStore.activateLicense(rawCode);
+      if (res.valid) {
+        lastObservedLicensedState = true;
+      }
       return {
         ok: res.valid,
         reasonCode: res.reasonCode,
@@ -2303,6 +2351,9 @@ export function registerStudioIpcHandlers(
       testOutputDirProbeOverride = ops;
     },
     async dispose() {
+      if (licenseWatchTimer) {
+        clearInterval(licenseWatchTimer);
+      }
       batchOrchestrator.cancelBatch(undefined, "controller_disposed");
       telemetryService.dispose();
       exportTickets.clear();

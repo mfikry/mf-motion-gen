@@ -11,7 +11,7 @@
  */
 
 export const UI_STRINGS = {
-  appName: "MF MOTION GEN 2.1.2",
+  appName: "MF MOTION GEN 2.1.3",
 
   // 1. TopBar & Status Project
   topBar: {
@@ -103,7 +103,7 @@ export const UI_STRINGS = {
 
   licensing: {
     title: "Aktivasi Lisensi MF Motion Gen",
-    subtitle: "Lisensi Lifetime Per Perangkat (100% Offline)",
+    subtitle: "Lisensi Per Perangkat — Lifetime atau Custom Hari (100% Offline)",
     machineLabel: "Kode Perangkat / Mesin Anda (klik untuk salin otomatis):",
     machineCopied: "✓ Kode Mesin Tersalin ke Clipboard!",
     waInstruction: (waNumber: string) =>
@@ -116,7 +116,13 @@ export const UI_STRINGS = {
     activateBtn: "Aktifkan Aplikasi",
     activatingBtn: "Memverifikasi...",
     statusBarLicensed: "Lisensi: Lifetime Aktif",
+    statusBarTimed: (remainingLabel: string) => `Lisensi: Aktif (${remainingLabel})`,
     statusBarLocked: "Lisensi: Belum Aktif",
+    statusBarExpired: "Lisensi: Kadaluwarsa",
+    expiredBanner: (days: number | null | undefined, expiresText: string | null) =>
+      `Masa aktif lisensi${days ? ` (${days} hari)` : ""} telah berakhir${expiresText ? ` pada ${expiresText}` : ""}. Masukkan kode lisensi baru dari Admin untuk melanjutkan.`,
+    rollbackBanner:
+      "Perubahan mundur pada jam sistem Windows terdeteksi. Kembalikan jam/tanggal ke waktu sebenarnya atau masukkan kode lisensi baru dari Admin.",
   },
 
   // 2. Project Management, Import, Composition Inspector, Aset Lokal

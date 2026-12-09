@@ -12,7 +12,7 @@ function runStep(cmd, args) {
   const res = spawnSync(cmd, args, {
     cwd: repoRoot,
     stdio: "inherit",
-    shell: process.platform === "win32",
+    shell: process.platform === "win32" && cmd !== process.execPath,
   });
   if ((res.status ?? 1) !== 0) {
     process.exit(res.status ?? 1);
@@ -30,6 +30,16 @@ fs.copyFileSync(
   path.join(repoRoot, "dist", "main", "licensing", "embeddedPublicKey.js"),
   path.join(vendorDir, "embeddedPublicKey.js")
 );
+
+for (const jsRel of [
+  "main.mjs",
+  "preload.cjs",
+  "renderer.js",
+  "vendor/licenseCodec.js",
+  "vendor/embeddedPublicKey.js",
+]) {
+  runStep(process.execPath, ["--check", path.join(adminDir, jsRel)]);
+}
 
 runStep("npx", [
   "electron-builder",

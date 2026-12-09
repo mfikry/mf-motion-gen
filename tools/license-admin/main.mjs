@@ -5,9 +5,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, clipboard, dialog, ipcMain } from "electron";
 import {
-  issueLifetimeLicenseCode,
+  issueLicenseCode,
+  MAX_CUSTOM_LICENSE_DAYS,
   normalizeMachineCodeDisplay,
-  verifyLifetimeLicenseCode,
+  verifyLicenseCode,
 } from "./vendor/licenseCodec.js";
 import { EMBEDDED_LICENSE_PUBLIC_KEY_SHA256 } from "./vendor/embeddedPublicKey.js";
 
@@ -55,8 +56,8 @@ function getKeyStatus() {
 
 function createAdminWindow() {
   const win = new BrowserWindow({
-    width: 680,
-    height: 620,
+    width: 700,
+    height: 700,
     resizable: true,
     backgroundColor: "#090d16",
     webPreferences: {
@@ -139,25 +140,46 @@ app.whenReady().then(() => {
       payload && typeof payload === "object" && typeof payload.machineCode === "string"
         ? payload.machineCode
         : "";
+    const mode =
+      payload && typeof payload === "object" && payload.mode === "timed_days"
+        ? "timed_days"
+        : "lifetime";
+    const validDays =
+      payload && typeof payload === "object" && typeof payload.validDays === "number"
+        ? Math.floor(payload.validDays)
+        : undefined;
+    if (mode === "timed_days") {
+      if (!Number.isInteger(validDays) || validDays < 1 || validDays > MAX_CUSTOM_LICENSE_DAYS) {
+        return {
+          ok: false,
+          error: `Jumlah hari harus angka bulat antara 1 sampai ${MAX_CUSTOM_LICENSE_DAYS}.`,
+        };
+      }
+    }
     try {
       const normalizedMachineCode = normalizeMachineCodeDisplay(rawMachine);
-      const licenseCode = issueLifetimeLicenseCode({
+      const issued = issueLicenseCode({
         machineCode: normalizedMachineCode,
         privateKeyPem: activeKeyRecord.record.privateKeyPem,
+        mode,
+        validDays,
       });
-      const verified = verifyLifetimeLicenseCode({
-        licenseCode,
+      const verified = verifyLicenseCode({
+        licenseCode: issued.licenseCode,
         expectedMachineCode: normalizedMachineCode,
         publicKeyPem: activeKeyRecord.record.publicKeyPem,
       });
       if (!verified.valid) {
         return { ok: false, error: "Verifikasi silang gagal setelah signing." };
       }
-      clipboard.writeText(licenseCode);
+      clipboard.writeText(issued.licenseCode);
       return {
         ok: true,
         normalizedMachineCode,
-        licenseCode,
+        licenseCode: issued.licenseCode,
+        kind: issued.kind,
+        validDays: issued.validDays,
+        expiresAtIso: issued.expiresAtIso,
         selfVerified: true,
         matchesAppBuild: st.matchesAppBuild,
       };

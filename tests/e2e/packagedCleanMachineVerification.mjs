@@ -162,17 +162,48 @@ export async function runElectronVerification({
   const adminKeyPath = process.env.MF_ADMIN_SIGNING_KEY_PATH || path.join(os.homedir(), ".mf-motion-gen-admin", "admin-signing-key.json");
   assert.equal(fs.existsSync(adminKeyPath), true, `Missing admin signing key for packaged test at ${adminKeyPath}`);
   const adminKey = JSON.parse(fs.readFileSync(adminKeyPath, "utf8"));
-  const { issueLifetimeLicenseCode } = await import(pathToFileURL(path.join(appPath, "dist", "shared", "licenseCodec.js")).href);
-  const issuedCode = issueLifetimeLicenseCode({
+  const { issueLifetimeLicenseCode, issueTimedLicenseCode } = await import(
+    pathToFileURL(path.join(appPath, "dist", "shared", "licenseCodec.js")).href
+  );
+
+  // Verify an already-expired custom 1-day token stays locked cleanly in packaged app
+  const expiredOneDayCode = issueTimedLicenseCode({
     machineCode: lockUiStart.mCode,
     privateKeyPem: adminKey.privateKeyPem,
-  });
-
+    validDays: 1,
+    issuedAtMs: Date.now() - 2 * 86_400_000,
+  }).licenseCode;
   await studioWindow.webContents.executeJavaScript(`(() => {
-    document.getElementById("txtLicenseCodeInput").value = ${JSON.stringify(issuedCode)};
+    document.getElementById("txtLicenseCodeInput").value = ${JSON.stringify(expiredOneDayCode)};
     document.getElementById("btnActivateLicense").click();
   })()`);
-  await sleep(300);
+  await sleep(200);
+  const expiredCheck = await studioWindow.webContents.executeJavaScript(`({
+    stillLocked: !document.getElementById("licenseLockOverlay")?.classList.contains("hidden"),
+    errText: document.getElementById("lblLicenseError")?.textContent?.trim() ?? "",
+  })`);
+  assert.equal(expiredCheck.stillLocked, true, "Expired 1-day custom license must stay locked");
+  assert.match(expiredCheck.errText, /berakhir/i);
+
+  // Issue valid 7-day custom timed license -> unlocks packaged app & shows remaining days in StatusBar
+  const timed7DaysCode = issueTimedLicenseCode({
+    machineCode: lockUiStart.mCode,
+    privateKeyPem: adminKey.privateKeyPem,
+    validDays: 7,
+  }).licenseCode;
+  await studioWindow.webContents.executeJavaScript(`(() => {
+    document.getElementById("txtLicenseCodeInput").value = ${JSON.stringify(timed7DaysCode)};
+    document.getElementById("btnActivateLicense").click();
+  })()`);
+  await sleep(250);
+  const timedUnlockState = await studioWindow.webContents.executeJavaScript(`(async () => ({
+    st: await window.mfStudio.getLicenseStatus(),
+    badgeText: document.getElementById("lblLicenseStatusBadge")?.textContent ?? "",
+  }))()`);
+  assert.equal(timedUnlockState.st.licensed, true);
+  assert.equal(timedUnlockState.st.licenseKind, "timed_days");
+  assert.equal(timedUnlockState.st.validDays, 7);
+  assert.match(timedUnlockState.badgeText, /Sisa/);
 
   // 1a. Verify app unlocked AND first-run Guided Tour auto-launched right after activation!
   const tourStart = await studioWindow.webContents.executeJavaScript(`(async () => {
@@ -215,6 +246,24 @@ export async function runElectronVerification({
   assert.equal(tourClosedState.open, false);
   assert.equal(tourClosedState.onboarding.completed, true);
 
+  // Upgrade cleanly from 7-day timed license to Lifetime Ed25519 license via UI/IPC
+  const issuedCode = issueLifetimeLicenseCode({
+    machineCode: lockUiStart.mCode,
+    privateKeyPem: adminKey.privateKeyPem,
+  });
+  await studioWindow.webContents.executeJavaScript(`(() => {
+    document.getElementById("txtLicenseCodeInput").value = ${JSON.stringify(issuedCode)};
+    document.getElementById("btnActivateLicense").click();
+  })()`);
+  await sleep(250);
+  const lifetimeState = await studioWindow.webContents.executeJavaScript(`(async () => ({
+    st: await window.mfStudio.getLicenseStatus(),
+    badgeText: document.getElementById("lblLicenseStatusBadge")?.textContent ?? "",
+  }))()`);
+  assert.equal(lifetimeState.st.licensed, true);
+  assert.equal(lifetimeState.st.licenseKind, "lifetime");
+  assert.match(lifetimeState.badgeText, /Lifetime Aktif/);
+
   // 1b. Click Copy Prompt AI Studio button and verify OS clipboard + UI feedback
   const prevClipboard = await Promise.resolve(clipboard.readText());
   try {
@@ -230,6 +279,7 @@ export async function runElectronVerification({
       if (copiedText.includes("MF Motion Gen 2.0") && btnLabel.includes("Tersalin")) break;
     }
     assert.match(copiedText, /Silent Visual Output Only \(NO AUDIO\)/);
+    assert.match(copiedText, /data-duration="10"/);
     assert.match(copiedText, /data-fps="60"/);
     assert.match(copiedText, /window\.__hf/);
     assert.equal(btnLabel, "✓ Prompt Tersalin");
